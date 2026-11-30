@@ -1,7 +1,5 @@
-.srec{max-width:920px;margin:0 auto;padding:8px 0 80px;display:grid;gap:16px}
+.srec{min-width:0;padding:0 0 80px;display:grid;gap:16px}
 .srec-back{display:inline-flex;align-items:center;gap:5px;color:var(--muted);text-decoration:none;font-size:13px;margin-bottom:8px}
-.srec header .page-title{margin:0 0 6px}
-.srec header .page-description{margin:0;max-width:640px}
 .srec-bar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:16px 18px}
 .srec-bar>label{display:grid;gap:5px;font-size:12px;color:var(--muted)}
 .srec-bar select,.srec-bar input[type=date]{border:1px solid var(--border);border-radius:11px;padding:9px 11px;background:var(--surface);color:var(--text);font:inherit}

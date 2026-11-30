@@ -2,7 +2,7 @@
 import {useEffect, useMemo, useState} from 'react';
 import Link from 'next/link';
 import {Check, Download, LoaderCircle, NotebookPen} from 'lucide-react';
-import WorkspaceNav from '@/modules/teacher-workspace/nav';
+import WorkspaceTop, {WorkspaceSubhead} from '@/modules/teacher-workspace/top';
 import {recordsCsv} from './policy';
 import {RECORD_KIND_LABELS, type RecordKind, type StudentRecords} from './types';
 import StudentLog from '@/modules/student-log/log';
@@ -58,10 +58,8 @@ export default function StudentRecordsView() {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
   return <main className="srec">
-    <WorkspaceNav current="records"/>
-    <header>
-      <p className="page-kicker">STUDENT RECORDS</p><h1 className="page-title">학생별 기록</h1>
-      <p className="page-description">{tab === 'log' ? '학생에게 있었던 일을 그때그때 글·말·파일로 쌓아 두고, 원할 때 평어로 정리해요.' : '숙제 검사 때 남긴 말씀, 작품 한마디, 보말을 주며 적은 까닭을 학생별로 모았어요. 학기말에 생활기록부를 쓸 때 꺼내 보세요.'}</p></header>
+    <WorkspaceTop current="records"/>
+    <WorkspaceSubhead title="학생별 기록">{tab === 'log' ? '학생에게 있었던 일을 그때그때 글·말·파일로 쌓아 두고, 원할 때 평어로 정리해요.' : '숙제 검사 때 남긴 말씀, 작품 한마디, 보말을 주며 적은 까닭을 학생별로 모았어요. 학기말에 생활기록부를 쓸 때 꺼내 보세요.'}</WorkspaceSubhead>
     <div className="srec-tabs" role="tablist" aria-label="학생별 기록 종류">
       <button type="button" role="tab" aria-selected={tab === 'comments'} onClick={() => pick('comments')}>교사 코멘트</button>
       <button type="button" role="tab" aria-selected={tab === 'log'} onClick={() => pick('log')}>행동발달 누가기록</button>

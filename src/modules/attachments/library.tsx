@@ -2,7 +2,7 @@
 import {useEffect, useMemo, useState} from 'react';
 import Link from 'next/link';
 import {Download, LoaderCircle, Search, Trash2} from 'lucide-react';
-import WorkspaceNav from '@/modules/teacher-workspace/nav';
+import WorkspaceTop, {WorkspaceSubhead} from '@/modules/teacher-workspace/top';
 import {removeAttachment} from './client';
 import {KIND_LABELS, attachmentLink, type AttachmentView} from './policy';
 import './styles.css';
@@ -25,11 +25,8 @@ export default function FileLibrary() {
     setFiles(old => (old ?? []).filter(item => item.id !== file.id));
   }
   return <main className="att-lib">
-    <WorkspaceNav current="files"/>
-    <header>
-      <p className="page-kicker">FILES</p><h1 className="page-title">자료함</h1>
-      <p className="page-description">베리에게 붙인 파일, 교무수첩·학생 기록·공문처리에 올린 파일의 원본이 모두 여기에 있어요. 필요할 때 찾아서 내려받으세요.</p>
-    </header>
+    <WorkspaceTop current="files"/>
+    <WorkspaceSubhead title="자료함">베리에게 붙인 파일, 교무수첩·학생 기록·공문처리에 올린 파일의 원본이 모두 여기에 있어요. 필요할 때 찾아서 내려받으세요.</WorkspaceSubhead>
     <label className="att-lib-search"><Search size={16}/><input type="search" value={query} placeholder="파일 이름이나 내용으로 찾기" aria-label="자료 찾기" onChange={e => setQuery(e.target.value)}/></label>
     {error && <p className="att-lib-error" role="alert">{error}</p>}
     {files === null && <p className="att-lib-state" role="status"><LoaderCircle className="spin" size={18}/>불러오는 중이에요.</p>}
