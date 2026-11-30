@@ -1,5 +1,4 @@
-.odoc{max-width:1040px;margin:0 auto;padding:8px 0 80px;display:grid;gap:16px}
-.odoc header .page-title{margin:0 0 6px}.odoc header .page-description{margin:0;max-width:660px}
+.odoc{min-width:0;padding:0 0 80px;display:grid;gap:16px}
 .odoc-upload{display:flex;flex-wrap:wrap;align-items:center;gap:12px;background:var(--surface);border:1px dashed var(--border);border-radius:20px;padding:16px 18px}
 .odoc-upload p{margin:0;font-size:13.5px;color:var(--muted);flex:1 1 260px}
 .odoc-upload .button{min-height:44px}

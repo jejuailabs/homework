@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {GoogleAuthProvider, reauthenticateWithPopup} from 'firebase/auth';
 import {ChevronLeft, ChevronRight, Download, FileText, History, KeyRound, LoaderCircle, Lock, Pencil, Printer, ShieldCheck, Trash2, UserPlus, X} from 'lucide-react';
 import {auth} from '@/lib/firebase-client';
-import WorkspaceNav from '@/modules/teacher-workspace/nav';
+import WorkspaceTop from '@/modules/teacher-workspace/top';
 import {AttachButton, AttachChips, attachmentsStatus, useAttachments} from '@/modules/attachments/client';
 import {ACCEPT_HINT, attachmentLink} from '@/modules/attachments/policy';
 import VoiceButton from '@/modules/attachments/voice-button';
@@ -250,9 +250,9 @@ export default function TeacherNotebook() {
   if (!status) return <div className="center-state">{error ? <p>{error}</p> : <LoaderCircle className="spin" size={28}/>}</div>;
   if (!status.available) return <section className="nb-shell"><div className="nb-lock"><Lock size={30}/><h2>교무수첩은 아직 준비 중이에요</h2><p>시범 운영 중인 기능이에요. 열리면 업무 공간에서 바로 쓸 수 있어요.</p><Link className="button soft" href="/teacher/me/workspace">업무 공간으로</Link></div></section>;
   return <section className="nb-shell">
-    <WorkspaceNav current="notebook"/>
-    <div className="nb-heading">
-      <div><h2>교무수첩</h2><p>하루 기록과 학생별 관찰을 날짜별로 모아 둬요. 기록은 암호화되어 저장되고, 선생님 본인만 열 수 있어요.</p></div>
+    <WorkspaceTop current="notebook"/>
+    <div className="nb-heading wsp-subhead">
+      <div><h3>교무수첩</h3><p>하루 기록과 학생별 관찰을 날짜별로 모아 둬요. 기록은 암호화되어 저장되고, 선생님 본인만 열 수 있어요.</p></div>
       {unlocked && <div className="nb-heading-actions"><button className="button soft" onClick={() => setReportOpen(true)}><FileText size={16}/>종합 리포트</button><button className="button soft" onClick={() => setAuditOpen(!auditOpen)} aria-pressed={auditOpen}><History size={16}/>접근 기록</button><button className="button soft" onClick={() => {setResetting(true); lock();}}><KeyRound size={16}/>비밀번호 바꾸기</button><button className="button soft" onClick={() => {setResetting(false); lock();}}><Lock size={16}/>잠그기</button></div>}
     </div>
     {error && <p className="nb-error" role="alert">{error}<button className="icon-button" aria-label="닫기" onClick={() => setError('')}><X size={16}/></button></p>}

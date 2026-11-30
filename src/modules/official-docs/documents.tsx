@@ -2,7 +2,7 @@
 import {useEffect, useState} from 'react';
 import Link from 'next/link';
 import {CalendarCheck, Check, Download, FileText, LoaderCircle, Paperclip, Printer, Sparkles, Trash2, Upload} from 'lucide-react';
-import WorkspaceNav from '@/modules/teacher-workspace/nav';
+import WorkspaceTop, {WorkspaceSubhead} from '@/modules/teacher-workspace/top';
 import {AttachButton, uploadAttachment} from '@/modules/attachments/client';
 import {attachmentLink} from '@/modules/attachments/policy';
 import VoiceButton from '@/modules/attachments/voice-button';
@@ -69,11 +69,8 @@ export default function OfficialDocuments() {
   const stageText = stage === 'uploading' ? '파일을 올리는 중이에요.' : stage === 'reading' ? '파일을 글로 읽는 중이에요.' : stage === 'analysing' ? '공문 내용을 분석하고 마감을 달력에 넣는 중이에요.' : '';
 
   return <main className="odoc">
-    <WorkspaceNav current="documents"/>
-    <header>
-      <p className="page-kicker">OFFICIAL DOCUMENTS</p><h1 className="page-title">공문처리</h1>
-      <p className="page-description">공문을 올리면 내용을 분석해 마감을 달력에 넣고 베리에게도 알려요. 제출할 문서는 초안을 만들어 드리니 확인하고 내려받으세요.</p>
-    </header>
+    <WorkspaceTop current="documents"/>
+    <WorkspaceSubhead title="공문처리">공문을 올리면 내용을 분석해 마감을 달력에 넣고 베리에게도 알려요. 제출할 문서는 초안을 만들어 드리니 확인하고 내려받으세요.</WorkspaceSubhead>
     <section className="odoc-upload">
       <AttachButton className="button primary" label="공문 파일 올리기" multiple={false} disabled={!!stage || !available} onFiles={upload}>{stage ? <LoaderCircle className="spin" size={16}/> : <Upload size={16}/>}공문 올리기</AttachButton>
       <p>{stageText || (available ? 'PDF, 한글(HWP·HWPX), 사진으로 받은 공문을 올려 주세요. 베리에게 공문을 붙여도 여기로 들어와요.' : '지금은 공문 분석을 쓸 수 없어요.')}</p>
