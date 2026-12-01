@@ -1,10 +1,10 @@
 'use client';
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {Check, Copy, Download, LoaderCircle, Paperclip, Pencil, Sparkles, Trash2} from 'lucide-react';
+import {Check, CircleAlert, Copy, Download, LoaderCircle, Paperclip, Pencil, Sparkles, Trash2} from 'lucide-react';
 import {AttachButton, AttachChips, attachmentsStatus, useAttachments} from '@/modules/attachments/client';
 import {ACCEPT_HINT, attachmentLink} from '@/modules/attachments/policy';
 import VoiceButton from '@/modules/attachments/voice-button';
-import {MAX_BODY, MAX_FILES, seoulToday} from './policy';
+import {MAX_BODY, MAX_FILES, checkSummary, seoulToday} from './policy';
 import {LOG_KINDS, LOG_KIND_LABELS, type LogFile, type LogKind, type StudentLogEntry, type StudentLogs, type StudentSummary} from './types';
 import './styles.css';
 
@@ -37,6 +37,7 @@ export default function StudentLog({classes, classId}: {classes: ClassRow[]; cla
   const student = data?.students.find(s => s.id === studentId), entries = (data?.entries ?? []).filter(entry => entry.studentId === studentId);
   const summary = data?.summaries.find(s => s.studentId === studentId);
   useEffect(() => {setDraft(summary?.text ?? ''); setCopied(false);}, [summary?.text, studentId]);
+  const review = useMemo(() => checkSummary(draft, student?.name), [draft, student?.name]);
   const reset = () => {setBody(''); setDate(seoulToday()); setKind('note'); setEditing(null); setKept([]); files.clear();};
   useEffect(() => {reset();}, [studentId]); // eslint-disable-line react-hooks/exhaustive-deps
   const startEdit = (entry: StudentLogEntry) => {files.clear(); setEditing(entry); setBody(entry.body); setDate(entry.date); setKind(entry.kind); setKept(entry.files); window.scrollTo({top: 0, behavior: 'smooth'});};
@@ -112,11 +113,14 @@ export default function StudentLog({classes, classId}: {classes: ClassRow[]; cla
           {summary && <>
             <textarea value={draft} rows={7} aria-label="평어" onChange={e => setDraft(e.target.value)}/>
             <div className="slog-summary-foot">
-              <small>{draft.length}자 · {new Date(summary.createdAt).toLocaleString('ko-KR')} 정리 · 누가기록 {summary.entries}건, 말씀 {summary.comments}건 반영</small>
+              <small>{review.length}자 · 나이스 {review.bytes.toLocaleString('ko-KR')}바이트 · {new Date(summary.createdAt).toLocaleString('ko-KR')} 정리 · 누가기록 {summary.entries}건, 말씀 {summary.comments}건 반영</small>
               <button type="button" className="button soft" onClick={() => void copy()}>{copied ? <Check size={15}/> : <Copy size={15}/>}{copied ? '복사했어요' : '복사'}</button>
               <button type="button" className="button soft" onClick={download}><Download size={15}/>글 파일로 받기</button>
             </div>
-            <p className="slog-hint">AI가 정리한 초안이에요. 생활기록부에 옮기기 전에 사실과 맞는지 꼭 읽어 봐 주세요.</p>
+            <ul className="slog-checks" aria-label="기재요령 점검">{review.checks.map(c => <li key={c.label} className={c.ok ? 'ok' : 'no'}>
+              {c.ok ? <Check size={14}/> : <CircleAlert size={14}/>}<span>{c.label}{!c.ok && c.found?.length ? <b> · {c.found.join(', ')}</b> : null}</span>
+            </li>)}</ul>
+            <p className="slog-hint">AI가 정리한 초안이에요. 기재요령은 AI가 만든 글을 그대로 넣지 말라고 해요(19쪽). 사실과 맞는지 읽고 선생님 말로 다듬어서 옮겨 주세요. 행동특성 및 종합의견은 글자 수 제한이 없고, 나이스는 한글 1자를 3바이트로 세요(150쪽).</p>
           </>}
         </div>
 

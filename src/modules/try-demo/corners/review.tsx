@@ -1,6 +1,7 @@
 'use client';
 import {useEffect, useRef, useState} from 'react';
 import {ArrowRight, BookOpen, Check, CircleAlert, ClipboardCheck, Image as ImageIcon, LoaderCircle, MessageSquareText, Sparkles, ThumbsUp, X} from 'lucide-react';
+import {checkSummary} from '@/modules/student-log/policy';
 import {student, workImage} from '../data';
 
 // 평어 sample: one made-up student's records, the draft built from them, the NEIS-style checks, and where it lands.
@@ -20,13 +21,11 @@ const ISSUES = [
   {good: false, date: '10월 6일', text: '수학 익힘책 숙제를 2주 연속 늦게 냄. 이후 스스로 계획표를 만들어 11월에는 모두 제때 냄.'},
 ];
 const DRAFT = '우주를 주제로 한 그림 활동에서 별을 직접 이어 국자자리라는 이름을 붙이는 등 자신만의 생각을 독창적으로 표현함. 독서 감상문에서 주인공이 친구를 돕는 장면을 골라 전학 온 친구에게 먼저 말을 건넨 자신의 경험과 연결하여 진솔하게 씀. 태권도 띠 발표 자료를 만들며 띠마다 담긴 뜻을 스스로 조사하여 정리하고, 친구들 앞에서 또박또박 발표하며 질문에도 차분히 답함. 모둠 활동에서 친구의 의견을 끝까지 듣고 먼저 칭찬하는 말을 건네며, 새로 온 친구를 살뜰히 챙기는 배려심이 돋보임. 과제 제출이 늦어진 적이 있었으나 스스로 계획표를 만들어 지키려고 노력하면서 점차 제때 과제를 해내는 습관이 자리 잡음. 맡은 일을 끝까지 해내려는 끈기가 있어 앞으로의 성장이 더욱 기대됨.';
-const NEGATIVE = /부족|미흡|산만|문제|다툼|지적|못함|늦게 냄|게으/;
-const checks = (text: string) => [
-  {ok: text.length >= 350 && text.length <= 500, label: `분량 ${text.length}자 (나이스 권장 350~500자)`},
-  {ok: text.split(/(?<=[.])\s*/).filter(Boolean).every(s => /(함|임|음|됨|보임|씀|잡음)\.$/.test(s.trim())), label: '문장 끝 "~함. ~임." (생활기록부 말투)'},
-  {ok: !text.includes(KID.name), label: '학생 이름 없음'},
-  {ok: !NEGATIVE.test(text), label: '부정 표현 없음 · 아쉬운 점은 노력과 변화로'},
-];
+// The same 기재요령 checks the real 평어 screen runs. 행발 has no letter limit; NEIS counts bytes (기재요령 150쪽).
+const checks = (text: string) => {
+  const review = checkSummary(text, KID.name);
+  return [{ok: !!review.length, label: `분량 ${review.length}자 · 나이스 ${review.bytes.toLocaleString('ko-KR')}바이트 (행동특성 및 종합의견은 글자 수 제한 없음)`}, ...review.checks];
+};
 type Panel = 'homework' | 'works' | 'comments' | 'issues' | null;
 
 export default function ReviewCorner() {
@@ -74,8 +73,8 @@ export default function ReviewCorner() {
         {phase === 'writing' ? <p className="try-review-typing">{DRAFT.slice(0, shown)}<i/></p>
           : <textarea value={text} rows={8} aria-label="평어 초안" onChange={e => setText(e.target.value)}/>}
         {phase === 'draft' && <>
-          <ul className="try-review-checks">{list.map(c => <li key={c.label} className={c.ok ? 'ok' : 'no'}>{c.ok ? <Check size={15}/> : <CircleAlert size={15}/>}{c.label}</li>)}</ul>
-          <p className="try-note">AI가 정리한 초안이에요. 사실과 맞는지 선생님이 읽고 고친 뒤 반영해요.</p>
+          <ul className="try-review-checks">{list.map(c => <li key={c.label} className={c.ok ? 'ok' : 'no'}>{c.ok ? <Check size={15}/> : <CircleAlert size={15}/>}{c.label}{!c.ok && 'found' in c && c.found?.length ? ` · ${c.found.join(', ')}` : ''}</li>)}</ul>
+          <p className="try-note">AI가 정리한 초안이에요. 기재요령은 AI가 만든 글을 그대로 넣지 말라고 해요. 사실과 맞는지 선생님이 읽고 고친 뒤 반영해요.</p>
           <button type="button" className="try-review-go" onClick={() => setPhase('saved')}><Check size={20}/>확인하고 반영하기<ArrowRight size={18}/></button>
         </>}
       </div>}

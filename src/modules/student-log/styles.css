@@ -42,3 +42,6 @@ span.slog-kind{cursor:default;padding:3px 10px;font-size:12px}
 .slog-entry-head button:first-of-type{margin-left:auto}
 .slog-entry-head button:hover{background:var(--accent-soft);color:var(--text)}
 @media(max-width:760px){.slog-grid{grid-template-columns:1fr}.slog-students{display:flex;overflow-x:auto;max-height:none}.slog-students button{flex:0 0 auto}}
+.slog-checks{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:12.5px}
+.slog-checks li{display:flex;gap:6px;align-items:flex-start;line-height:1.5}.slog-checks li svg{flex:none;margin-top:2px}
+.slog-checks li.ok{color:var(--success)}.slog-checks li.no{color:var(--danger);font-weight:600}
