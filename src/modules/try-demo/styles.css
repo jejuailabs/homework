@@ -185,7 +185,8 @@
 @keyframes try-dot{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 .try-confirm{border:1.5px solid #ecd67a;background:#fffbe6;border-radius:14px;padding:12px;margin-top:6px;display:grid;gap:8px}
 .try-confirm dl{margin:0;display:grid;gap:4px}
-.try-confirm dl div{display:grid;grid-template-columns:76px 1fr;gap:8px}
+.try-confirm dl div{display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px}
+.try-confirm dt,.try-confirm dd{overflow-wrap:anywhere}
 .try-confirm dt{color:#75877d}
 .try-confirm dd{margin:0}
 .try-confirm-actions{display:flex;align-items:center;gap:10px}
