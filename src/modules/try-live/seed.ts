@@ -1,8 +1,10 @@
 import 'server-only';
+import {createHash} from 'node:crypto';
 import {auth as adminAuth, db} from '@/lib/server/admin';
-import {students, works, rooms} from '@/modules/try-demo/data';
+import {guestbook, students, works, rooms} from '@/modules/try-demo/data';
 import {docentItems} from '@/modules/try-demo/docent';
-import {tryDemoClassId, tryDemoUid} from './server-config';
+import {tryDemoClassId, tryDemoRooms, tryDemoUid} from './server-config';
+import {tryDemoArtworkModules} from './config';
 
 /**
  * The tour's demo teacher and class. Everything Berry can read or write for a visitor lives under this one teacher, and
@@ -10,7 +12,9 @@ import {tryDemoClassId, tryDemoUid} from './server-config';
  * demo class) are ever deleted.
  */
 const PREFIX = 'try-demo/v1';
-const OWNED = ['assignments', 'exhibitions', 'participationBoards', 'classPolls', 'teacherEvents'];
+const OWNED = ['assignments', 'exhibitions', 'participationBoards', 'classPolls', 'teacherEvents', 'moduleGuestbooks'];
+const sha = (value: string) => createHash('sha256').update(value).digest('hex');
+const STICKERS = ['wonderful', 'imagination', 'colors', 'heart', 'story', 'effort'];
 
 const kst = (now: number, daysFromToday: number, hour: number, minute = 0) => {
   const day = new Date(now + 9 * 3600_000); day.setUTCDate(day.getUTCDate() + daysFromToday); day.setUTCHours(hour, minute, 0, 0);
@@ -72,18 +76,51 @@ export async function resetTryDemo(now = Date.now()) {
 
   // Rooms: the three the tour lets you walk into. Two works in the space room wait for approval.
   const roomDocs = [
-    {id: 'try-room-space', title: rooms.find(r => r.id === 'space')!.title, theme: 'saturn', works: works.filter(w => w.roomId === 'space').map(w => ({id: w.id, title: w.title, studentId: w.studentId, path: `${PREFIX}/art/${w.id}`}))},
-    {id: 'try-room-sea', title: rooms.find(r => r.id === 'sea')!.title, theme: 'coral', works: works.filter(w => w.roomId === 'sea').map(w => ({id: w.id, title: w.title, studentId: w.studentId, path: `${PREFIX}/art/${w.id}`}))},
-    {id: 'try-room-forest', title: '태권도 띠 발표 자료', theme: 'forest', works: docentItems.map(d => ({id: d.id, title: d.title, studentId: d.studentId, path: `${PREFIX}/docent/${d.id}`}))},
+    {id: tryDemoRooms.space.id, title: rooms.find(r => r.id === 'space')!.title, theme: 'saturn', works: works.filter(w => w.roomId === 'space').map(w => ({id: w.id, title: w.title, studentId: w.studentId, path: `${PREFIX}/art/${w.id}`}))},
+    {id: tryDemoRooms.sea.id, title: rooms.find(r => r.id === 'sea')!.title, theme: 'coral', works: works.filter(w => w.roomId === 'sea').map(w => ({id: w.id, title: w.title, studentId: w.studentId, path: `${PREFIX}/art/${w.id}`}))},
+    {id: tryDemoRooms.forest.id, title: '태권도 띠 발표 자료', theme: 'forest', works: docentItems.map(d => ({id: d.id, title: d.title, studentId: d.studentId, path: `${PREFIX}/docent/${d.id}`}))},
   ];
   for (const room of roomDocs) {
-    const approved = room.works.length - (room.id === 'try-room-space' ? 2 : 0);
-    batch.set(db().doc(`exhibitions/${room.id}`), {title: room.title, description: '', classId, className: '햇살초 3학년 2반 (체험)', ownerUid: uid, commentsEnabled: true, grade: '3', year: 2026, theme: room.theme, createdAt: kst(now, -10, 9), updatedAt: created, artworkCount: room.works.length, approvedCount: approved, publicSharingEnabled: false, status: 'open', allowStudentUploads: true, tryDemo: true});
+    const approved = room.works.length - (room.id === tryDemoRooms.space.id ? 2 : 0);
+    batch.set(db().doc(`exhibitions/${room.id}`), {title: room.title, description: '', classId, className: '햇살초 3학년 2반 (체험)', ownerUid: uid, commentsEnabled: true, grade: '3', year: 2026, theme: room.theme, createdAt: kst(now, -10, 9), updatedAt: created, artworkCount: room.works.length, approvedCount: approved, publicSharingEnabled: true, artworkModules: tryDemoArtworkModules, status: 'open', allowStudentUploads: true, tryDemo: true});
     room.works.forEach((w, i) => {
       const s = students.find(x => x.id === w.studentId)!;
       batch.set(db().doc(`exhibitions/${room.id}/artworks/${w.id}`), {id: w.id, exhibitionId: room.id, classId, uploaderUid: uid, studentId: s.id, studentName: s.name, studentNumber: s.number, title: w.title, description: '', status: i >= approved ? 'pending' : 'approved', feedback: '', displayPath: `${w.path}.webp`, thumbnailPath: `${w.path}-thumb.webp`, width: 1200, height: 900, storedBytes: 0, createdAt: kst(now, -2, 10, i), reviewedAt: i >= approved ? null : kst(now, -1, 9), commentCount: 0, reactionCounts: {colors: 0, idea: 0, story: 0}});
     });
   }
   await batch.commit();
+  await seedGuestbooks(uid, classId, roomDocs, now);
   return {uid, classId, homework: homework.length, rooms: roomDocs.length};
+}
+
+/**
+ * QR viewing links for the three rooms (fixed, so the tour page can open them) and a few warm notes and praise stickers
+ * under the approved works, written the way the guestbook module writes them.
+ */
+async function seedGuestbooks(uid: string, classId: string, roomDocs: {id: string; works: {id: string; title: string; studentId: string}[]}[], now: number) {
+  const batch = db().batch(), created = new Date(now).toISOString();
+  for (const room of Object.values(tryDemoRooms)) {
+    batch.set(db().doc(`exhibitionShares/${room.id}`), {token: room.share, createdAt: created});
+    batch.set(db().doc(`exhibitionShareLinks/${sha(room.share)}`), {exhibitionId: room.id});
+  }
+  for (const room of roomDocs) {
+    const approved = room.works.length - (room.id === tryDemoRooms.space.id ? 2 : 0);
+    room.works.slice(0, approved).forEach((w, i) => {
+      const root = db().doc(`moduleGuestbooks/${sha(`exhibition:${room.id}:${w.id}`)}`);
+      const friends = students.filter(s => s.id !== w.studentId).slice(i % 3, i % 3 + 1 + (i % 3));
+      const rows = [
+        ...friends.map((s, k) => ({key: `try-${s.id}`, type: 'sticker', sticker: STICKERS[(i + k) % STICKERS.length], text: '', authorName: s.name, authorRole: 'student'})),
+        ...(guestbook[w.id] ?? []).map(note => ({key: `try-${sha(note.from).slice(0, 12)}`, type: 'comment', sticker: '', text: note.text, authorName: note.from,
+          authorRole: note.from.endsWith('선생님') ? 'teacher' : students.some(s => s.name === note.from) ? 'student' : 'visitor'})),
+      ];
+      rows.forEach((row, k) => {
+        const value = {type: row.type, text: row.text, sticker: row.sticker, authorName: row.authorName, authorRole: row.authorRole, authorKey: sha(row.key), status: 'approved', createdAt: kst(now, -1, 10 + k, i), version: `try-${w.id}-${k}`, tryDemo: true};
+        const entryId = `${value.authorKey}_${row.type}`;
+        batch.set(root.collection('entries').doc(entryId), value);
+        batch.set(root.collection('published').doc(entryId), value);
+      });
+      batch.set(root, {ownerUid: uid, classId, containerKey: `exhibition:${room.id}`, targetId: w.id, title: w.title, pendingCount: 0, count: rows.length, updatedAt: created, tryDemo: true});
+    });
+  }
+  await batch.commit();
 }

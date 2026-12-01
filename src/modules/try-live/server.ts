@@ -8,7 +8,9 @@ import {BERRY_DEFAULT_MODEL, meterBerryStream, type BerryTurnResult} from '@/mod
 import {docentItem} from '@/modules/try-demo/docent';
 import {tryBerryGreeting, tryLimits} from './config';
 import {resetTryDemo} from './seed';
-import {tryDemoUid, tryLiveEnabled} from './server-config';
+import {tryDemoRoom, tryDemoUid, tryLiveEnabled} from './server-config';
+import {publicExhibition} from '@/lib/server/exhibitions';
+import {DELETE as artworkModules} from '@/app/api/artwork-modules/[...segments]/route';
 
 /**
  * Server side of the login-free tour. Every visitor talks as the one demo teacher (see seed.ts); nothing here can reach
@@ -78,9 +80,30 @@ async function docentAsk(request: Request) {
   return json({answer: String(answer ?? '').trim()});
 }
 
+/**
+ * /api/try/room/<space|sea|forest>[/<artwork id>/guestbook...]: the tour's rooms through their QR viewing link, exactly
+ * as a visitor with the QR code would see and use them (same checks, same limits, same guestbook rules).
+ */
+async function tryRoom(request: Request, key: string, artworkId?: string, rest: string[] = []) {
+  const room = tryDemoRoom(key);
+  if (!room) throw new ApiError(404, '찾을 수 없어요.');
+  if (!artworkId) {
+    if (request.method !== 'GET') throw new ApiError(405, '요청 방식을 확인해 주세요.');
+    return publicExhibition(request, room.share);
+  }
+  if (!/^[\w-]{1,80}$/.test(artworkId) || rest[0] !== 'guestbook' || rest.length > 3) throw new ApiError(404, '찾을 수 없어요.');
+  const url = new URL(request.url), target = new URL(`/api/artwork-modules/exhibition/${room.id}/${artworkId}/${rest.join('/')}`, url.origin);
+  url.searchParams.forEach((value, name) => {if (name !== 'share') target.searchParams.set(name, value);});
+  target.searchParams.set('share', room.share);
+  const body = ['GET', 'HEAD'].includes(request.method) ? undefined : await request.text();
+  const forwarded = new Request(target, {method: request.method, headers: request.headers, body});
+  return artworkModules(forwarded, {params: Promise.resolve({segments: ['exhibition', room.id, artworkId, ...rest]})});
+}
+
 export async function handleTry(request: Request, segments: string[]) {
   try {
     const [head, id, action] = segments;
+    if (head === 'room' && id) return await tryRoom(request, id, action, segments.slice(3));
     if (!tryLiveEnabled()) throw new ApiError(503, '지금은 체험 AI를 쉬고 있어요. 잠시 후 다시 와 주세요.', 'TRY_OFF');
     if (request.method !== 'POST') throw new ApiError(405, '요청 방식을 확인해 주세요.');
     moduleOrigin(request);
