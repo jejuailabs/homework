@@ -9,8 +9,15 @@ import {isSpaceTheme} from '@/lib/space-exhibition/themes';
 import {isOceanTheme} from '@/lib/ocean-exhibition/themes';
 import {demoAsset, rooms, roomWorks, student, workImage} from '../data';
 import {docentImage, docentItems} from '../docent';
+import ArtworkExtensions from '@/modules/artwork-extensions/slot';
+import {tryDemoArtworkModules} from '@/modules/try-live/config';
 
-// The real 3D rooms, unchanged. Each starts outside, so the visitor walks up to the door and goes in.
+/** What the real QR viewer says about a room: which works are approved, their dates and the room's extensions. */
+type LiveRoom = {key: string; options: unknown; works: Record<string, {artworkDate?: string}>};
+
+// The real 3D rooms, unchanged. Each work opens like the real QR viewer: praise stickers and notes really save into the
+// demo teacher's room (reset every night). Only approved works hang, so Berry's approvals show up here too.
+// Each starts outside, so the visitor walks up to the door and goes in.
 const Scene = dynamic(() => import('@/components/exhibition-world'), {ssr: false});
 const SpaceScene = dynamic(() => import('@/components/space-exhibition-world'), {ssr: false});
 const OceanScene = dynamic(() => import('@/components/ocean-exhibition-world'), {ssr: false});
@@ -26,9 +33,21 @@ export default function GalleryCorner() {
   const [roomId, setRoomId] = useState(''), [selectedId, setSelectedId] = useState(''), [threeD, setThreeD] = useState(true);
   const [stage, setStage] = useState<'campus' | 'classroom' | 'gallery'>('campus');
   const room = rooms.find(r => r.id === roomId) ?? null;
-  const artworks = useMemo(() => !room ? [] : room.id === 'forest'
+  const [live, setLive] = useState<LiveRoom | null>(null);
+  useEffect(() => {
+    setLive(null);
+    if (!room) return;
+    const controller = new AbortController(), key = room.id;
+    fetch(`/api/try/room/${key}`, {cache: 'no-store', signal: controller.signal}).then(r => r.ok ? r.json() : null).then(body => {
+      if (body?.exhibition) setLive({key, options: body.exhibition.artworkModules ?? tryDemoArtworkModules, works: Object.fromEntries((body.artworks ?? []).map((a: {id: string; artworkDate?: string}) => [a.id, {artworkDate: a.artworkDate}]))});
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [room]);
+  const allArtworks = useMemo(() => !room ? [] : room.id === 'forest'
     ? docentItems.map(d => ({id: d.id, title: d.title, artistName: student(d.studentId).name, url: docentImage(d.id), thumbnailUrl: docentImage(d.id, true), description: d.theme}))
     : roomWorks(room.id).map(w => ({id: w.id, title: w.title, artistName: student(w.studentId).name, url: workImage(w.id), thumbnailUrl: workImage(w.id, true), description: w.story})), [room]);
+  // With the live room, hang only approved works (as the QR viewer does); without it, the sample set stays as it was.
+  const artworks = useMemo(() => live ? allArtworks.filter(w => live.works[w.id]) : allArtworks, [allArtworks, live]);
   const selected = artworks.find(w => w.id === selectedId) ?? null;
   useEffect(() => setThreeD(canRender3d()), []);
   useExhibitionViewport(root, !!room);
@@ -57,7 +76,8 @@ export default function GalleryCorner() {
       {!threeD && <div className="public-exhibition-grid">{artworks.map(w => <button key={w.id} onClick={() => setSelectedId(w.id)}><img src={w.thumbnailUrl} alt={w.title} loading="lazy"/><strong>{w.title}</strong><span>{w.artistName}</span></button>)}</div>}
       {selected && <div className="public-art-backdrop" onClick={() => setSelectedId('')}><section role="dialog" aria-modal="true" aria-label={selected.title} onClick={event => event.stopPropagation()}>
         <button className="icon-button" aria-label="닫기" onClick={() => setSelectedId('')}><X/></button>
-        <img src={selected.url} alt={selected.title}/><h2>{selected.title}</h2><p>{selected.artistName}</p><p className="public-art-description">{selected.description}</p>
+        <img src={selected.url} alt={selected.title}/><h2>{selected.title}</h2><p>{selected.artistName}{live?.works[selected.id]?.artworkDate ? ` · ${live.works[selected.id].artworkDate}` : ''}</p><p className="public-art-description">{selected.description}</p>
+        {live?.works[selected.id] && <ArtworkExtensions key={selected.id} endpoint={`/api/try/room/${live.key}/${selected.id}`} options={live.options} title={selected.title} artist={selected.artistName}/>}
       </section></div>}
     </div>
   </div>;

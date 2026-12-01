@@ -4,6 +4,9 @@
 export const TRY_DEMO_UID_DEFAULT = 'P51iV4m9VCY00405ohU9nttLPNl2';
 export const TRY_DEMO_CLASS_DEFAULT = 'try-demo-class';
 
+/** Guestbook on, open to classmates and visitors; voice off (the tour has no recordings). */
+export const tryDemoArtworkModules = {artbook: {enabled: false}, voice: {enabled: false, publicAudio: false}, guestbook: {enabled: true, students: true, visitorStickers: true, visitorComments: true}};
+
 /** Per-visitor (by IP hash) and whole-site caps. The AI cost of one Berry turn or docent answer stays inside these. */
 export const tryLimits = {
   berryPerHour: 15, berryPerDay: 30, berryAllDay: 600,
