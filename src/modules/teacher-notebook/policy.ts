@@ -119,3 +119,21 @@ export function todoInput(value: Record<string, unknown>): TodoInput {
   const due = value.due === null || value.due === undefined || value.due === '' ? null : notebookDate(value.due, '기한');
   return {text, due, done: value.done === true};
 }
+
+/**
+ * 평어 초안 재료에서 다른 학생 이름을 지운다. 교무수첩 기록은 "@김민준이랑 놀았다"처럼 친구 이름이 섞이므로,
+ * 이 학생 말고 명단의 모든 이름(긴 이름부터, 성을 뗀 이름까지)을 "친구"로 바꾸고 @ 표시도 뗀다.
+ * 이 학생 이름은 student-log의 summaryMaterial이 "이 학생"으로 바꾼다.
+ */
+export function maskOtherNames(text: string, others: string[], keep: string) {
+  const words = new Set<string>();
+  for (const raw of others) {
+    const name = raw.trim();
+    if (name.length < 2 || name === keep.trim()) continue;
+    words.add(name);
+    if (name.length >= 3 && !keep.includes(name.slice(1))) words.add(name.slice(1));
+  }
+  let out = text;
+  for (const word of [...words].sort((a, b) => b.length - a.length)) out = out.split(word).join('친구');
+  return out.replace(/@(?=\S)/g, '');
+}

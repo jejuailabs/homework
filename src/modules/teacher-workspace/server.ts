@@ -3,7 +3,7 @@ import {bellsInput, bellsOrDefault} from './timetable-view';
 import {randomBytes} from 'node:crypto';
 import {NextResponse} from 'next/server';
 import {Timestamp} from 'firebase-admin/firestore';
-import {bucket, db} from '@/lib/server/admin';
+import {auth, bucket, db} from '@/lib/server/admin';
 import {assertOrigin, getContext} from '@/lib/server/auth';
 import {ApiError} from '@/lib/server/policy';
 import {stableReadUrl} from '@/lib/server/signed-urls';
@@ -52,6 +52,23 @@ export const workspaceDisabled = () => process.env.TEACHER_WORKSPACE_DISABLED ==
 /** The one gate for the workspace menu and everything under it (notebook, student records). */
 export const workspaceOpenFor = (ctx: {uid: string; email?: string | null; role: string; viewedBy?: string}) =>
   workspaceAllowed(ctx, {killSwitch: process.env.TEACHER_WORKSPACE_DISABLED, mode: process.env.TEACHER_WORKSPACE_MODE, allow: process.env.TEACHER_WORKSPACE_ALLOW});
+const emails = new Map<string, {at: number; email: string | null}>();
+/**
+ * The same gate for callers that only know the uid (Berry chat, the Berry panel's app sign-in): the allow list may hold
+ * an email, so the account's email is looked up (cached 10 minutes). Without this, Berry would open the notebook and the
+ * curriculum to every teacher once their own switches are set to "all".
+ */
+export async function workspaceOpenForUid(uid: string, role: string) {
+  if (workspaceOpenFor({uid, role})) return true;
+  if (role === 'student' || process.env.TEACHER_WORKSPACE_DISABLED === 'true') return false;
+  let cached = emails.get(uid);
+  if (!cached || Date.now() - cached.at > 600_000) {
+    const email = await auth().getUser(uid).then(user => user.email ?? null).catch(() => null);
+    cached = {at: Date.now(), email};
+    emails.set(uid, cached);
+  }
+  return !!cached.email && workspaceOpenFor({uid, role, email: cached.email});
+}
 async function teacher(request: Request) {
   const ctx = await getContext(request);
   if (!workspaceOpenFor(ctx)) throw new WorkspaceError('업무 공간을 사용할 수 없어요.', 403, 'WORKSPACE_DISABLED');

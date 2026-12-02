@@ -5,10 +5,10 @@ import {addDays, shortDate, weekdayOf, type DayKind, type DayNote, type Plan} fr
 
 /** 교육과정 작업실의 입력 화면들: 우리 반 시작, 반 정보, 학사일정 하루 고치기. 모두 계획 전체를 새로 만들어 onPlan으로 넘긴다. */
 
-export type StartInput = {schoolName: string; className: string; grade: number; useSampleTimetable: boolean};
+export type StartInput = {schoolName: string; className: string; grade: number; useSampleTimetable: boolean; useWorkspaceTimetable: boolean};
 
 export function StartDialog({busy, error, onStart, onClose}: {busy: boolean; error: string; onStart: (input: StartInput) => void; onClose: () => void}) {
-  const [input, setInput] = useState<StartInput>({schoolName: '', className: '', grade: 3, useSampleTimetable: false});
+  const [input, setInput] = useState<StartInput>({schoolName: '', className: '', grade: 3, useSampleTimetable: false, useWorkspaceTimetable: true});
   const set = (patch: Partial<StartInput>) => setInput(old => ({...old, ...patch}));
   return <div className="cur-dialog" role="dialog" aria-modal="true" aria-label="우리 반 시작하기" onClick={onClose}>
     <form className="cur-dialog-card cur-form" onClick={event => event.stopPropagation()} onSubmit={event => {event.preventDefault(); onStart(input);}}>
@@ -19,7 +19,8 @@ export function StartDialog({busy, error, onStart, onClose}: {busy: boolean; err
         <label>학년<select value={input.grade} onChange={event => set({grade: Number(event.target.value)})}>{[1, 2, 3, 4, 5, 6].map(grade => <option key={grade} value={grade}>{grade}학년</option>)}</select></label>
         <label>학급 이름<input required maxLength={20} value={input.className} onChange={event => set({className: event.target.value})} placeholder={`예: ${input.grade}학년 4반`}/></label>
       </div>
-      {input.grade >= 3 && input.grade <= 4 && <label className="cur-check"><input type="checkbox" checked={input.useSampleTimetable} onChange={event => set({useSampleTimetable: event.target.checked})}/>예시 시간표로 채워 두고 고치기</label>}
+      <label className="cur-check"><input type="checkbox" checked={input.useWorkspaceTimetable} onChange={event => set({useWorkspaceTimetable: event.target.checked})}/>업무 공간에 넣은 주간 시간표로 채우기</label>
+      {input.grade >= 3 && input.grade <= 4 && !input.useWorkspaceTimetable && <label className="cur-check"><input type="checkbox" checked={input.useSampleTimetable} onChange={event => set({useSampleTimetable: event.target.checked})}/>예시 시간표로 채워 두고 고치기</label>}
       {error && <p className="cur-error">{error}</p>}
       <footer><button type="button" className="cur-btn is-ghost" onClick={onClose}>나중에</button><button className="cur-btn" disabled={busy}>{busy ? '만드는 중…' : '시작하기'}</button></footer>
     </form>

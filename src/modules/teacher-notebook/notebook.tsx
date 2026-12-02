@@ -2,7 +2,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import Link from 'next/link';
 import {GoogleAuthProvider, reauthenticateWithPopup} from 'firebase/auth';
-import {ChevronLeft, ChevronRight, Download, FileText, History, KeyRound, LoaderCircle, Lock, Pencil, Printer, ShieldCheck, Trash2, UserPlus, X} from 'lucide-react';
+import {Check, ChevronLeft, ChevronRight, Copy, Download, FileText, History, KeyRound, LoaderCircle, Lock, Pencil, Printer, ShieldCheck, Sparkles, Trash2, UserPlus, X} from 'lucide-react';
 import {auth} from '@/lib/firebase-client';
 import WorkspaceTop from '@/modules/teacher-workspace/top';
 import {AttachButton, AttachChips, attachmentsStatus, useAttachments} from '@/modules/attachments/client';
@@ -152,6 +152,30 @@ function Composer({date, roster, names, draft, setDraft, onSaved, onLocked}: {da
 }
 
 type Report = {from: string; to: string; includeSensitive: boolean; entries: NotebookEntry[]; roster: NotebookRosterClass[]};
+type PyeongeoResult = {text: string; entries: number; length: number; bytes: number; checks: {ok: boolean; label: string; found?: string[]}[]};
+
+/** 평어 초안: 고른 학생·기간의 민감 아닌 기록으로 만든다. 저장하지 않으니 선생님이 고쳐서 복사해 간다. 바이트는 NEIS 기준(한글 3). */
+function PyeongeoDraft({from, to, student, name, onLocked}: {from: string; to: string; student: string; name: string; onLocked: () => void}) {
+  const [draft, setDraft] = useState<PyeongeoResult | null>(null), [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [copied, setCopied] = useState(false);
+  useEffect(() => {setDraft(null); setText(''); setError('');}, [from, to, student]);
+  async function make() {
+    setBusy(true); setError(''); setCopied(false);
+    try {const value = await call<PyeongeoResult>('report/pyeongeo', {method: 'POST', body: {from, to, student}}); setDraft(value); setText(value.text);}
+    catch (e) {if (e instanceof LockedError) onLocked(); else setError((e as Error).message);} finally {setBusy(false);}
+  }
+  const bytes = useMemo(() => {let total = 0; for (const ch of text.replace(/\r\n?/g, '\n')) total += ch.codePointAt(0)! < 128 ? 1 : 3; return total;}, [text]);
+  return <section className="nb-pyeongeo" aria-label={`${name} 평어 초안`}>
+    <div className="nb-pyeongeo-head"><h4>{name} 평어 초안</h4><button className="button soft" onClick={make} disabled={busy}>{busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={16}/>}{draft ? '다시 만들기' : '이 기간 기록으로 초안 만들기'}</button></div>
+    <p className="nb-muted">상담·건강·가정 같은 민감 기록은 넣지 않아요. 이름은 AI에 보내지 않고, 초안은 저장하지 않아요.</p>
+    {error && <p className="nb-error" role="alert">{error}</p>}
+    {draft && <>
+      <textarea value={text} rows={7} onChange={e => {setText(e.target.value); setCopied(false);}} aria-label="평어 초안 고치기"/>
+      <p className="nb-pyeongeo-count">{[...text.trim()].length}자 · <strong>{bytes}바이트</strong> (NEIS 기준) · 기록 {draft.entries}건 사용</p>
+      {text === draft.text && <ul className="nb-pyeongeo-checks">{draft.checks.map(check => <li key={check.label} className={check.ok ? 'is-ok' : 'is-warn'}>{check.ok ? <Check size={14}/> : '!'} {check.label}{check.found?.length ? `: ${check.found.join(', ')}` : ''}</li>)}</ul>}
+      <button className="button soft" onClick={() => navigator.clipboard.writeText(text.trim()).then(() => setCopied(true))}><Copy size={16}/>{copied ? '복사했어요' : '복사'}</button>
+    </>}
+  </section>;
+}
 function ReportDialog({roster, onClose, onLocked}: {roster: NotebookRosterClass[]; onClose: () => void; onLocked: () => void}) {
   const today = seoulDate();
   const [from, setFrom] = useState(`${monthOf(today)}-01`), [to, setTo] = useState(today), [classId, setClassId] = useState(''), [student, setStudent] = useState(''), [tags, setTags] = useState<NotebookTag[]>([]), [sensitive, setSensitive] = useState(false);
@@ -182,7 +206,11 @@ function ReportDialog({roster, onClose, onLocked}: {roster: NotebookRosterClass[
     const url = URL.createObjectURL(new Blob([reportCsv(report.entries, names, NOTEBOOK_TAG_LABELS)], {type: 'text/csv;charset=utf-8'}));
     const a = document.createElement('a'); a.href = url; a.download = `교무수첩_${report.from}_${report.to}.csv`; a.click(); URL.revokeObjectURL(url);
   }
-  function print() {document.body.classList.add('nb-printing'); window.print(); document.body.classList.remove('nb-printing');}
+  function print() {
+    // 인쇄·PDF 저장은 감사 로그에 한 줄 남긴다(내용 없이 기간·건수만).
+    if (report) call('report/printed', {method: 'POST', body: {from: report.from, to: report.to, includeSensitive: report.includeSensitive, entries: report.entries.length}}).catch(() => {});
+    document.body.classList.add('nb-printing'); window.print(); document.body.classList.remove('nb-printing');
+  }
   return <dialog ref={dialog} className="nb-report-dialog" onClose={onClose} aria-labelledby="nb-report-title">
     <div className="nb-report-head"><h2 id="nb-report-title"><FileText size={20}/>종합 리포트</h2><button className="icon-button" aria-label="닫기" onClick={() => dialog.current?.close()}><X size={20}/></button></div>
     <div className="nb-report-form">
@@ -197,6 +225,7 @@ function ReportDialog({roster, onClose, onLocked}: {roster: NotebookRosterClass[
     {error && <p className="nb-error" role="alert">{error}</p>}
     {report && <>
       <div className="nb-actions"><button className="button soft" onClick={csv}><Download size={16}/>CSV 받기</button><button className="button soft" onClick={print}><Printer size={16}/>인쇄 · PDF 저장</button></div>
+      {student && <PyeongeoDraft from={report.from} to={report.to} student={student} name={names.get(student) ?? '이 학생'} onLocked={onLocked}/>}
       <article className="nb-report-print">
         <header><h3>교무수첩 리포트</h3><p>{report.from} ~ {report.to} · 기록 {report.entries.length}건{report.includeSensitive ? ' · 민감 기록 포함' : ' · 민감 기록 제외'}</p><p className="nb-watermark">생성 {new Date().toLocaleString('ko-KR')} · 외부 공유 시 개인정보에 유의해 주세요.</p></header>
         {groups.length === 0 && <p className="nb-muted">이 조건에 맞는 기록이 없어요.</p>}
@@ -209,7 +238,7 @@ function ReportDialog({roster, onClose, onLocked}: {roster: NotebookRosterClass[
 function AuditPanel({onLocked}: {onLocked: () => void}) {
   const [events, setEvents] = useState<NotebookAuditEvent[] | null>(null), [error, setError] = useState('');
   useEffect(() => {call<{events: NotebookAuditEvent[]}>('audit').then(data => setEvents(data.events)).catch(e => {if (e instanceof LockedError) onLocked(); else setError((e as Error).message);});}, [onLocked]);
-  const label: Record<string, string> = {'notebook.unlock': '수첩 열기', 'notebook.unlock_failed': '비밀번호 틀림', 'notebook.lock': '수첩 잠금', 'password.set': '비밀번호 정함', 'password.reset': '비밀번호 새로 정함', 'entry.create': '기록 저장', 'entry.update': '기록 고침', 'entry.delete': '기록 삭제', 'entry.confirm': '베리 기록 확정', 'todo.create': '할 일 추가', 'todo.update': '할 일 고침', 'todo.delete': '할 일 삭제', 'report.build': '리포트 생성'};
+  const label: Record<string, string> = {'notebook.unlock': '수첩 열기', 'notebook.unlock_failed': '비밀번호 틀림', 'notebook.lock': '수첩 잠금', 'password.set': '비밀번호 정함', 'password.reset': '비밀번호 새로 정함', 'entry.create': '기록 저장', 'entry.update': '기록 고침', 'entry.delete': '기록 삭제', 'entry.confirm': '베리 기록 확정', 'todo.create': '할 일 추가', 'todo.update': '할 일 고침', 'todo.delete': '할 일 삭제', 'report.build': '리포트 생성', 'report.print': '리포트 인쇄·PDF', 'report.pyeongeo': '평어 초안 생성'};
   return <section className="nb-card"><h3><History size={18}/>최근 접근 기록</h3>{error && <p className="nb-error">{error}</p>}{!events && !error && <p className="nb-muted">불러오는 중…</p>}
     <ul className="nb-audit">{events?.map(event => <li key={event.id}><span>{label[event.action] ?? event.action}</span><time>{new Date(event.at).toLocaleString('ko-KR')}</time></li>)}</ul></section>;
 }

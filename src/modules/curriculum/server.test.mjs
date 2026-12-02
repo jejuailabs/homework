@@ -37,6 +37,16 @@ export async function run(load, sampleXlsx) {
   assert.equal(created.status, 201);
   assert.equal(created.data.version, 1);
   assert.equal((await call('POST', 'plan', {schoolName: 'a', className: 'b', grade: 3})).status, 409, '두 번 만들 수 없다');
+  // 업무 공간 시간표 → 기초시간표 후보(저장 안 함). 업무 공간을 못 여는 계정은 빈 후보.
+  globalThis.__curriculumFake.slots = [{day: 1, period: 1, subject: '국어'}, {day: 1, period: 2, subject: '창체(자율)'}, {day: 2, period: 1, subject: '방과후'}];
+  const fromSpace = (await call('GET', 'workspace-timetable')).data;
+  assert.deepEqual(fromSpace.template, [{weekday: 1, period: 1, subject: 'kor'}, {weekday: 1, period: 2, subject: 'cre'}], '과목 글을 교과에 맞춘다');
+  assert.deepEqual(fromSpace.unmatched, ['방과후'], '못 맞춘 글은 알려 준다');
+  assert.equal((await call('GET', 'plan')).data.version, 1, '후보만 주고 저장하지 않는다');
+  globalThis.__curriculumFake.workspaceOpen = false;
+  assert.equal((await call('GET', 'status')).data.available, false, '업무 공간 허용 계정이 아니면 교육과정도 닫힌다');
+  assert.equal((await call('GET', 'workspace-timetable')).status, 403, '업무 공간을 못 열면 가져오지 않는다');
+  globalThis.__curriculumFake.workspaceOpen = true; globalThis.__curriculumFake.slots = [];
   const plan = created.data.plan, edited = {...plan, subjects: plan.subjects.map(s => s.key === 'kor' ? {...s, standard: {1: 110, 2: 110}} : s)};
   const saved = await call('PUT', 'plan', {plan: edited, version: 1});
   assert.equal(saved.status, 200);

@@ -33,8 +33,11 @@ await run(async ({db, user, bucket}) => {
   globalThis.__curriculumFake = {db, user, bucket};
   const fakeAdmin = moduleUrl('export const db = () => globalThis.__curriculumFake.db; export const bucket = () => globalThis.__curriculumFake.bucket;');
   const fakeAuth = moduleUrl('export const getContext = async () => ({...globalThis.__curriculumFake.user}); export const assertOrigin = () => {};');
+  const fakeWorkspace = moduleUrl('export const workspaceOpenFor = () => globalThis.__curriculumFake.workspaceOpen !== false; export const workspaceOpenForUid = async () => globalThis.__curriculumFake.workspaceOpen !== false; export const getTimetable = async (uid, key) => ({weekKey: key, slots: globalThis.__curriculumFake.slots ?? [], inheritedFrom: null});');
+  const fakeShared = moduleUrl('export const seoulDate = () => "2026-05-06"; export const weekKeyOf = () => "2026-W19";');
   const fakeNext = moduleUrl('export const NextResponse = {json: (value, init = {}) => new Response(JSON.stringify(value), {status: init.status ?? 200, headers: {"content-type": "application/json"}})};');
   const server = compile('./server.ts').replace("import 'server-only';", '').replace("'next/server'", JSON.stringify(fakeNext)).replace("'@/lib/server/admin'", JSON.stringify(fakeAdmin))
-    .replace("'@/lib/server/auth'", JSON.stringify(fakeAuth)).replace("'@/lib/server/policy'", JSON.stringify(apiPolicy)).replace("'./tables'", JSON.stringify(tables)).replace("'./readers'", JSON.stringify(readers));
+    .replace("'@/lib/server/auth'", JSON.stringify(fakeAuth)).replace("'@/lib/server/policy'", JSON.stringify(apiPolicy)).replace("'./tables'", JSON.stringify(tables)).replace("'./readers'", JSON.stringify(readers))
+    .replace("'@/modules/teacher-workspace/server'", JSON.stringify(fakeWorkspace)).replace("'@/modules/teacher-workspace/shared'", JSON.stringify(fakeShared));
   return import(moduleUrl(swap(server)));
 }, sampleXlsx);

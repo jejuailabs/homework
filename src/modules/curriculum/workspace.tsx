@@ -6,6 +6,7 @@ import {FEATURES, SECTIONS, SECTION_PAGES, STATUS_LABELS, STEPS, TABS, sectionNa
 import {addDays, expand, hourStats, isSchoolDay, progressToDate, schoolWeekOf, shortDate, week, type Plan} from './engine';
 import {buildFile, type FileKind} from './files';
 import {SAMPLE_PLAN} from './sample';
+import WorkspaceTop from '@/modules/teacher-workspace/top';
 import {SECTION_VIEWS, WeeklyView, toneOf, type SectionViewKey, type ViewProps} from './views';
 import {StartDialog, type StartInput} from './editors';
 import HoursCenter from './hours-center';
@@ -161,6 +162,7 @@ export default function CurriculumWorkspace({preview = false}: {preview?: boolea
 
   const props: ViewProps = {plan, sessions, today, onPlan: setPlan, onDownload: download, original};
   return <div className="cur-shell">
+    {!preview && <WorkspaceTop current="curriculum"/>}
     <header className="cur-hero">
       <div>
         <p className="cur-eyebrow">모두의 교실 · 교육과정 {plan.sample && <span className="cur-sample">시험용 예시 학급</span>}</p>

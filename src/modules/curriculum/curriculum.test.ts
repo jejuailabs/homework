@@ -7,7 +7,7 @@ import {SAMPLE_PLAN} from './sample';
 import {buildXlsx, sheetName} from './xlsx';
 import {FILE_KINDS, buildFile} from './files';
 import {PlanError, curriculumAccess, curriculumAllowed, planInput} from './policy';
-import {HOLIDAYS_2026, starterPlan, subjectsFor} from './starter';
+import {HOLIDAYS_2026, starterPlan, subjectsFor, templateFromSlots} from './starter';
 import {changeSummary} from './changes';
 
 // 스쿨마스터 기능 229개가 빠짐없이, 한 번씩, 메뉴 자리를 갖는다.
@@ -157,6 +157,15 @@ assert.equal(nationalChecks(withAuto, hourStats(withAuto)).find(check => check.i
 assert.throws(() => planInput({...mine, overrides: [{date: '2026-05-06', period: 1, subject: 'kor'}, {date: '2026-05-06', period: 1, subject: 'mat'}]}), PlanError, '같은 칸 두 번 바꾸기');
 assert.throws(() => planInput({...mine, overrides: [{date: '2026-05-06', period: 1, subject: 'zzz'}]}), PlanError, '없는 과목으로 바꾸기');
 assert.equal(changeSummary(mine, applyOverrides(mine, [{date: '2026-05-06', period: 1, subject: 'kor'}])), '하루 시간표 바꾸기 1건');
+
+// 업무 공간 시간표 가져오기: 이름·줄임말·별칭으로 맞추고, 칸 밖·중복·모르는 글은 넣지 않는다.
+const mapped = templateFromSlots([{day: 1, period: 1, subject: '수학'}, {day: 1, period: 1, subject: '국어'}, {day: 2, period: 3, subject: '체'}, {day: 3, period: 2, subject: '바생'}, {day: 4, period: 8, subject: '국어'}, {day: 5, period: 1, subject: '영어(원어민)'}, {day: 5, period: 2, subject: '학급회의'}], subjectsFor(3), 6);
+assert.deepEqual(mapped.template, [{weekday: 1, period: 1, subject: 'mat'}, {weekday: 2, period: 3, subject: 'pe'}, {weekday: 5, period: 1, subject: 'eng'}], '3학년: 바생은 없는 교과라 빠진다');
+assert.deepEqual(mapped.unmatched, ['바생', '학급회의']);
+assert.deepEqual(templateFromSlots([{day: 3, period: 2, subject: '바른 생활'}], subjectsFor(1), 6).template, [{weekday: 3, period: 2, subject: 'bar'}], '1학년 통합교과');
+const fromSpace = starterPlan({schoolName: 'a', className: 'b', grade: 4, useSampleTimetable: true, workspaceSlots: [{day: 1, period: 1, subject: '과학'}]});
+assert.deepEqual(fromSpace.templates[1], [{weekday: 1, period: 1, subject: 'sci'}], '업무 공간 시간표가 예시 시간표보다 먼저');
+assert.deepEqual(fromSpace.templates[2], fromSpace.templates[1]);
 
 // 화면·베리 계획 글에는 다른 회사 프로그램 이름을 쓰지 않는다.
 const shownText = [...FEATURES.flatMap(feature => [feature.name, feature.want, feature.limit, feature.ours, sectionName(feature.section)]), ...TABS.flatMap(tab => [tab.name, tab.summary]), ...STEPS.map(step => step.name), ...BERRY_TASKS.flatMap(task => [task.title, task.prompt, task.result, task.changes, ...task.steps])].join(' ');
