@@ -29,7 +29,7 @@ export async function run(load, sampleXlsx) {
   docs.set('featureAccess/curriculum', {mode: 'allowlist', teacherUids: ['teacher1']});
   const {handleCurriculum} = await load({db, user, bucket});
   const call = async (method, path, body) => {
-    const response = await handleCurriculum(new Request(`http://x/api/curriculum/${path}`, {method, headers: {'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined}), path.split('/'));
+    const response = await handleCurriculum(new Request(`http://x/api/curriculum/${path}`, {method, headers: {'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined}), path.split('?')[0].split('/'));
     return {status: response.status, data: await response.json()};
   };
   assert.deepEqual((await call('GET', 'plan')).data, {plan: null}, '처음에는 계획이 없다');
@@ -47,6 +47,12 @@ export async function run(load, sampleXlsx) {
   assert.equal((await call('GET', 'status')).data.available, false, '업무 공간 허용 계정이 아니면 교육과정도 닫힌다');
   assert.equal((await call('GET', 'workspace-timetable')).status, 403, '업무 공간을 못 열면 가져오지 않는다');
   globalThis.__curriculumFake.workspaceOpen = true; globalThis.__curriculumFake.slots = [];
+  // 우리 학교와 학사일정: 학교를 고르기 전에는 받지 않고, 고른 학교는 계획 저장으로 지워지지 않는다.
+  assert.equal((await call('GET', 'school-calendar')).data.code, 'NO_SCHOOL');
+  assert.equal((await call('POST', 'school', {atpt: 'T10', code: 'bad', name: 'x'})).status, 400);
+  assert.deepEqual((await call('POST', 'school', {atpt: 'T10', code: '9296040', name: '제주북초등학교'})).data.school, {atpt: 'T10', code: '9296040', name: '제주북초등학교'});
+  const calendar = (await call('GET', 'school-calendar?refresh=1')).data;
+  assert.equal(calendar.school.code, '9296040'); assert.equal(calendar.days[0].name, '입학식'); assert.equal(calendar.grade, 3, '반의 학년으로 거른다'); assert.equal(calendar.refreshed, true);
   const plan = created.data.plan, edited = {...plan, subjects: plan.subjects.map(s => s.key === 'kor' ? {...s, standard: {1: 110, 2: 110}} : s)};
   const saved = await call('PUT', 'plan', {plan: edited, version: 1});
   assert.equal(saved.status, 200);

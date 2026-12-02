@@ -6,7 +6,7 @@ import {causes, expand, hourStats, progressToDate, schoolWeekOf, semesterOf, sho
 import {RULE_SOURCE, UNVERIFIED, nationalChecks} from './rules';
 import {listSources} from './server';
 import {FILE_KINDS, FILE_LABELS, buildFile, type FileKind} from './files';
-import {curriculumAvailableFor, planFor} from './server';
+import {curriculumAvailableFor, planFor, schoolOf} from './server';
 
 /**
  * 교육과정 메뉴의 베리 도구. 숫자는 모두 서버 계산기(engine.ts)가 내고 베리는 전달만 한다.
@@ -21,6 +21,7 @@ export const CURRICULUM_TOOLS: McpTool[] = [
   {name: 'get_curriculum_week', scope: 'workspace:read', description: '한 주(월~금)의 시간표와 교시별 교과·단원·차시, 행사·휴업일, 교과별 진도율을 돌려줍니다. 주간학습 안내와 "오늘 몇 교시 뭐야"에 씁니다.', inputSchema: {type: 'object', properties: {date: DATE}, additionalProperties: false}},
   {name: 'suggest_hours_fix', scope: 'workspace:read', description: '교과 시수를 기준에 맞추는 방법을 날짜·교시 단위로 제안합니다(저장하지 않음). subject를 비우면 그 학기에 가장 어긋난 교과. amount는 늘릴 시간(+) 또는 줄일 시간(-), 비우면 어긋난 만큼. 기준보다 남는 교과에서만 가져오고 모자란 교과에만 줍니다. 적용은 선생님이 수업시수 센터 조절판에서 합니다.', inputSchema: {type: 'object', properties: {subject: {type: 'string', maxLength: 20, description: '교과 이름(예: 국어)'}, semester: {type: 'integer', enum: [1, 2]}, amount: {type: 'integer', minimum: -20, maximum: 20}}, additionalProperties: false}},
   {name: 'make_curriculum_file', scope: 'workspace:read', description: `엑셀 파일을 만들어 내려받기 링크를 돌려줍니다. kind: hours(${FILE_LABELS.hours}), check(${FILE_LABELS.check}: 국가 기준 판정과 날짜별 원인), progress(${FILE_LABELS.progress}, 1·2학기), weekly(${FILE_LABELS.weekly}, date가 있는 주). 자료를 바꾸지 않으므로 확인 카드 없이 바로 링크를 전합니다.`, inputSchema: {type: 'object', properties: {kind: {type: 'string', enum: [...FILE_KINDS]}, date: DATE}, required: ['kind'], additionalProperties: false}},
+  {name: 'get_school_calendar', scope: 'workspace:read', description: '우리 반 학사일정에서 공휴일·방학·재량휴업·행사를 날짜순으로 돌려줍니다(기본: 오늘부터 30일, 최대 120일). "다음 주 행사", "방학 언제야"에 씁니다. 학교 공개 학사일정(나이스)을 가져왔는지와 우리 학교 이름도 함께 줍니다.', inputSchema: {type: 'object', properties: {from: {type: 'string', description: 'YYYY-MM-DD. 비우면 오늘.'}, days: {type: 'integer', minimum: 1, maximum: 120}}, additionalProperties: false}},
 ];
 export const CURRICULUM_TOOL_NAMES = new Set(CURRICULUM_TOOLS.map(tool => tool.name));
 
@@ -79,6 +80,14 @@ export async function callCurriculumTool(name: string, args: Record<string, unkn
       if (!(FILE_KINDS as readonly unknown[]).includes(args.kind)) throw new BerryError(`kind는 ${FILE_KINDS.join('·')} 중 하나예요.`);
       const kind = args.kind as FileKind, date = kind === 'weekly' ? dateArg(args.date) : undefined, file = buildFile(plan, kind, date);
       return {...base, file_name: file.name, kind: FILE_LABELS[kind], rows: file.rows, link: `/teacher/curriculum?download=${kind}${date ? `&date=${date}` : ''}`, how: '링크를 누르면 교육과정 메뉴가 열리면서 파일이 내려받아져요.'};
+    }
+    case 'get_school_calendar': {
+      const from = args.from === undefined || args.from === '' ? seoulToday() : dateArg(args.from), span = Math.min(120, Math.max(1, Number(args.days) || 30));
+      const to = new Date(Date.parse(`${from}T00:00:00Z`) + (span - 1) * 86_400_000).toISOString().slice(0, 10), school = plan.sample ? null : await schoolOf(ctx.uid);
+      const kinds = {holiday: '공휴일', vacation: '방학', off: '재량휴업', event: '행사'} as const;
+      return {...base, from, to, school: school?.name ?? null, imported_from_neis: !!school,
+        days: plan.days.filter(day => day.date >= from && day.date <= to).slice(0, 80).map(day => ({date: shortDate(day.date), kind: kinds[day.kind], name: day.name, ...(day.periods ? {periods: day.periods} : {})})),
+        how: school ? '나이스 공개 학사일정을 가져와 선생님이 고친 일정이에요.' : '학교 학사일정을 아직 가져오지 않았어요. 교육과정 > 학사일정에서 우리 학교를 고르면 채워져요.', link: '/teacher/curriculum?tab=curriculum&section=1.1.5'};
     }
   }
   throw new BerryError(`알 수 없는 도구예요: ${name}`, 404, 'not_found');

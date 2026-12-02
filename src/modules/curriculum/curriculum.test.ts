@@ -9,6 +9,7 @@ import {FILE_KINDS, buildFile} from './files';
 import {PlanError, curriculumAccess, curriculumAllowed, planInput} from './policy';
 import {HOLIDAYS_2026, starterPlan, subjectsFor, templateFromSlots} from './starter';
 import {changeSummary} from './changes';
+import {holidayDays, mergeSchoolDays, needsRefresh, neisDays, schoolDays, schoolInput} from './school';
 
 // 스쿨마스터 기능 229개가 빠짐없이, 한 번씩, 메뉴 자리를 갖는다.
 assert.equal(FEATURES.length, 229, '설계도 제1부의 기능 수');
@@ -166,6 +167,33 @@ assert.deepEqual(templateFromSlots([{day: 3, period: 2, subject: '바른 생활'
 const fromSpace = starterPlan({schoolName: 'a', className: 'b', grade: 4, useSampleTimetable: true, workspaceSlots: [{day: 1, period: 1, subject: '과학'}]});
 assert.deepEqual(fromSpace.templates[1], [{weekday: 1, period: 1, subject: 'sci'}], '업무 공간 시간표가 예시 시간표보다 먼저');
 assert.deepEqual(fromSpace.templates[2], fromSpace.templates[1]);
+
+// 학교 학사일정(나이스·공휴일): 주말 버림, 공휴일·방학·재량휴업·학년 행사 구분, 공휴일은 천문연구원 값이 이김.
+const row = (date: string, name: string, sbtr: string, grades = '') => ({AA_YMD: date, EVENT_NM: name, SBTR_DD_SC_NM: sbtr, ...(grades ? Object.fromEntries(['ONE', 'TW', 'THREE', 'FR', 'FIV', 'SIX'].map((g, i) => [`${g}_GRADE_EVENT_YN`, grades[i] === '1' ? 'Y' : 'N'])) : {})});
+const neis = neisDays([
+  row('20260301', '3·1절', '공휴일'), row('20260302', '대체공휴일', '공휴일'), row('20260303', '입학식', '해당없음', '100000'), row('20260304', '개교기념일', '휴업일'),
+  row('20260307', '토요휴업일', '휴업일'), row('20260722', '여름방학', '휴업일'), row('20260410', '3학년 현장체험학습', '해당없음', '001000'), row('20260303', '시업식', '해당없음'),
+], 3);
+assert.deepEqual(neis, [
+  {date: '2026-03-02', kind: 'holiday', name: '대체공휴일'}, {date: '2026-03-03', kind: 'event', name: '시업식'}, {date: '2026-03-04', kind: 'off', name: '개교기념일'},
+  {date: '2026-04-10', kind: 'event', name: '3학년 현장체험학습'}, {date: '2026-07-22', kind: 'vacation', name: '여름방학'},
+], '3학년: 1학년 입학식·주말·토요휴업일은 빠진다');
+const kasi = holidayDays([{locdate: 20260302, dateName: '삼일절 대체공휴일', isHoliday: 'Y'}, {locdate: '20260505', dateName: '어린이날', isHoliday: 'Y'}, {locdate: 20260308, dateName: '일요일', isHoliday: 'Y'}, {locdate: 20260415, dateName: '식목일', isHoliday: 'N'}]);
+assert.deepEqual(kasi.map(day => day.date), ['2026-03-02', '2026-05-05']);
+assert.equal(schoolDays(neis, kasi).find(day => day.date === '2026-03-02')!.name, '삼일절 대체공휴일', '공휴일 이름은 천문연구원 값');
+const merged = mergeSchoolDays([{date: '2026-03-02', kind: 'holiday', name: '삼일절 대체공휴일'}, {date: '2026-03-04', kind: 'event', name: '우리 반 생일잔치'}], schoolDays(neis, kasi), '2026-03-02', '2027-02-28');
+assert.equal(merged.days.find(day => day.date === '2026-03-04')!.name, '우리 반 생일잔치', '선생님이 넣은 날은 지킨다');
+assert.equal(merged.kept, 1);
+assert.ok(merged.days.some(day => day.date === '2026-07-22' && day.kind === 'vacation'));
+// 다시 받기: 처음, 3월 1일·8월 1일을 지난 뒤 한 번, [다시 받기]는 10분 간격.
+assert.equal(needsRefresh(null, new Date('2026-05-01T00:00:00+09:00')), true);
+assert.equal(needsRefresh('2026-03-05T00:00:00Z', new Date('2026-05-01T00:00:00+09:00')), false, '학기 중에는 매일 받지 않는다');
+assert.equal(needsRefresh('2026-02-20T00:00:00Z', new Date('2026-03-02T00:00:00+09:00')), true, '3월이 되면 한 번');
+assert.equal(needsRefresh('2026-07-20T00:00:00Z', new Date('2026-08-02T00:00:00+09:00')), true, '8월이 되면 한 번');
+assert.equal(needsRefresh(new Date(Date.now() - 60_000).toISOString(), new Date(), true), false, '다시 받기는 10분 간격');
+assert.equal(needsRefresh(new Date(Date.now() - 11 * 60_000).toISOString(), new Date(), true), true);
+assert.throws(() => schoolInput({atpt: 'T10', code: '12', name: 'x'}), /학교/);
+assert.deepEqual(schoolInput({atpt: 'T10', code: '9296040', name: ' 제주북초등학교 ', extra: 1}), {atpt: 'T10', code: '9296040', name: '제주북초등학교'});
 
 // 화면·베리 계획 글에는 다른 회사 프로그램 이름을 쓰지 않는다.
 const shownText = [...FEATURES.flatMap(feature => [feature.name, feature.want, feature.limit, feature.ours, sectionName(feature.section)]), ...TABS.flatMap(tab => [tab.name, tab.summary]), ...STEPS.map(step => step.name), ...BERRY_TASKS.flatMap(task => [task.title, task.prompt, task.result, task.changes, ...task.steps])].join(' ');

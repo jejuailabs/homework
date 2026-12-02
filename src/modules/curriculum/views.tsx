@@ -2,6 +2,7 @@
 import {useMemo, useState} from 'react';
 import {ChevronLeft, ChevronRight, Download, PencilLine, Printer, RotateCcw, Table} from 'lucide-react';
 import {DayDialog, InfoView} from './editors';
+import {SchoolCalendarPanel} from './school-panel';
 import {WEEKDAYS, addDays, dayNote, hourStats, isSchoolDay, progressBook, schoolWeekOf, setSlot, shortDate, week, weekStartOf, weekdayOf, weeklyCounts, type Plan, type Session, type SubjectKey} from './engine';
 import type {FileKind} from './files';
 
@@ -116,6 +117,7 @@ export function CalendarView({plan, onPlan}: ViewProps) {
       <div><h3>학사일정·휴업일</h3><p>공휴일·방학·행사를 빼고 수업일수를 셉니다. 날짜를 누르면 방학·재량휴업·행사를 넣어요.</p></div>
       <div className="cur-days is-inline"><strong>{stats.schoolDays.year}일</strong><span>/ 기준 {plan.daysRequired}일</span></div>
     </div>
+    {!plan.sample && <SchoolCalendarPanel plan={plan} onPlan={onPlan}/>}
     <div className="cur-legend-row"><span className="day-class">수업</span><span className="day-event">행사</span><span className="day-holiday">공휴일</span><span className="day-vacation">방학</span><span className="day-off">재량휴업</span></div>
     <div className="cur-months">{months.map(month => {
       const first = `${month}-01`, lead = weekdayOf(first) - 1, length = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
