@@ -104,7 +104,7 @@ function instant(value: unknown, name: string) {
   return new Date(ms).toISOString();
 }
 const clock = (iso: unknown) => {const ms = typeof iso === 'string' ? Date.parse(iso) : NaN; if (!Number.isFinite(ms)) return null; const d = new Date(ms + 9 * 3_600_000); return `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)}`;};
-const TYPE_LABELS: Record<string, string> = {text: '글', image: '사진', video: '동영상', audio: '녹음', legacy: '자유(예전 방식)'}, typeLabel = (type: string) => TYPE_LABELS[type] ?? type;
+const TYPE_LABELS: Record<string, string> = {text: '글', image: '사진', video: '동영상', audio: '녹음', reading: '독서기록', legacy: '자유(예전 방식)'}, typeLabel = (type: string) => TYPE_LABELS[type] ?? type;
 const STUDENT = '저장하면 학생 화면에 바로 보여요.', PUBLIC = '외부 공개 링크로 누구나 볼 수 있게 돼요.';
 
 const str = {type: 'string'}, boolSchema = {type: 'boolean'}, nums = {type: 'array', items: {type: 'integer', minimum: 1, maximum: 999}, maxItems: 100};
@@ -160,10 +160,10 @@ async function homework(args: Data, ctx: BearerContext): Promise<ManagePlan> {
       if (sent.some(found => !found.empty)) throw new BerryError('이미 제출한 학생이 있어 제출 방식을 바꿀 수 없어요. 같은 내용으로 새 숙제방을 여는 방법(create_assignment)을 제안해 주세요.', 409, 'conflict');
       changes.push(change('제출 방식', typeLabel(oldType), typeLabel(type)));
     }
-    const noExhibition = type === 'text' || type === 'audio', wasExhibition = !!task.sync?.exhibitionId, wasBoard = !!task.sync?.boardId;
+    const noExhibition = type === 'text' || type === 'audio' || type === 'reading', wasExhibition = !!task.sync?.exhibitionId, wasBoard = !!task.sync?.boardId;
     const askedExhibition = bool(args.sync_exhibition, 'sync_exhibition'), askedBoard = bool(args.sync_board, 'sync_board');
     if (askedExhibition && noExhibition) throw new BerryError(`${typeLabel(type)} 숙제는 전시실에 연동되지 않아요. 참여보드 연동(sync_board)을 써 주세요.`);
-    const exhibition = noExhibition ? false : askedExhibition ?? wasExhibition, board = askedBoard ?? wasBoard;
+    const exhibition = noExhibition ? false : askedExhibition ?? wasExhibition, board = type === 'reading' ? false : askedBoard ?? wasBoard;
     if (exhibition !== wasExhibition) changes.push(`${change('전시실 연동', wasExhibition, exhibition)}${askedExhibition === undefined ? ` (${typeLabel(type)} 숙제는 전시실 연동 불가)` : ''}`);
     if (board !== wasBoard) changes.push(change('보드 연동', wasBoard, board));
     const syncChanged = exhibition !== wasExhibition || board !== wasBoard;

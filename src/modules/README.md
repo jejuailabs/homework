@@ -74,3 +74,7 @@ STT implementation reference: [OpenAI file transcription guide](https://develope
 - 정리: `POST /api/attachments/draft`가 읽은 글이나 직접 쓴 글을 시간표 칸 또는 수업 일지 줄로 만든다. 저장하지 않고 화면의 확인 단계로만 돌려준다.
 - 베리: 대화 요청의 `attachments`(id 목록)를 `berry-panel/server.ts`가 읽은 글로 바꿔 `context.attachments`에 실어 보낸다(두뇌는 파일을 받지 않으며 두뇌 코드는 바뀌지 않았다). 이어 읽기는 `read_attachment`, 목록은 `list_attachments`(업무 공간 메뉴).
 - 끄기: `ATTACHMENTS_DISABLED=true`. `OPENAI_API_KEY`가 없어도 꺼진다. 모델은 `ATTACH_AI_MODEL`(없으면 `OPENAI_MODEL`), 받아쓰기는 `ATTACH_TRANSCRIBE_MODEL`(기본 `gpt-transcribe`).
+
+## 나의 독서 책장
+
+`reading-log/`은 학생 독서기록장(책장·기록·책갈피·문장 엽서·독서 베리·가족 QR·독서기록 숙제)이다. 학급별로 선생님이 켤 때만 열린다. 자세한 내용은 `reading-log/README.md`를 따른다.

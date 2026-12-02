@@ -408,7 +408,9 @@
     "imageHint": "Send photos or drawings",
     "videoHint": "Record or select one video, up to 3 minutes.",
     "audio": "Voice recording",
-    "audioHint": "Record your voice or choose an audio file."
+    "audioHint": "Record your voice or choose an audio file.",
+    "reading": "Reading log",
+    "readingHint": "Students pick a book and records from their bookshelf"
   },
   "homeworkArchive": {
     "button": "Download & clear files",
