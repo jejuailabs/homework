@@ -12,7 +12,8 @@ const NEIS = 'https://open.neis.go.kr/hub';
 const KASI = 'https://apis.data.go.kr/B090041/openapi/service/SpcdeInfoService/getRestDeInfo';
 const calendarRef = (school: SchoolRef, year: number) => db().doc(`schoolCalendars/${school.atpt}_${school.code}_${year}`);
 const neisKey = () => process.env.NEIS_API_KEY?.trim() || '';
-const kasiKey = () => process.env.KASI_API_KEY?.trim() || '';
+/** 공공데이터포털은 키를 "인코딩"·"디코딩" 두 모양으로 준다. 어느 쪽을 넣어도 URLSearchParams가 한 번만 인코딩하게 푼다. */
+const kasiKey = () => {const key = process.env.KASI_API_KEY?.trim() || ''; try {return /%[0-9A-F]{2}/i.test(key) ? decodeURIComponent(key) : key;} catch {return key;}};
 
 async function getJson(url: string) {
   const response = await fetch(url, {signal: AbortSignal.timeout(8000), cache: 'no-store'});
