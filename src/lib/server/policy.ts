@@ -47,6 +47,10 @@ export function requiredSubmissionType(value: unknown): SubmissionType {
 }
 export function submissionContentPolicy(type: AssignmentSubmissionType, answer: string, fileCount: number) {
   if(type==='video'&&fileCount!==1)throw new ApiError(400,'영상은 한 개만 제출해 주세요.','VIDEO_COUNT');
+  if (type === 'reading') {
+    if (!answer.trim() || fileCount !== 0) throw new ApiError(400, '독서기록장에서 기록을 골라 제출해 주세요.', 'SUBMISSION_CONTENT');
+    return;
+  }
   if (type === 'text') {
     if (!answer.trim() || fileCount !== 0) throw new ApiError(400, '글쓰기 숙제는 내용을 적어 제출해 주세요. 첨부파일은 사용할 수 없어요.', 'SUBMISSION_CONTENT');
     return;
@@ -56,7 +60,7 @@ export function submissionContentPolicy(type: AssignmentSubmissionType, answer: 
 }
 export function uploadPolicy(contentType: unknown, size: unknown, submissionType: AssignmentSubmissionType = 'legacy') {
   if (typeof contentType !== 'string' || !acceptsSubmissionFile('legacy', contentType)) throw new ApiError(400, '사진, PDF, 녹음 또는 지원되는 영상 파일을 선택해 주세요.', 'FILE_TYPE');
-  if (!acceptsSubmissionFile(submissionType, contentType)) throw new ApiError(400, submissionType === 'text' ? '글쓰기 숙제에는 파일을 첨부할 수 없어요.' : submissionType === 'image' ? '이 숙제는 사진·이미지만 첨부할 수 있어요.' : submissionType === 'audio' ? '이 숙제는 녹음(소리 파일)만 첨부할 수 있어요.' : '이 숙제는 영상만 첨부할 수 있어요.', 'SUBMISSION_FILE_TYPE');
+  if (!acceptsSubmissionFile(submissionType, contentType)) throw new ApiError(400, submissionType === 'text' || submissionType === 'reading' ? '이 숙제에는 파일을 첨부할 수 없어요.' : submissionType === 'image' ? '이 숙제는 사진·이미지만 첨부할 수 있어요.' : submissionType === 'audio' ? '이 숙제는 녹음(소리 파일)만 첨부할 수 있어요.' : '이 숙제는 영상만 첨부할 수 있어요.', 'SUBMISSION_FILE_TYPE');
   const limit = (videoSubmissionMimeTypes.includes(contentType as (typeof videoSubmissionMimeTypes)[number]) ? 250 : 100) * 1024 * 1024;
   if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > limit) throw new ApiError(400, `이 파일은 ${limit / 1024 / 1024}MB까지 올릴 수 있어요.`, 'FILE_SIZE');
   return { contentType, size, limit };

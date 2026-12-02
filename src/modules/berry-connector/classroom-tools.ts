@@ -29,6 +29,7 @@ import {BerryError, alias, maskNames, safeId} from './policy';
 import {classCardProgress} from './card-progress';
 import {PACK_LINK, filterPacks, packDetail, packSummary} from './neighborhood-packs';
 import {dictionaryInfo} from './dictionary-info';
+import {readSettings} from '@/modules/reading-log/policy';
 import type {BearerContext, McpTool} from './types';
 
 /**
@@ -49,6 +50,7 @@ export const CLASSROOM_TOOLS: McpTool[] = [
   {name: 'search_exhibitions', scope: 'classroom:read', description: '전시 보관함 검색: 선생님의 모든 전시실을 주제 해시태그·기간·학급·들어온 길(직접 올림/숙제 연동)로 찾습니다. 작품전시 > 보관함 메뉴와 같은 조건입니다. "4월쯤"처럼 흐린 기간은 앞뒤 한 달을 넓혀 from·to로 줍니다. query는 제목·소개·태그의 낱말, tags는 꼭 붙어 있어야 할 태그입니다. 답할 때 전시마다 [전시 이름](link)을 그대로 넣으면 채팅창에 배너로 보이고, 결과가 많으면 [보관함에서 모두 보기](archive_link)도 넣습니다.', inputSchema: {type: 'object', properties: {query: {type: 'string', description: '제목·소개·태그 낱말(띄어쓰기로 여러 개)'}, tags: {type: 'array', items: {type: 'string'}, maxItems: 5}, from: {type: 'string', description: 'YYYY-MM 또는 YYYY-MM-DD'}, to: {type: 'string', description: 'YYYY-MM 또는 YYYY-MM-DD'}, class_id: cls, source: {type: 'string', enum: ['direct', 'homework']}}, additionalProperties: false}},
   {name: 'list_boards', scope: 'classroom:read', description: '참여보드 목록: 상태(열림·마감·보관), 게시물·참여자 수, 승인 대기 게시물 수, 숙제 연동 여부.', inputSchema: {type: 'object', properties: {class_id: cls}, additionalProperties: false}},
   {name: 'get_moderation_queue', scope: 'classroom:read', description: '선생님 승인을 기다리는 전시 작품과 보드 게시물 목록(제목·학생 가명·올린 시각).', inputSchema: {type: 'object', properties: {class_id: cls}, additionalProperties: false}},
+  {name: 'get_reading_status', scope: 'classroom:read', description: '독서기록장: 켜기 설정(책장·베리 대화·가족 QR), 학생별 읽는 중·완독 권수·기록 수·마지막 기록일, 가족 공개 승인 대기, 확인 안 한 대화 알림 수. 학생은 가명. 아이의 기록 본문·학생용 독서 베리 대화는 주지 않는다(선생님이 독서기록장 화면에서 본다). 켜기·공개 승인도 화면에서 한다. 독서기록 숙제는 create_assignment의 submission_type reading.', inputSchema: {type: 'object', properties: {class_id: cls}, required: ['class_id'], additionalProperties: false}},
   {name: 'get_quiz_status', scope: 'classroom:read', description: '데일리 Quiz: 오늘·내일 범위 설정 여부, 오늘 학생별 완료(영어·수학·복습), 이번 주 맞힌 문제 수. 학생은 가명.', inputSchema: {type: 'object', properties: {class_id: cls}, required: ['class_id'], additionalProperties: false}},
   {name: 'get_review_status', scope: 'classroom:read', description: '복습하기: 최근 복습 목록(초안·발행·숨김)과 발행된 복습마다 참여한 학생 수.', inputSchema: {type: 'object', properties: {class_id: cls}, required: ['class_id'], additionalProperties: false}},
   {name: 'get_playground_status', scope: 'classroom:read', description: '말놀이터: 켜짐 여부와 설정, 이번 주 혼자하기·대결·꾸준함 순위(가명, 모두의 교실 기록 그대로), 진행 중인 실시간 방.', inputSchema: {type: 'object', properties: {class_id: cls}, required: ['class_id'], additionalProperties: false}},
@@ -158,6 +160,21 @@ export function menuFlags() {
     cards: cardsMenuVisible, notebook: process.env.TEACHER_NOTEBOOK_DISABLED !== 'true', workspace: process.env.TEACHER_WORKSPACE_DISABLED !== 'true',
     curriculum: process.env.CURRICULUM_DISABLED !== 'true',
   };
+}
+
+async function readingStatus(ctx: BearerContext, classId: unknown) {
+  const value = await ownedClass(ctx.uid, classId), students = await roster(value.id);
+  const settings = readSettings((await db().doc(`classes/${value.id}`).get()).data()?.readingLog);
+  let pending = 0;
+  const rows = await Promise.all(students.slice(0, 60).map(async student => {
+    const books = (await db().collection(`classes/${value.id}/students/${student.id}/readingBooks`).limit(300).get()).docs.map(doc => doc.data());
+    pending += books.filter(book => book.exhibit?.state === 'pending').length;
+    const last = books.map(book => String(book.lastWrittenAt || '')).sort().at(-1) || null;
+    return {student: alias(student.number), reading: books.filter(book => book.status === 'reading').length, done: books.filter(book => book.status === 'done').length, entries: books.reduce((sum, book) => sum + (Number(book.entryCount) || 0), 0), last_written: last ? last.slice(0, 10) : null};
+  }));
+  const alerts = await db().collection(`classes/${value.id}/readingAlerts`).where('seen', '==', false).count().get();
+  return {class: value.name, link: '/teacher/reading', shelf_on: settings.enabled, berry_on: settings.berry, family_qr_on: settings.share, berry_daily_limit: settings.berryDailyLimit,
+    students: rows, waiting_approval: pending, unseen_alerts: alerts.data().count, not_started: rows.filter(row => !row.reading && !row.done).length};
 }
 
 async function quizStatus(ctx: BearerContext, classId: unknown) {
@@ -355,6 +372,7 @@ export async function callClassroomTool(name: string, args: Data, ctx: BearerCon
     case 'list_boards': return {boards: (await boardsOf(ctx.uid, args.class_id === undefined ? undefined : (await ownedClass(ctx.uid, args.class_id)).id)).slice(0, LIST * 2)};
     case 'get_moderation_queue': return moderationQueue(ctx, args.class_id);
     case 'get_quiz_status': return quizStatus(ctx, args.class_id);
+    case 'get_reading_status': return readingStatus(ctx, args.class_id);
     case 'get_review_status': return reviewStatus(ctx, args.class_id);
     case 'get_playground_status': return playgroundStatus(ctx, args.class_id);
     case 'get_points': return points(ctx, args.class_id);

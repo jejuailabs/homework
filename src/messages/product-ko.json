@@ -408,7 +408,9 @@
     "imageHint": "사진이나 그림을 올려요",
     "videoHint": "영상 한 개(최대 3분)를 촬영하거나 선택해 제출해요.",
     "audio": "녹음",
-    "audioHint": "목소리를 바로 녹음하거나 소리 파일을 골라 제출해요."
+    "audioHint": "목소리를 바로 녹음하거나 소리 파일을 골라 제출해요.",
+    "reading": "독서기록",
+    "readingHint": "아이가 독서 책장에서 책과 기록을 골라 제출해요"
   },
   "homeworkArchive": {
     "button": "파일 받기·정리",

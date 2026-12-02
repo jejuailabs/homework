@@ -44,7 +44,7 @@ function Modal({title, children, onClose, busy = false, drawer = false}: {title:
   return <dialog className={`ws-dialog ${drawer ? "ws-review-drawer" : ""}`} ref={dialog} aria-labelledby="teacher-modal-title" onCancel={event => {event.preventDefault(); if (!busy) onClose();}}><div className="ws-dialog-head"><h2 id="teacher-modal-title">{title}</h2><button className="ws-icon-btn" onClick={onClose} disabled={busy} aria-label={t("common.close")}><X size={21}/></button></div><div className="ws-dialog-body">{children}</div></dialog>;
 }
 
-const submissionIcons = {text: FileText, image: ImagePlus, video: Video, audio: Mic, legacy: Paperclip};
+const submissionIcons = {text: FileText, image: ImagePlus, video: Video, audio: Mic, reading: BookOpen, legacy: Paperclip};
 
 function SubmissionTypeBadge({value}: {value?: AssignmentSubmissionType}) {
   const t = useTranslations("product.submissionTypes");
@@ -226,7 +226,7 @@ function TeacherWorkspace({entry}: {entry: WorkspaceEntry}) {
     if (dueValue && Number.isNaN(Date.parse(dueValue))) {setFormError(t("teacher.dateInvalid")); return;}
     setBusy(true); setFormError("");
     try {
-      const result = await request<{assignment: Assignment}>(editingAssignment ? `/api/assignments/${editingAssignment.id}` : "/api/assignments", {method: editingAssignment ? "PATCH" : "POST", body: JSON.stringify({classId, submissionType, videoStorageTest: form.get("videoStorageTest") === "on", materialIds: materials.map(value=>value.id), title: String(form.get("title")).trim(), description: String(form.get("description")).trim(), dueAt: dueValue ? new Date(dueValue).toISOString() : null, sync: {exhibition: form.get("syncExhibition") === "on" && submissionType !== "text" && submissionType !== "audio", board: form.get("syncBoard") === "on"}})});
+      const result = await request<{assignment: Assignment}>(editingAssignment ? `/api/assignments/${editingAssignment.id}` : "/api/assignments", {method: editingAssignment ? "PATCH" : "POST", body: JSON.stringify({classId, submissionType, videoStorageTest: form.get("videoStorageTest") === "on", materialIds: materials.map(value=>value.id), title: String(form.get("title")).trim(), description: String(form.get("description")).trim(), dueAt: dueValue ? new Date(dueValue).toISOString() : null, sync: {exhibition: form.get("syncExhibition") === "on" && submissionType !== "text" && submissionType !== "audio", board: form.get("syncBoard") === "on" && submissionType !== "reading"}})});
       setSelectedId(result.assignment.id); setVisibilityView("visible"); setRefresh(previous => previous + 1); setModal(null); setNotice(t("teacher.assignmentCreated"));
     } catch (cause) {setFormError(t(cause instanceof Error && cause.message === "SUBMISSION_TYPE" ? "teacher.submissionTypeRequired" : cause instanceof Error && cause.message === "SUBMISSION_TYPE_LOCKED" ? "teacher.submissionTypeLocked" : "common.error"));} finally {setBusy(false);}
   }

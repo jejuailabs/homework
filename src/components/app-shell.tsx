@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
 import {useTranslations} from 'next-intl';
 import {useEffect,useState,type ReactNode} from 'react';
-import {Vote, BookOpen, Brain, Globe2, Images, Layers, LayoutDashboard, LogOut, Moon, PanelsTopLeft, Settings2, ShieldCheck, Sparkles, Sun, X, Shell} from 'lucide-react';
+import {Vote, BookMarked, BookOpen, Brain, Globe2, Images, Layers, LayoutDashboard, LogOut, Moon, PanelsTopLeft, Settings2, ShieldCheck, Sparkles, Sun, X, Shell} from 'lucide-react';
 import {signOut} from 'firebase/auth';
 import {clearClassMetadata} from '@/lib/class-metadata-cache';
 import {auth} from '@/lib/firebase-client';
@@ -44,7 +44,7 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
   const resolvedAppearance=appearance==='system'?(systemDark?'dark':'light'):appearance;
   const nextAppearance=resolvedAppearance==='dark'?'light':'dark';
   const appearanceLabel=t('appearanceToggle',{current:t(appearance==='system'?(systemDark?'systemDark':'systemLight'):appearance),next:t(nextAppearance)});
-  const isLogin=path==='/',isPublicGallery=path.startsWith('/gallery/')||path.startsWith('/board/')||path.startsWith('/family/')||path==='/blog'||path.startsWith('/blog/')||path==='/contact',isAdmin=path.startsWith('/admin'),isStudent=path.startsWith('/student');
+  const isLogin=path==='/',isPublicGallery=path.startsWith('/gallery/')||path.startsWith('/reading-shelf/')||path.startsWith('/board/')||path.startsWith('/family/')||path==='/blog'||path.startsWith('/blog/')||path==='/contact',isAdmin=path.startsWith('/admin'),isStudent=path.startsWith('/student');
   const workspacePath=isAdmin?'/admin':isStudent?'/student':'/teacher';
   const homeworkPath=isAdmin?'/admin':isStudent?'/student':'/teacher/homework';
   async function logout(){clearClassMetadata(true);window.dispatchEvent(new Event('homework-session-ended'));setBusy(true);try{await fetch('/api/auth/session',{method:'DELETE'});await signOut(auth);router.replace('/');router.refresh();}finally{setBusy(false);}}
@@ -64,6 +64,7 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
         {!isAdmin&&cardsMenuVisible&&<Link href={`${workspacePath}/cards`} className={`nav-cards ${path.includes('/cards')?'active':''}`} aria-current={path.includes('/cards')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Layers size={18}/></span>{t('cards')}</Link>}
         {isStudent&&mySpaceEnabled&&<Link href="/student/my-space" className={path==='/student/my-space'?'active':''} aria-current={path==='/student/my-space'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Shell size={18}/></span>{locale==='en'?'My little world':'나의 작은 세상'}</Link>}{isStudent&&<Link href="/student/canvases" className={path==='/student/canvases'?'active':''} aria-current={path==='/student/canvases'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><PanelsTopLeft size={18}/></span>{locale==='en'?'Together Canvas':'함께캔버스'}</Link>}
         {isStudent&&<Link href="/student/polls" className={path==='/student/polls'?'active':''} aria-current={path==='/student/polls'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Vote size={18}/></span>{locale==='en'?'Class polls':'학급 투표'}</Link>}
+        {!isStudent&&!isAdmin&&<Link href="/teacher/reading" className={path==='/teacher/reading'?'active':''} aria-current={path==='/teacher/reading'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><BookMarked size={18}/></span>{locale==='en'?'Reading log':'독서기록장'}</Link>}
         {!isStudent&&!isAdmin&&kidsDailyMenuVisible&&<Link href="/teacher/diary" className={path==='/teacher/diary'?'active':''} aria-current={path==='/teacher/diary'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><BookOpen size={18}/></span>Kids Daily</Link>}
         {!isStudent&&!isAdmin&&<Link href="/teacher/tools" className={`nav-tools ${path.includes('tools')?'active':''}`} aria-current={path.includes('tools')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Sparkles size={18}/></span>{t('tools')}</Link>}
         {!isStudent&&!isAdmin&&<Link href="/teacher/points" className={`nav-points ${path.includes('/points')?'active':''}`} aria-current={path.includes('/points')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Shell size={18}/></span>{locale==='en'?'Points':'보말'}</Link>}

@@ -1,5 +1,5 @@
 /** The answer format a teacher selects when creating an assignment. */
-export const submissionTypes = ['text', 'image', 'video', 'audio'] as const;
+export const submissionTypes = ['text', 'image', 'video', 'audio', 'reading'] as const;
 export type SubmissionType = (typeof submissionTypes)[number];
 export type AssignmentSubmissionType = SubmissionType | 'legacy';
 
@@ -16,7 +16,7 @@ export const audioSubmissionMimeTypes = ['audio/mpeg', 'audio/mp4', 'audio/webm'
 export const isAudioSubmission = (mime: unknown) => audioSubmissionMimeTypes.includes(mime as (typeof audioSubmissionMimeTypes)[number]);
 
 export function acceptsSubmissionFile(type: AssignmentSubmissionType, mime: unknown): boolean {
-  if (typeof mime !== 'string' || type === 'text') return false;
+  if (typeof mime !== 'string' || type === 'text' || type === 'reading') return false;
   const image = imageSubmissionMimeTypes.includes(mime as (typeof imageSubmissionMimeTypes)[number]);
   const video = videoSubmissionMimeTypes.includes(mime as (typeof videoSubmissionMimeTypes)[number]);
   const audio = isAudioSubmission(mime);

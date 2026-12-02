@@ -61,7 +61,7 @@ async function assignmentForStudent(ctx: Context, assignmentId: string) {
 async function studentProfile(ctx: Context) {
   const [student, cls, room] = await Promise.all([db().doc(`classes/${ctx.classId}/students/${ctx.studentId}`).get(), db().doc(`classes/${ctx.classId}`).get(), process.env.MY_SPACE_DISABLED==='true'?Promise.resolve(null):db().doc(`classes/${ctx.classId}/students/${ctx.studentId}/mySpace/room`).get()]);
   const data = student.data()!;
-  return { id: student.id, name: data.name, number: data.number, classId: ctx.classId, className: cls.data()?.name ?? '', character: data.character ?? 'cat', xp: data.xp ?? 0, points: pointBalance(data.points), pointSettings: pointSettings(cls.data()?.pointSettings), wardrobeOutfit: wardrobeOutfit(data.wardrobeOutfit, data.wardrobeOwned),mySpaceEnabled:process.env.MY_SPACE_DISABLED!=='true',spaceCompanion:companionProfile(data,room?.data()) };
+  return { id: student.id, name: data.name, number: data.number, classId: ctx.classId, className: cls.data()?.name ?? '', character: data.character ?? 'cat', xp: data.xp ?? 0, points: pointBalance(data.points), pointSettings: pointSettings(cls.data()?.pointSettings), wardrobeOutfit: wardrobeOutfit(data.wardrobeOutfit, data.wardrobeOwned),mySpaceEnabled:process.env.MY_SPACE_DISABLED!=='true',readingLogEnabled:cls.data()?.readingLog?.enabled===true,spaceCompanion:companionProfile(data,room?.data()) };
 }
 function publicStudent(doc: FirebaseFirestore.DocumentSnapshot) {
   const value = doc.data()!;
