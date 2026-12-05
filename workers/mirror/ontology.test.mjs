@@ -116,3 +116,14 @@ test('no collection is silently dropped: every name is ruled, excluded on purpos
   assert.equal(ruleFor('brandNewMenu/x').unmapped, true);
   for (const name of SKIP) assert.ok(!RULES[name], `${name} is both skipped and ruled`);
 });
+
+test('low scores become "weak at" links; good scores do not', async () => {
+  const review = await run('classes/c1/students/s1/lessonReviewRuns/r9', {lessonId: 'l1', retest: {q1: {correct: false}, q2: {correct: false}, q3: {correct: true}}});
+  assert.ok(review.edges.some(edge => edge.relation === 'weak_at' && edge.to_node === 'review:l1' && edge.metadata.score === 33));
+  const cards = await run('cardProgress/cp9', {distributionId: 'd1', classId: 'c1', studentId: 's1', attempts: 1, latestScore: 90});
+  assert.ok(!cards.edges.some(edge => edge.relation === 'weak_at'));
+  const play = await run('classes/c1/students/s1/playgroundScores/y', {correct: 3, answered: 12});
+  assert.ok(play.edges.some(edge => edge.relation === 'weak_at'));
+  const quiz = await run('classes/c1/students/s1/dailyQuizScores/2026', {grade: 3, entries: {'2026-10-27_math': {date: '2026-10-27', correct: 8}, '2026-10-28_math': {date: '2026-10-28', correct: 6}}});
+  assert.equal(quiz.edges.find(edge => edge.relation === 'quiz_scored').metadata.avg_math, 7);
+});

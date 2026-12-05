@@ -1,5 +1,5 @@
 import 'server-only';
-import {AggregateQuerySnapshot, DocumentReference, DocumentSnapshot, GeoPoint, Query, QueryDocumentSnapshot, QuerySnapshot, Timestamp, WriteBatch, type Firestore} from 'firebase-admin/firestore';
+import {type AggregateQuerySnapshot, DocumentReference, DocumentSnapshot, GeoPoint, Query, QueryDocumentSnapshot, QuerySnapshot, Timestamp, WriteBatch, type Firestore} from 'firebase-admin/firestore';
 import {pg, supabaseReady, killed} from './pg';
 import {engineMode, fsTime, splitPath, toJson, type EngineConfig, type EngineMode, engineConfig} from './policy';
 import {prefilter, runQuery, type Candidate, type Fields, type StructuredQuery} from './query-engine';
@@ -109,10 +109,10 @@ export function installSupabaseReads(fs: Firestore) {
   // ---- shadow bookkeeping -----------------------------------------------------------------------------------------
   type Stat = {ok: number; mismatched: number; fellBack: number; fsMs: number; sbMs: number; scanned: number; last?: string};
   const stats = new Map<string, Stat>();
-  let lastFlush = Date.now(), pending = 0;
+  let lastFlush = 0, pending = 0;
   const stat = (collection: string) => {let s = stats.get(collection); if (!s) stats.set(collection, s = {ok: 0, mismatched: 0, fellBack: 0, fsMs: 0, sbMs: 0, scanned: 0}); return s;};
   async function flush(force = false) {
-    if (!stats.size || (!force && pending < 25 && Date.now() - lastFlush < 30_000)) return;
+    if (!stats.size || (!force && pending < 25 && Date.now() - lastFlush < 10_000)) return;
     const entries = [...stats]; stats.clear(); pending = 0; lastFlush = Date.now();
     for (const [collection, s] of entries) {
       await pg()`insert into ourclass.shadow_stats (collection, ok, mismatched, fell_back, firestore_ms, supabase_ms, rows_scanned, last_mismatch, last_mismatch_at)
@@ -202,15 +202,18 @@ export function installSupabaseReads(fs: Firestore) {
     const counted = async () => {
       const {snap, ms} = await supabaseQuery(query);
       const data = Object.fromEntries(Object.keys(this._aggregates).map(alias => [alias, snap.size]));
-      return {result: new (AggregateQuerySnapshot as unknown as new (...args: unknown[]) => AggregateQuerySnapshot<never>)(this, Timestamp.now(), data), size: snap.size, ms};
+      // Same surface as the SDK's AggregateQuerySnapshot (not exported as a value): query, readTime, data(), isEqual().
+      const readTime = Timestamp.now(), aggregate = this;
+      const result = {query: aggregate, readTime, data: () => ({...data}), isEqual: (other: {query?: unknown; data?: () => unknown}) => other?.query === aggregate && JSON.stringify(other.data?.()) === JSON.stringify(data)};
+      return {result: result as unknown as AggregateQuerySnapshot<never>, size: snap.size, ms};
     };
     if (mode === 'on') {
       try {return (await counted()).result;}
-      catch {record(collection, {fellBack: 1}); return aggregateGet.call(this);}
+      catch (error) {record(collection, {fellBack: 1}); console.warn('Supabase count failed, using Firestore', collection, (error as {code?: string}).code, (error as Error).message?.slice(0, 160)); return aggregateGet.call(this);}
     }
     const started = Date.now();
     const [real, shadow] = await Promise.all([aggregateGet.call(this).then((snap: AggregateQuerySnapshot<never>) => ({snap, ms: Date.now() - started})), counted().catch((error: unknown) => error as Error)]);
-    if (shadow instanceof Error) record(collection, {fellBack: 1, fsMs: real.ms});
+    if (shadow instanceof Error) record(collection, {fellBack: 1, fsMs: real.ms, last: `count error ${(shadow as {code?: string}).code ?? shadow.message}`.slice(0, 200)});
     else {
       const want = Object.values(real.snap.data() as Record<string, number>)[0];
       record(collection, want === shadow.size ? {ok: 1, fsMs: real.ms, sbMs: shadow.ms} : {mismatched: 1, fsMs: real.ms, sbMs: shadow.ms, last: `count ${want}/${shadow.size}: ${shape(query)}`});
