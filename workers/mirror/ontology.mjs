@@ -41,7 +41,7 @@ export const NOT_ON_MAP = new Set(['users', 'platformRoles', 'featureAccess', 'r
   'players', 'rounds', 'answers', 'settlements', 'spelling', 'daily', 'days', 'active', 'settings', 'lessonReviewUploads', 'lessonRecords', 'teacherReports', 'changes',
   'sources', 'schoolInfo', 'classArtbookOwners', 'moduleArtbookOwners', 'teacherEvents', 'workspaceFiles', 'folders', 'recordings', 'attempts', 'tests',
   'cardMisses', 'cardSpeaking', 'cardGameScores', 'readingQuotes', 'readingAlerts', 'pointLedger', 'todos', 'studentSummaries',
-  'lessonReviewItems', 'votes', 'teacherAttachments', 'exhibitionVisits', 'exhibitionHalls', 'playRooms', 'selftest']);
+  'lessonReviewItems', 'votes', 'teacherAttachments', 'exhibitionVisits', 'exhibitionHalls', 'playRooms', 'selftest', 'learners', 'log']);
 
 /**
  * ctx: {path, parts, data, look} where look has async classOwner(classId), studentNumber(classId, studentId),

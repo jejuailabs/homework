@@ -2,3 +2,4 @@
 .probe.mjs
 .q.mjs
 node_modules/
+.rebuild.mjs
