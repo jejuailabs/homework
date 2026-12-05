@@ -1,7 +1,6 @@
 import 'server-only';
 import {createHash} from 'node:crypto';
 import {NextResponse} from 'next/server';
-import {AggregateField} from 'firebase-admin/firestore';
 import {bucket, db} from '@/lib/server/admin';
 import {assertOrigin, requireTeacher} from '@/lib/server/auth';
 import {r2Configured, r2Delete, r2Download, r2Exists, r2ReadUrl, r2UploadUrl} from '@/lib/server/r2';
@@ -67,10 +66,13 @@ async function r2Switch() {
 async function chooseStore(uid: string, role: string, size: number): Promise<'r2' | undefined> {
   try {
     if (!r2Ready() || !r2Opened(await r2Switch(), uid, role, process.env.ATTACHMENTS_R2_DISABLED)) return undefined;
-    const used = (await files(uid).where('store', '==', 'r2').where('stored', '==', true).aggregate({bytes: AggregateField.sum('size')}).get()).data().bytes ?? 0;
-    return r2HasRoom(Number(used), size, r2QuotaBytes(process.env.ATTACHMENTS_R2_QUOTA_GB)) ? 'r2' : undefined;
-  } catch {
+    // One equality filter only, so no composite index is needed (an aggregate with two filters asked for one).
+    const snap = await files(uid).where('store', '==', 'r2').select('size', 'stored').get();
+    const used = snap.docs.reduce((sum, doc) => sum + (doc.get('stored') === true ? Number(doc.get('size')) || 0 : 0), 0);
+    return r2HasRoom(used, size, r2QuotaBytes(process.env.ATTACHMENTS_R2_QUOTA_GB)) ? 'r2' : undefined;
+  } catch (error) {
     // Any doubt about R2 sends the file to Firebase, as before the switch.
+    console.warn('Attachment R2 check failed, using Firebase', (error as {code?: unknown}).code ?? (error as Error).message);
     return undefined;
   }
 }
