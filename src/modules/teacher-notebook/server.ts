@@ -5,12 +5,13 @@ import {NextResponse} from 'next/server';
 import {auth, db} from '@/lib/server/admin';
 import {assertOrigin, getContext, type Context} from '@/lib/server/auth';
 import {ApiError} from '@/lib/server/policy';
-import {accessConfig, afterFailure, blockedFor, entryInput, minutesLabel, monthRange, notebookAllowed, notebookDate, NotebookError, MAX_REPORT_ENTRIES, passwordInput, passwordLock, recentAuthentication, reportRange, studentKey, todoInput, unlockToken, verifyUnlock, UNLOCK_SECONDS} from './policy';
+import {maskOtherNames, accessConfig, afterFailure, blockedFor, entryInput, minutesLabel, monthRange, notebookAllowed, notebookDate, NotebookError, MAX_REPORT_ENTRIES, passwordInput, passwordLock, recentAuthentication, reportRange, studentKey, todoInput, unlockToken, verifyUnlock, UNLOCK_SECONDS} from './policy';
 import {notebookKeys, openBody, openEnvelope, sealBody, sealEnvelope} from './vault';
 import {logWorkspaceEvent} from '@/modules/teacher-workspace/event-log';
-import {workspaceOpenFor} from '@/modules/teacher-workspace/server';
-import {attachmentTexts} from '@/modules/attachments/server';
-import {NOTEBOOK_TAGS, type NotebookAccessConfig, type NotebookDaySummary, type NotebookEntry, type NotebookFile, type NotebookRosterClass, type NotebookStudentRef, type NotebookTag, type NotebookTodo} from './types';
+import {workspaceOpenFor, workspaceOpenForUid} from '@/modules/teacher-workspace/server';
+import {attachmentTexts, attachmentsAvailable, teacherAiText} from '@/modules/attachments/server';
+import {SUMMARY_INSTRUCTIONS, checkSummary, summaryMaterial} from '@/modules/student-log/policy';
+import {NOTEBOOK_TAG_LABELS, NOTEBOOK_TAGS, type NotebookAccessConfig, type NotebookDaySummary, type NotebookEntry, type NotebookFile, type NotebookRosterClass, type NotebookStudentRef, type NotebookTag, type NotebookTodo} from './types';
 
 const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, length: number, options: {N: number; r: number; p: number}) => Promise<Buffer>;
 const SCRYPT = {N: 16384, r: 8, p: 1};
@@ -62,8 +63,8 @@ function setUnlockCookie(response: NextResponse, value: string, maxAge: number) 
 async function audit(uid: string, action: string, target: string | null = null, details: Input = {}) {
   await notebook(uid).collection('audit').add({action, target, details, at: now()});
 }
-/** For the Berry connector: the notebook pilot gate applies to chat writes too. */
-export async function notebookAvailableFor(uid: string, role: string) {return notebookAllowed(await access(), uid, role, process.env.TEACHER_NOTEBOOK_DISABLED);}
+/** For the Berry connector: the notebook pilot gate and the workspace allow list apply to chat writes too. */
+export async function notebookAvailableFor(uid: string, role: string) {return notebookAllowed(await access(), uid, role, process.env.TEACHER_NOTEBOOK_DISABLED) && workspaceOpenForUid(uid, role);}
 async function teacher(request: Request) {
   const ctx = await getContext(request);
   if (!workspaceOpenFor(ctx) || !notebookAllowed(await access(), ctx.uid, ctx.role, process.env.TEACHER_NOTEBOOK_DISABLED)) throw new NotebookError('교무수첩을 아직 사용할 수 없어요.', 403, 'NOTEBOOK_NOT_ENABLED');
@@ -181,6 +182,30 @@ async function report(uid: string, params: URLSearchParams) {
   await audit(uid, 'report.build', null, {from: range.from, to: range.to, classId: classId || null, student: student ? 'selected' : null, includeSensitive, entries: list.length});
   return {...range, includeSensitive, entries: list, roster: await roster(uid)};
 }
+/**
+ * 기간 기록 → 평어(행동특성 및 종합의견) 초안. 학생 한 명, 잠금을 연 상태에서만.
+ * - 민감 기록(상담·건강·가정)은 고를 수 없고 언제나 뺀다. 확인 전(pending) 기록도 뺀다.
+ * - 모델에는 이름이 가지 않는다: 친구 이름은 "친구", 이 학생은 "이 학생"(summaryMaterial).
+ * - 초안은 저장하지 않는다. 감사 로그에는 기간·건수만 남는다.
+ */
+async function pyeongeoDraft(uid: string, data: Input) {
+  if (!attachmentsAvailable()) throw new NotebookError('평어 초안을 지금은 만들 수 없어요.', 503, 'AI_UNAVAILABLE');
+  const range = reportRange(data.from, data.to), key = typeof data.student === 'string' ? data.student : '';
+  const people = (await roster(uid)).flatMap(cls => cls.students.map(student => ({key: `${cls.id}_${student.id}`, name: student.name})));
+  const self = people.find(person => person.key === key);
+  if (!self) throw new NotebookError('학생을 골라 주세요.', 400);
+  const snap = await entries(uid).where('date', '>=', range.from).where('date', '<=', range.to).orderBy('date').limit(MAX_REPORT_ENTRIES + 1).get();
+  if (snap.size > MAX_REPORT_ENTRIES) throw new NotebookError('기록이 너무 많아요. 기간을 줄여 주세요.');
+  // 열기 전에 거른다: 민감·확인 전·다른 학생 기록은 복호화하지 않는다.
+  const docs = snap.docs.filter(doc => {const value = doc.data() as Stored; return !value.sensitive && !value.pending && (value.studentKeys ?? []).includes(key);});
+  if (!docs.length) throw new NotebookError('이 기간에 이 학생 기록이 없어요. (민감 기록은 평어에 쓰지 않아요.)', 400, 'NO_RECORDS');
+  const others = people.filter(person => person.key !== key).map(person => person.name);
+  const material = docs.map(doc => publicEntry(uid, doc)).map(entry => ({date: entry.date, label: entry.tags.map(tag => NOTEBOOK_TAG_LABELS[tag]).join('·') || '관찰', text: maskOtherNames(entry.body, others, self.name)}));
+  const text = (await teacherAiText(uid, 'notebook-pyeongeo', SUMMARY_INSTRUCTIONS, summaryMaterial(material, self.name), {maxTokens: 1500, nonce: new Date().toISOString()})).trim().slice(0, 1200);
+  if (!text) throw new NotebookError('초안을 만들지 못했어요. 다시 시도해 주세요.', 502, 'AI_INVALID_RESPONSE');
+  await audit(uid, 'report.pyeongeo', null, {from: range.from, to: range.to, entries: docs.length});
+  return {text, entries: docs.length, ...checkSummary(text, self.name)};
+}
 async function auditLog(uid: string) {
   const snap = await notebook(uid).collection('audit').orderBy('at', 'desc').limit(50).get();
   return {events: snap.docs.map(doc => ({id: doc.id, ...doc.data()}))};
@@ -297,6 +322,12 @@ export async function handleNotebook(request: Request, segments: string[]) {
       if (path === 'day') return json(await day(ctx.uid, params.get('date')));
       if (path === 'report') return json(await report(ctx.uid, params));
       if (path === 'audit') return json(await auditLog(ctx.uid));
+    }
+    if (path === 'report/pyeongeo' && method === 'POST') return json(await pyeongeoDraft(ctx.uid, await input(request)));
+    if (path === 'report/printed' && method === 'POST') {
+      const data = await input(request), range = reportRange(data.from, data.to);
+      await audit(ctx.uid, 'report.print', null, {from: range.from, to: range.to, includeSensitive: data.includeSensitive === true, entries: Number(data.entries) || 0});
+      return json({ok: true});
     }
     if (segments[0] === 'entries') {
       if (method === 'POST' && segments.length === 1) return json(await create(ctx.uid, await input(request)), 201);

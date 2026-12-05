@@ -1,7 +1,8 @@
 'use client';
 import {useMemo, useState} from 'react';
-import {ChevronLeft, ChevronRight, Download, PencilLine, Printer, RotateCcw} from 'lucide-react';
+import {ChevronLeft, ChevronRight, Download, PencilLine, Printer, RotateCcw, Table} from 'lucide-react';
 import {DayDialog, InfoView} from './editors';
+import {SchoolCalendarPanel} from './school-panel';
 import {WEEKDAYS, addDays, dayNote, hourStats, isSchoolDay, progressBook, schoolWeekOf, setSlot, shortDate, week, weekStartOf, weekdayOf, weeklyCounts, type Plan, type Session, type SubjectKey} from './engine';
 import type {FileKind} from './files';
 
@@ -58,11 +59,26 @@ export function TemplateView({plan, original, onPlan}: ViewProps) {
   const before = useMemo(() => hourStats(original), [original]), after = useMemo(() => hourStats(plan), [plan]);
   const changes = after.rows.map((row, index) => ({name: row.name, delta: row.planned.year - before.rows[index].planned.year})).filter(entry => entry.delta);
   const cell = (weekday: number, period: number) => plan.templates[semester].find(slot => slot.weekday === weekday && slot.period === period);
+  const [importing, setImporting] = useState<{busy: boolean; message: string}>({busy: false, message: ''});
+  // 업무 공간 주간 시간표를 이 학기 기초시간표로 옮긴다(저장은 평소처럼 자동 저장). 못 맞춘 과목은 알려 주고 비워 둔다.
+  const importWorkspace = async () => {
+    setImporting({busy: true, message: ''});
+    try {
+      const response = await fetch(`/api/curriculum/workspace-timetable?grade=${plan.grade}`, {cache: 'no-store'});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error ?? '가져오지 못했어요.');
+      if (!data.template?.length) {setImporting({busy: false, message: '업무 공간에 넣은 주간 시간표가 없어요. 업무 공간 > 시간표에서 먼저 넣어 주세요.'}); return;}
+      onPlan({...plan, templates: {...plan.templates, [semester]: data.template}});
+      setImporting({busy: false, message: `${semester}학기 기초시간표를 업무 공간 시간표로 채웠어요.${data.unmatched?.length ? ` 교과를 찾지 못해 비운 칸: ${data.unmatched.join(', ')}` : ''}`});
+    } catch (error) {setImporting({busy: false, message: (error as Error).message});}
+  };
   return <section className="cur-view">
     <div className="cur-view-head">
       <div><h3>기초시간표</h3><p>칸을 눌러 과목을 바꿔 보세요. 연간 시수·주간학습이 바로 다시 계산돼요.</p></div>
+      {!plan.sample && <button className="cur-btn is-ghost" disabled={importing.busy} onClick={importWorkspace}><Table size={16}/>{importing.busy ? '가져오는 중…' : '업무 공간 시간표 가져오기'}</button>}
       <div className="cur-seg" role="tablist">{([1, 2] as const).map(value => <button key={value} role="tab" aria-selected={semester === value} className={semester === value ? 'is-on' : ''} onClick={() => setSemester(value)}>{value}학기</button>)}</div>
     </div>
+    {importing.message && <p className="cur-muted" role="status">{importing.message}</p>}
     <div className="cur-template">
       <span/>{[1, 2, 3, 4, 5].map(day => <span key={day} className="cur-template-day">{WEEKDAYS[day]}</span>)}
       {periods.map(period => <div className="cur-template-row" key={period}>
@@ -101,6 +117,7 @@ export function CalendarView({plan, onPlan}: ViewProps) {
       <div><h3>학사일정·휴업일</h3><p>공휴일·방학·행사를 빼고 수업일수를 셉니다. 날짜를 누르면 방학·재량휴업·행사를 넣어요.</p></div>
       <div className="cur-days is-inline"><strong>{stats.schoolDays.year}일</strong><span>/ 기준 {plan.daysRequired}일</span></div>
     </div>
+    {!plan.sample && <SchoolCalendarPanel plan={plan} onPlan={onPlan}/>}
     <div className="cur-legend-row"><span className="day-class">수업</span><span className="day-event">행사</span><span className="day-holiday">공휴일</span><span className="day-vacation">방학</span><span className="day-off">재량휴업</span></div>
     <div className="cur-months">{months.map(month => {
       const first = `${month}-01`, lead = weekdayOf(first) - 1, length = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();

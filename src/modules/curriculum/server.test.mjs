@@ -29,7 +29,7 @@ export async function run(load, sampleXlsx) {
   docs.set('featureAccess/curriculum', {mode: 'allowlist', teacherUids: ['teacher1']});
   const {handleCurriculum} = await load({db, user, bucket});
   const call = async (method, path, body) => {
-    const response = await handleCurriculum(new Request(`http://x/api/curriculum/${path}`, {method, headers: {'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined}), path.split('/'));
+    const response = await handleCurriculum(new Request(`http://x/api/curriculum/${path}`, {method, headers: {'content-type': 'application/json'}, body: body ? JSON.stringify(body) : undefined}), path.split('?')[0].split('/'));
     return {status: response.status, data: await response.json()};
   };
   assert.deepEqual((await call('GET', 'plan')).data, {plan: null}, '처음에는 계획이 없다');
@@ -37,6 +37,22 @@ export async function run(load, sampleXlsx) {
   assert.equal(created.status, 201);
   assert.equal(created.data.version, 1);
   assert.equal((await call('POST', 'plan', {schoolName: 'a', className: 'b', grade: 3})).status, 409, '두 번 만들 수 없다');
+  // 업무 공간 시간표 → 기초시간표 후보(저장 안 함). 업무 공간을 못 여는 계정은 빈 후보.
+  globalThis.__curriculumFake.slots = [{day: 1, period: 1, subject: '국어'}, {day: 1, period: 2, subject: '창체(자율)'}, {day: 2, period: 1, subject: '방과후'}];
+  const fromSpace = (await call('GET', 'workspace-timetable')).data;
+  assert.deepEqual(fromSpace.template, [{weekday: 1, period: 1, subject: 'kor'}, {weekday: 1, period: 2, subject: 'cre'}], '과목 글을 교과에 맞춘다');
+  assert.deepEqual(fromSpace.unmatched, ['방과후'], '못 맞춘 글은 알려 준다');
+  assert.equal((await call('GET', 'plan')).data.version, 1, '후보만 주고 저장하지 않는다');
+  globalThis.__curriculumFake.workspaceOpen = false;
+  assert.equal((await call('GET', 'status')).data.available, false, '업무 공간 허용 계정이 아니면 교육과정도 닫힌다');
+  assert.equal((await call('GET', 'workspace-timetable')).status, 403, '업무 공간을 못 열면 가져오지 않는다');
+  globalThis.__curriculumFake.workspaceOpen = true; globalThis.__curriculumFake.slots = [];
+  // 우리 학교와 학사일정: 학교를 고르기 전에는 받지 않고, 고른 학교는 계획 저장으로 지워지지 않는다.
+  assert.equal((await call('GET', 'school-calendar')).data.code, 'NO_SCHOOL');
+  assert.equal((await call('POST', 'school', {atpt: 'T10', code: 'bad', name: 'x'})).status, 400);
+  assert.deepEqual((await call('POST', 'school', {atpt: 'T10', code: '9296040', name: '제주북초등학교'})).data.school, {atpt: 'T10', code: '9296040', name: '제주북초등학교'});
+  const calendar = (await call('GET', 'school-calendar?refresh=1')).data;
+  assert.equal(calendar.school.code, '9296040'); assert.equal(calendar.days[0].name, '입학식'); assert.equal(calendar.grade, 3, '반의 학년으로 거른다'); assert.equal(calendar.refreshed, true);
   const plan = created.data.plan, edited = {...plan, subjects: plan.subjects.map(s => s.key === 'kor' ? {...s, standard: {1: 110, 2: 110}} : s)};
   const saved = await call('PUT', 'plan', {plan: edited, version: 1});
   assert.equal(saved.status, 200);

@@ -1,4 +1,4 @@
-import type {DayNote, Plan, Subject} from './engine';
+import type {DayNote, Plan, Slot, Subject} from './engine';
 import {SAMPLE_PLAN} from './sample';
 
 /**
@@ -8,7 +8,40 @@ import {SAMPLE_PLAN} from './sample';
  * - 학사일정: 2026학년도 법정 공휴일·대체공휴일만. 방학·재량휴업·행사는 학교가 넣는다.
  * NEIS·학교알리미에서 학교 자료를 가져오는 온보딩이 들어오면 이 함수 대신 그 결과로 시작한다.
  */
-export type StarterInput = {schoolName: string; className: string; grade: number; useSampleTimetable: boolean};
+export type StarterInput = {schoolName: string; className: string; grade: number; useSampleTimetable: boolean; workspaceSlots?: WorkspaceSlot[]};
+
+/** 업무 공간 주간 시간표의 한 칸(teacher-workspace TimetableSlot과 같은 모양: day 1~5, period 1~7, 과목은 선생님이 쓴 글). */
+export type WorkspaceSlot = {day: number; period: number; subject: string};
+const ALIASES: Record<string, string> = {
+  창체: 'cre', 창의적체험활동: 'cre', 자율: 'cre', 자율활동: 'cre', 동아리: 'cre', 동아리활동: 'cre', 봉사: 'cre', 진로: 'cre', 자율자치: 'cre',
+  바생: 'bar', 바른생활: 'bar', 슬생: 'sul', 슬기로운생활: 'sul', 즐생: 'jul', 즐거운생활: 'jul',
+};
+const plain = (text: string) => text.replace(/\(.*?\)|\[.*?\]|[\s·.]/g, '').trim();
+
+/**
+ * 업무 공간 시간표 → 교육과정 기초시간표. 과목 글을 이 반 교과에 맞추고(이름·줄임말·흔한 별칭), 못 맞춘 글은 unmatched로 돌려준다.
+ * 계산만 하고 저장하지 않는다: 선생님이 기초시간표 화면에서 보고 고친 뒤 저장한다.
+ */
+export function templateFromSlots(slots: WorkspaceSlot[], subjects: Subject[], periodsPerDay: number): {template: Slot[]; unmatched: string[]} {
+  const keys = new Set(subjects.map(entry => entry.key)), unmatched = new Set<string>(), template: Slot[] = [];
+  const match = (text: string) => {
+    const word = plain(text);
+    if (!word) return null;
+    const alias = ALIASES[word];
+    if (alias && keys.has(alias)) return alias;
+    return subjects.find(entry => plain(entry.name) === word || entry.short === word)?.key
+      ?? subjects.find(entry => word.length >= 2 && (plain(entry.name).startsWith(word) || word.startsWith(plain(entry.name))))?.key ?? null;
+  };
+  for (const slot of slots) {
+    if (!Number.isInteger(slot.day) || slot.day < 1 || slot.day > 5 || !Number.isInteger(slot.period) || slot.period < 1 || slot.period > periodsPerDay) continue;
+    if (template.some(entry => entry.weekday === slot.day && entry.period === slot.period)) continue;
+    const text = String(slot.subject ?? ''), subject = match(text);
+    if (subject) template.push({weekday: slot.day, period: slot.period, subject});
+    else if (plain(text)) unmatched.add(text.trim().slice(0, 20));
+  }
+  template.sort((a, b) => a.weekday - b.weekday || a.period - b.period);
+  return {template, unmatched: [...unmatched]};
+}
 export const STARTER_YEARS = [2026] as const;
 
 const subject = (key: string, name: string, short: string, tone: string): Subject => ({key, name, short, tone, standard: {1: 0, 2: 0}, units: {1: [], 2: []}});
@@ -37,7 +70,8 @@ export const HOLIDAYS_2026: DayNote[] = [
 
 export function starterPlan(input: StarterInput): Plan {
   const subjects = subjectsFor(input.grade), keys = new Set(subjects.map(entry => entry.key));
-  const template = input.useSampleTimetable && input.grade >= 3 && input.grade <= 4 ? SAMPLE_PLAN.templates[1].filter(slot => keys.has(slot.subject)) : [];
+  const template = input.workspaceSlots?.length ? templateFromSlots(input.workspaceSlots, subjects, 6).template
+    : input.useSampleTimetable && input.grade >= 3 && input.grade <= 4 ? SAMPLE_PLAN.templates[1].filter(slot => keys.has(slot.subject)) : [];
   return {
     sample: false, schoolName: input.schoolName, className: input.className, grade: input.grade, year: 2026,
     startsOn: '2026-03-02', semester2On: '2026-08-17', endsOn: '2027-02-28', periodsPerDay: 6,

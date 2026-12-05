@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {accessConfig, afterFailure, blockedFor, entryInput, passwordInput, passwordLock, todoInput, findMentions, mentionQuery, monthRange, notebookAllowed, notebookDate, recentAuthentication, reportCsv, reportRange, unlockToken, verifyUnlock, UNLOCK_SECONDS} from './policy';
+import {maskOtherNames, accessConfig, afterFailure, blockedFor, entryInput, passwordInput, passwordLock, todoInput, findMentions, mentionQuery, monthRange, notebookAllowed, notebookDate, recentAuthentication, reportCsv, reportRange, unlockToken, verifyUnlock, UNLOCK_SECONDS} from './policy';
 
 const roster = [
   {id: 'c1', name: '3-1', students: [{id: 's1', name: '김민준', number: 1}, {id: 's2', name: '김민준호', number: 2}, {id: 's3', name: '이서연', number: 3}]},
@@ -83,4 +83,8 @@ assert.deepEqual(todoInput({text: '회의', due: '', done: true}), {text: '회�
 assert.throws(() => todoInput({text: '  '}), /할 일/);
 assert.throws(() => todoInput({text: 'x', due: '2026-13-01'}), /기한/);
 assert.throws(() => todoInput({text: 'x'.repeat(201)}), /200/);
+// 평어 초안 재료: 친구 이름(성 뗀 이름 포함)과 @를 지우고, 이 학생 이름은 남긴다(뒤에서 "이 학생"으로 바뀐다).
+assert.equal(maskOtherNames('@김민준이랑 @이서연에게 블록을 나눠 줌. 민준이가 고마워함. 박지호도 웃음.', ['김민준', '이서연', '박지호'], '박지호'), '친구이랑 친구에게 블록을 나눠 줌. 친구이가 고마워함. 박지호도 웃음.');
+assert.equal(maskOtherNames('김민준호와 김민준', ['김민준', '김민준호'], '이서연'), '친구와 친구', '긴 이름부터 지운다');
+assert.equal(maskOtherNames('서연이가 도움', ['이서연', '김서연'], '김서연'), '서연이가 도움', '이 학생과 같은 이름 부분은 남긴다');
 console.log('teacher notebook policy tests passed');

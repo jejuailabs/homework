@@ -16,7 +16,8 @@ const starter = moduleUrl(compile('./starter.ts').replace("'./sample'", JSON.str
 const changes = moduleUrl(compile('./changes.ts'));
 const rules = moduleUrl(compile('./rules.ts'));
 const berryTasks = moduleUrl(compile('./berry-tasks.ts'));
-const swap = code => code.replace("'./policy'", JSON.stringify(policy)).replace("'./starter'", JSON.stringify(starter)).replace("'./changes'", JSON.stringify(changes)).replace("'./rules'", JSON.stringify(rules)).replace("'./berry-tasks'", JSON.stringify(berryTasks)).replace("'./engine'", JSON.stringify(engine)).replace("'./sample'", JSON.stringify(sample)).replace("'./features'", JSON.stringify(features)).replace("'./xlsx'", JSON.stringify(xlsx)).replace("'./files'", JSON.stringify(files));
+const school = moduleUrl(compile('./school.ts'));
+const swap = code => code.replace("'./school'", JSON.stringify(school)).replace("'./policy'", JSON.stringify(policy)).replace("'./starter'", JSON.stringify(starter)).replace("'./changes'", JSON.stringify(changes)).replace("'./rules'", JSON.stringify(rules)).replace("'./berry-tasks'", JSON.stringify(berryTasks)).replace("'./engine'", JSON.stringify(engine)).replace("'./sample'", JSON.stringify(sample)).replace("'./features'", JSON.stringify(features)).replace("'./xlsx'", JSON.stringify(xlsx)).replace("'./files'", JSON.stringify(files));
 await import(moduleUrl(swap(compile('./curriculum.test.ts'))));
 
 // 판독: 엑셀·한글 표 읽기와 해석.
@@ -33,8 +34,13 @@ await run(async ({db, user, bucket}) => {
   globalThis.__curriculumFake = {db, user, bucket};
   const fakeAdmin = moduleUrl('export const db = () => globalThis.__curriculumFake.db; export const bucket = () => globalThis.__curriculumFake.bucket;');
   const fakeAuth = moduleUrl('export const getContext = async () => ({...globalThis.__curriculumFake.user}); export const assertOrigin = () => {};');
+  const fakeSchoolServer = moduleUrl('export const schoolLookupReady = () => true; export const findSchools = async q => [{atpt: "T10", code: "9296040", name: q}]; export const schoolCalendar = async (school, year, grade, force) => ({days: [{date: "2026-03-03", kind: "event", name: "입학식"}], fetchedAt: "2026-12-02T00:00:00Z", holidaysFrom: "neis", refreshed: force, grade});');
+  const fakeWorkspace = moduleUrl('export const workspaceOpenFor = () => globalThis.__curriculumFake.workspaceOpen !== false; export const workspaceOpenForUid = async () => globalThis.__curriculumFake.workspaceOpen !== false; export const getTimetable = async (uid, key) => ({weekKey: key, slots: globalThis.__curriculumFake.slots ?? [], inheritedFrom: null});');
+  const fakeShared = moduleUrl('export const seoulDate = () => "2026-05-06"; export const weekKeyOf = () => "2026-W19";');
   const fakeNext = moduleUrl('export const NextResponse = {json: (value, init = {}) => new Response(JSON.stringify(value), {status: init.status ?? 200, headers: {"content-type": "application/json"}})};');
   const server = compile('./server.ts').replace("import 'server-only';", '').replace("'next/server'", JSON.stringify(fakeNext)).replace("'@/lib/server/admin'", JSON.stringify(fakeAdmin))
-    .replace("'@/lib/server/auth'", JSON.stringify(fakeAuth)).replace("'@/lib/server/policy'", JSON.stringify(apiPolicy)).replace("'./tables'", JSON.stringify(tables)).replace("'./readers'", JSON.stringify(readers));
+    .replace("'@/lib/server/auth'", JSON.stringify(fakeAuth)).replace("'@/lib/server/policy'", JSON.stringify(apiPolicy)).replace("'./tables'", JSON.stringify(tables)).replace("'./readers'", JSON.stringify(readers))
+    .replace("'./school'", JSON.stringify(school)).replace("'./school-server'", JSON.stringify(fakeSchoolServer))
+    .replace("'@/modules/teacher-workspace/server'", JSON.stringify(fakeWorkspace)).replace("'@/modules/teacher-workspace/shared'", JSON.stringify(fakeShared));
   return import(moduleUrl(swap(server)));
 }, sampleXlsx);

@@ -54,3 +54,6 @@ a.mp-card:hover{border-color:var(--accent)}
 
 .nb-unpin{border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:0 4px;min-height:0}
 .nb-actions .att-voice{margin-right:auto}.nb-actions .att-voice+.att-button{margin-left:-4px;margin-right:auto}.nb-actions .att-voice:has(+.att-button){margin-right:0}
+
+.nb-pyeongeo{margin-top:16px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface-2,#f8fafc)}.nb-pyeongeo-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.nb-pyeongeo h4{margin:0;font-size:15px}.nb-pyeongeo textarea{width:100%;margin-top:8px;font:inherit;line-height:1.7;padding:10px;border:1px solid var(--border);border-radius:8px;resize:vertical}.nb-pyeongeo-count{font-size:13px;margin:6px 0}.nb-pyeongeo-checks{list-style:none;margin:6px 0 10px;padding:0;font-size:12px;display:grid;gap:2px}.nb-pyeongeo-checks .is-ok{color:var(--muted)}.nb-pyeongeo-checks .is-warn{color:#b45309;font-weight:600}
+@media print{body.nb-printing .nb-pyeongeo{display:none}}

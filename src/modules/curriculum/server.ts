@@ -4,11 +4,15 @@ import {bucket, db} from '@/lib/server/admin';
 import {assertOrigin, getContext, type Context} from '@/lib/server/auth';
 import {ApiError} from '@/lib/server/policy';
 import {PlanError, curriculumAccess, curriculumAllowed, planInput, type CurriculumAccess} from './policy';
-import {starterPlan} from './starter';
+import {starterPlan, templateFromSlots, subjectsFor} from './starter';
+import {getTimetable, workspaceOpenFor, workspaceOpenForUid} from '@/modules/teacher-workspace/server';
+import {seoulDate, weekKeyOf} from '@/modules/teacher-workspace/shared';
 import {changeSummary} from './changes';
 import {TableError, gridsOf} from './tables';
 import {interpret} from './readers';
 import {SAMPLE_PLAN} from './sample';
+import {SchoolError, schoolInput, type SchoolRef} from './school';
+import {findSchools, schoolCalendar, schoolLookupReady} from './school-server';
 import type {Plan} from './engine';
 
 /**
@@ -32,10 +36,11 @@ async function access(): Promise<CurriculumAccess> {
 
 /** 베리 연결에서도 같은 관문을 쓴다: 열리지 않은 선생님에게는 도구 자체가 보이지 않는다. */
 export async function curriculumAvailableFor(uid: string, role: string) {
-  return curriculumAllowed(await access(), uid, role, process.env.CURRICULUM_DISABLED);
+  // 업무 공간 아래 메뉴라 업무 공간 관문(관리자 + 허용 계정)도 함께 지난다.
+  return curriculumAllowed(await access(), uid, role, process.env.CURRICULUM_DISABLED) && workspaceOpenForUid(uid, role);
 }
 
-type Stored = {plan: Plan; version: number; createdAt: string; updatedAt: string};
+type Stored = {plan: Plan; version: number; createdAt: string; updatedAt: string; school?: SchoolRef};
 async function stored(uid: string): Promise<Stored | null> {
   const snap = await planRef(uid).get();
   return snap.exists ? snap.data() as Stored : null;
@@ -53,10 +58,40 @@ async function body(request: Request): Promise<Record<string, unknown>> {
   throw new ApiError(400, '요청 내용을 확인해 주세요.');
 }
 
+/** 업무 공간 주간 시간표(이번 주, 없으면 가장 최근 주). 업무 공간을 못 여는 계정은 빈 칸이다. */
+async function workspaceSlots(ctx: Context) {
+  if (!workspaceOpenFor(ctx)) return {weekKey: null, slots: []};
+  const timetable = await getTimetable(ctx.uid, weekKeyOf(seoulDate(Date.now())));
+  return {weekKey: timetable.inheritedFrom ?? (timetable.slots.length ? timetable.weekKey : null), slots: timetable.slots};
+}
+
+/** 기초시간표 후보(저장 안 함). 화면이 보고 고친 뒤 계획 저장으로 반영한다. */
+async function workspaceTemplate(ctx: Context, grade: number) {
+  const plan = (await stored(ctx.uid))?.plan, subjects = plan?.subjects ?? subjectsFor(grade), {weekKey, slots} = await workspaceSlots(ctx);
+  return {weekKey, ...templateFromSlots(slots, subjects, plan?.periodsPerDay ?? 6)};
+}
+
+export async function schoolOf(uid: string) {return (await stored(uid))?.school ?? null;}
+
+/** 우리 학교(나이스 학교 코드). 계획 문서 옆 칸에 둔다: 계획 저장(PUT)은 plan만 바꾸므로 지워지지 않는다. */
+async function saveSchool(ctx: Context, input: Record<string, unknown>) {
+  const school = schoolInput(input), ref = planRef(ctx.uid);
+  if (!(await ref.get()).exists) throw new ApiError(404, '우리 반을 먼저 시작해 주세요.');
+  await ref.update({school});
+  return {school};
+}
+async function schoolDaysFor(ctx: Context, force: boolean) {
+  const value = await stored(ctx.uid);
+  if (!value) throw new ApiError(404, '우리 반을 먼저 시작해 주세요.');
+  if (!value.school) throw new ApiError(400, '우리 학교를 먼저 골라 주세요.', 'NO_SCHOOL');
+  return {school: value.school, ...await schoolCalendar(value.school, value.plan.year, value.plan.grade, force)};
+}
+
 async function startPlan(ctx: Context, input: Record<string, unknown>) {
+  const fromWorkspace = input.useWorkspaceTimetable === true ? (await workspaceSlots(ctx)).slots : [];
   const plan = planInput(starterPlan({
     schoolName: typeof input.schoolName === 'string' ? input.schoolName : '', className: typeof input.className === 'string' ? input.className : '',
-    grade: typeof input.grade === 'number' ? input.grade : 0, useSampleTimetable: input.useSampleTimetable === true,
+    grade: typeof input.grade === 'number' ? input.grade : 0, useSampleTimetable: input.useSampleTimetable === true, workspaceSlots: fromWorkspace,
   }));
   const now = new Date().toISOString(), ref = planRef(ctx.uid);
   await db().runTransaction(async tx => {
@@ -146,7 +181,7 @@ export async function handleCurriculum(request: Request, segments: string[]) {
   try {
     const path = segments.join('/'), method = request.method;
     if (method !== 'GET') assertOrigin(request);
-    const ctx = await getContext(request), available = await curriculumAvailableFor(ctx.uid, ctx.role);
+    const ctx = await getContext(request), available = workspaceOpenFor(ctx) && curriculumAllowed(await access(), ctx.uid, ctx.role, process.env.CURRICULUM_DISABLED);
     if (path === 'status' && method === 'GET') return json({available});
     if (!available) throw new ApiError(403, '교육과정 메뉴는 아직 열리지 않았어요.', 'CURRICULUM_NOT_ENABLED');
     if (path === 'plan' && method === 'GET') {
@@ -155,6 +190,11 @@ export async function handleCurriculum(request: Request, segments: string[]) {
     }
     if (path === 'plan' && method === 'POST') return json(await startPlan(ctx, await body(request)), 201);
     if (path === 'plan' && method === 'PUT') return json(await savePlan(ctx, await body(request)));
+    if (path === 'school' && method === 'GET') return json({school: (await stored(ctx.uid))?.school ?? null, ready: schoolLookupReady()});
+    if (path === 'school' && method === 'POST') return json(await saveSchool(ctx, await body(request)));
+    if (path === 'schools' && method === 'GET') return json({schools: await findSchools(new URL(request.url).searchParams.get('q') ?? '')});
+    if (path === 'school-calendar' && method === 'GET') return json(await schoolDaysFor(ctx, new URL(request.url).searchParams.get('refresh') === '1'));
+    if (path === 'workspace-timetable' && method === 'GET') return json(await workspaceTemplate(ctx, Math.min(6, Math.max(1, Number(new URL(request.url).searchParams.get('grade')) || 3))));
     if (path === 'sources' && method === 'GET') return json({sources: await listSources(ctx.uid)});
     if (path === 'sources' && method === 'POST') return json(await createSource(ctx, await body(request)), 201);
     if (segments[0] === 'sources' && segments.length === 3 && method === 'POST' && segments[2] === 'read') return json(await readSource(ctx, safeSourceId(segments[1])));
@@ -166,6 +206,7 @@ export async function handleCurriculum(request: Request, segments: string[]) {
     throw new ApiError(404, '찾을 수 없어요.');
   } catch (error) {
     if (error instanceof PlanError) return json({error: error.message, code: 'INVALID_PLAN'}, 400);
+    if (error instanceof SchoolError) return json({error: error.message, code: 'SCHOOL'}, error.status);
     if (error instanceof ApiError) return json({error: error.message, code: error.code}, error.status);
     console.error('Curriculum failed', (error as {code?: string}).code || 'INTERNAL');
     return json({error: '처리하지 못했어요. 잠시 후 다시 시도해 주세요.', code: 'INTERNAL_ERROR'}, 500);
