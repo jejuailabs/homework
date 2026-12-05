@@ -14,6 +14,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     {url: SITE_URL, lastModified: latest, changeFrequency: 'weekly', priority: 1},
     {url: `${SITE_URL}/blog`, lastModified: latest, changeFrequency: 'daily', priority: 0.9},
+    {url: `${SITE_URL}/privacy`, lastModified: '2026-12-05', changeFrequency: 'yearly', priority: 0.3},
+    {url: `${SITE_URL}/terms`, lastModified: '2026-12-05', changeFrequency: 'yearly', priority: 0.3},
     ...SECTIONS.map(s => ({url: `${SITE_URL}/blog/${s.id}`, lastModified: latest, changeFrequency: 'daily' as const, priority: 0.85})),
     ...posts.map(p => ({
       url: postUrl(p),
