@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  AUDIO_BYTES, FILE_BYTES, assertContent, attachmentInput, attachmentMarker, gridsText, inlineForBerry, kindOfName, lessonDraft, sniff, tidy, timetableDraft,
+  AUDIO_BYTES, FILE_BYTES, assertContent, attachmentInput, attachmentMarker, gridsText, inlineForBerry, kindOfName, lessonDraft, sniff, tidy, timetableDraft, r2Access, r2Opened, r2HasRoom, r2QuotaBytes, R2_DEFAULT_QUOTA_GB,
 } from './policy';
 
 // Kinds come from the extension; the size limit depends on the kind (recordings get 30MB, everything else 10MB).
@@ -49,3 +49,23 @@ const log = lessonDraft({entries: [{period: 3, subject: '국어', unit: '2단원
 assert.deepEqual(log.entries, [{period: 3, subject: '국어', unit: '2단원', note: '비유 표현'}, {subject: '수학', note: ''}, {subject: '체육', note: '피구'}]);
 assert.equal(lessonDraft({entries: Array.from({length: 20}, () => ({subject: '국어', note: ''}))}).entries.length, 12);
 console.log('attachments policy tests passed');
+
+// R2 switch: off by default, admins first, then listed teachers, then everyone. Students never.
+{
+  assert.deepEqual(r2Access(undefined), {mode: 'off', teacherUids: []}, 'no switch document = off');
+  assert.deepEqual(r2Access({mode: 'weird', teacherUids: ['a', 3, '']}), {mode: 'off', teacherUids: ['a']});
+  const off = r2Access({}), admins = r2Access({mode: 'admins'}), listed = r2Access({mode: 'allowlist', teacherUids: ['t1']}), all = r2Access({mode: 'all'});
+  assert.equal(r2Opened(off, 'x', 'admin'), false, 'off means nobody, not even admins');
+  assert.equal(r2Opened(admins, 'x', 'admin'), true);
+  assert.equal(r2Opened(admins, 'x', 'teacher'), false);
+  assert.equal(r2Opened(listed, 't1', 'teacher'), true);
+  assert.equal(r2Opened(listed, 't2', 'teacher'), false);
+  assert.equal(r2Opened(all, 't2', 'teacher'), true);
+  assert.equal(r2Opened(all, 's', 'student'), false);
+  assert.equal(r2Opened(all, 't2', 'teacher', 'true'), false, 'the kill switch wins');
+  assert.equal(r2QuotaBytes(undefined), R2_DEFAULT_QUOTA_GB * 1024 ** 3);
+  assert.equal(r2QuotaBytes('0.5'), 512 * 1024 ** 2);
+  assert.equal(r2QuotaBytes('-1'), R2_DEFAULT_QUOTA_GB * 1024 ** 3);
+  assert.equal(r2HasRoom(10, 5, 15), true);
+  assert.equal(r2HasRoom(11, 5, 15), false);
+}

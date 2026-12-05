@@ -3,23 +3,25 @@ import {createHash} from 'node:crypto';
 import {NextResponse} from 'next/server';
 import {bucket, db} from '@/lib/server/admin';
 import {assertOrigin, requireTeacher} from '@/lib/server/auth';
+import {r2Configured, r2Delete, r2Download, r2Exists, r2ReadUrl, r2UploadUrl} from '@/lib/server/r2';
 import {runMeteredAi} from '@/lib/server/ai';
 import {AiError, completedAiText, providerFailure, readBoundedJson} from '@/lib/server/ai-policy';
 import {ApiError} from '@/lib/server/policy';
 import {documentText} from './documents';
 import {
   AttachError, STORE_ONLY_NOTE, LESSON_INSTRUCTIONS, LESSON_SCHEMA, MAX_PER_MESSAGE, PREVIEW_CHARS, READ_INSTRUCTIONS, TEXT_MAX, TIMETABLE_INSTRUCTIONS, TIMETABLE_SCHEMA,
-  assertContent, attachmentInput, attachmentLink, clip, extensionOf, lessonDraft, sizeLimit, tidy, timetableDraft, type AttachKind, type AttachStatus, type AttachmentView,
+  assertContent, attachmentInput, attachmentLink, clip, extensionOf, lessonDraft, r2Access, r2HasRoom, r2Opened, r2QuotaBytes, sizeLimit, tidy, timetableDraft,
+  type AttachKind, type AttachStatus, type AttachmentView, type R2Access,
 } from './policy';
 
 /**
- * Teacher attachments (Berry, timetable, lesson log). The browser uploads straight to Storage with a signed URL, so
- * no file body passes through Vercel. Reading turns the file into text once. The original STAYS in Storage (owner's
+ * Teacher attachments (Berry, timetable, lesson log). The browser uploads straight to storage (R2 or Firebase, see
+ * `original`) with a signed URL, so no file body passes through Vercel. Reading turns the file into text once. The original STAYS in Storage (owner's
  * rule, 2026-11-25): the text is only the context Berry answers from, a long document is read again from the original
  * when Berry needs more than the kept text, and the teacher can download the original through a short-lived link.
  * Nothing here deletes a finished file by itself; only the teacher's own remove does.
  */
-type Doc = {name: string; kind: AttachKind; size: number; path: string; status: AttachStatus; stored: boolean; text: string; fullChars?: number; error: string | null; createdAt: string; readAt?: string};
+type Doc = {name: string; kind: AttachKind; size: number; path: string; status: AttachStatus; stored: boolean; text: string; fullChars?: number; error: string | null; createdAt: string; readAt?: string; store?: 'r2'};
 const json = (value: unknown, status = 200) => NextResponse.json(value, {status, headers: {'Cache-Control': 'private, no-store'}});
 const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const ID = /^[A-Za-z0-9]{12,40}$/, UPLOAD_WINDOW = 15 * 60_000, STALE_MS = 60 * 60_000, DOWNLOAD_WINDOW = 5 * 60_000, MATERIAL_MAX = 20_000;
@@ -30,7 +32,50 @@ const transcribeModel = () => process.env.ATTACH_TRANSCRIBE_MODEL?.trim() || 'gp
 export const attachmentsAvailable = () => process.env.ATTACHMENTS_DISABLED !== 'true' && Boolean(process.env.OPENAI_API_KEY?.trim());
 const view = (id: string, doc: Doc): AttachmentView => ({id, name: doc.name, kind: doc.kind, size: doc.size, status: doc.status, chars: doc.text.length, preview: doc.text.slice(0, PREVIEW_CHARS), error: doc.error, createdAt: doc.createdAt});
 const safeId = (value: unknown) => {if (typeof value !== 'string' || !ID.test(value)) throw new ApiError(400, '첨부 파일을 확인해 주세요.'); return value;};
-const remove = (path: string) => bucket().file(path).delete().catch(() => {});
+
+/**
+ * Where each original lives. `store: 'r2'` = Cloudflare R2 (attachments bucket); no `store` = Firebase Storage, which is
+ * every file uploaded before the switch. Both keep working side by side; nothing is moved between them.
+ */
+const r2Bucket = () => process.env.R2_ATTACHMENTS_BUCKET?.trim() || '';
+const r2Ready = () => Boolean(r2Bucket()) && r2Configured(r2Bucket());
+const original = (doc: Pick<Doc, 'path' | 'store'>) => doc.store === 'r2' ? {
+  exists: () => r2Exists(doc.path, r2Bucket()),
+  download: () => r2Download(doc.path, r2Bucket()),
+  remove: () => r2Delete(doc.path, r2Bucket()),
+  readUrl: (disposition: string) => {const now = new Date(); return r2ReadUrl(doc.path, {accessibleAt: now, expires: new Date(now.getTime() + DOWNLOAD_WINDOW), responseDisposition: disposition, bucket: r2Bucket()});},
+} : {
+  exists: async () => (await bucket().file(doc.path).exists())[0],
+  download: async () => new Uint8Array((await bucket().file(doc.path).download())[0]),
+  remove: async () => {await bucket().file(doc.path).delete();},
+  readUrl: async (disposition: string) => (await bucket().file(doc.path).getSignedUrl({version: 'v4', action: 'read', expires: Date.now() + DOWNLOAD_WINDOW, responseDisposition: disposition}))[0],
+};
+const remove = (doc: Pick<Doc, 'path' | 'store'>) => original(doc).remove().catch(() => {});
+const UPLOAD_TYPE = 'application/octet-stream';
+const firebaseUploadUrl = async (path: string, size: number) => (await bucket().file(path).getSignedUrl({version: 'v4', action: 'write', expires: Date.now() + UPLOAD_WINDOW, contentType: UPLOAD_TYPE, extensionHeaders: {'content-length': String(size)}}))[0];
+const uploadUrl = (doc: Pick<Doc, 'path' | 'store' | 'size'>) => doc.store === 'r2' ? r2UploadUrl(doc.path, {size: doc.size, contentType: UPLOAD_TYPE, seconds: UPLOAD_WINDOW / 1000, bucket: r2Bucket()}) : firebaseUploadUrl(doc.path, doc.size);
+
+let r2Cached: {at: number; value: R2Access} | undefined;
+async function r2Switch() {
+  if (r2Cached && Date.now() - r2Cached.at < 60_000) return r2Cached.value;
+  const value = r2Access((await db().doc('featureAccess/attachmentsR2').get()).data());
+  r2Cached = {at: Date.now(), value};
+  return value;
+}
+/** R2 when the switch is open for this teacher, R2 is set up and the teacher's R2 total stays under the quota; else Firebase. */
+async function chooseStore(uid: string, role: string, size: number): Promise<'r2' | undefined> {
+  try {
+    if (!r2Ready() || !r2Opened(await r2Switch(), uid, role, process.env.ATTACHMENTS_R2_DISABLED)) return undefined;
+    // One equality filter only, so no composite index is needed (an aggregate with two filters asked for one).
+    const snap = await files(uid).where('store', '==', 'r2').select('size', 'stored').get();
+    const used = snap.docs.reduce((sum, doc) => sum + (doc.get('stored') === true ? Number(doc.get('size')) || 0 : 0), 0);
+    return r2HasRoom(used, size, r2QuotaBytes(process.env.ATTACHMENTS_R2_QUOTA_GB)) ? 'r2' : undefined;
+  } catch (error) {
+    // Any doubt about R2 sends the file to Firebase, as before the switch.
+    console.warn('Attachment R2 check failed, using Firebase', (error as {code?: unknown}).code ?? (error as Error).message);
+    return undefined;
+  }
+}
 
 async function openAi(path: string, init: RequestInit, timeout: number, failure: string) {
   const signal = AbortSignal.timeout(timeout);
@@ -97,18 +142,33 @@ async function prune(uid: string) {
   await Promise.all(snap.docs.map(async doc => {
     const data = doc.data() as Doc;
     if (data.createdAt >= cutoff) return;
-    await remove(data.path);
+    await remove(data);
     await doc.ref.update({stored: false, status: 'failed', error: '올리기가 끝나지 않았어요. 다시 올려 주세요.'});
   }));
 }
-async function create(uid: string, input: Record<string, unknown>) {
+async function create(uid: string, role: string, input: Record<string, unknown>) {
   let file: ReturnType<typeof attachmentInput>;
   try {file = attachmentInput(input);} catch (error) {throw new ApiError(400, (error as Error).message);}
   await prune(uid);
-  const ref = files(uid).doc(), path = pathOf(uid, ref.id);
-  await ref.set({...file, path, status: 'uploading', stored: true, text: '', error: null, createdAt: new Date().toISOString()} satisfies Doc);
-  const [uploadUrl] = await bucket().file(path).getSignedUrl({version: 'v4', action: 'write', expires: Date.now() + UPLOAD_WINDOW, contentType: 'application/octet-stream', extensionHeaders: {'content-length': String(file.size)}});
-  return {id: ref.id, uploadUrl, headers: {'Content-Type': 'application/octet-stream'}};
+  const ref = files(uid).doc(), path = pathOf(uid, ref.id), store = await chooseStore(uid, role, file.size);
+  const doc: Doc = {...file, path, status: 'uploading', stored: true, text: '', error: null, createdAt: new Date().toISOString(), ...(store ? {store} : {})};
+  await ref.set(doc);
+  return {id: ref.id, uploadUrl: await uploadUrl(doc), headers: {'Content-Type': UPLOAD_TYPE}};
+}
+/**
+ * The browser could not send the file to R2 (a school network blocking the address, a CORS hiccup): the same upload
+ * moves to Firebase and the browser tries once more there, so the teacher never sees R2 fail.
+ */
+async function fallback(uid: string, id: string) {
+  const {ref, doc} = await owned(uid, id);
+  if (doc.status !== 'uploading') throw new ApiError(409, '이미 올라간 파일이에요.', 'ATTACH_NOT_UPLOADING');
+  if (doc.store !== 'r2') return {id: ref.id, uploadUrl: await uploadUrl(doc), headers: {'Content-Type': UPLOAD_TYPE}};
+  await remove(doc);
+  const next: Doc = {...doc, createdAt: new Date().toISOString()};
+  delete next.store;
+  await ref.set(next);
+  console.warn('Attachment upload fell back to Firebase');
+  return {id: ref.id, uploadUrl: await uploadUrl(next), headers: {'Content-Type': UPLOAD_TYPE}};
 }
 async function owned(uid: string, id: string) {
   const ref = files(uid).doc(safeId(id)), snap = await ref.get();
@@ -123,12 +183,12 @@ async function read(uid: string, id: string) {
   const done = async (patch: Partial<Doc>) => {const next = {...doc, ...patch, readAt: new Date().toISOString()}; await ref.set(next); return view(ref.id, next);};
   if (doc.kind === 'file') {
     // Nothing to read: only confirm that the upload arrived.
-    const [exists] = await bucket().file(doc.path).exists().catch(() => [false]);
+    const exists = await original(doc).exists().catch(() => false);
     if (!exists) throw new ApiError(409, '파일이 아직 다 올라가지 않았어요. 잠시 뒤 다시 눌러 주세요.', 'ATTACH_NOT_UPLOADED');
     return done({status: 'read', text: STORE_ONLY_NOTE, fullChars: STORE_ONLY_NOTE.length, error: null});
   }
   let bytes: Uint8Array;
-  try {const [data] = await bucket().file(doc.path).download(); bytes = new Uint8Array(data);}
+  try {bytes = await original(doc).download();}
   catch {throw new ApiError(409, '파일이 아직 다 올라가지 않았어요. 잠시 뒤 다시 눌러 주세요.', 'ATTACH_NOT_UPLOADED');}
   try {
     if (bytes.length > sizeLimit(doc.kind)) throw new AttachError('파일이 너무 커요.');
@@ -144,7 +204,7 @@ async function read(uid: string, id: string) {
 }
 async function destroy(uid: string, id: string) {
   const ref = files(uid).doc(safeId(id)), snap = await ref.get();
-  if (snap.exists) {if ((snap.data() as Doc).stored) await remove((snap.data() as Doc).path); await ref.delete();}
+  if (snap.exists) {if ((snap.data() as Doc).stored) await remove(snap.data() as Doc); await ref.delete();}
   return {deleted: snap.exists};
 }
 
@@ -165,7 +225,7 @@ export async function attachmentPage(uid: string, id: unknown, offset: number, s
   const longer = doc.stored && (doc.fullChars ?? 0) > doc.text.length, beyond = longer && offset + size >= doc.text.length;
   let source = doc.text;
   if (beyond) {
-    try {const [data] = await bucket().file(doc.path).download(); source = documentText(doc.kind, new Uint8Array(data)) ?? doc.text;} catch {source = doc.text;}
+    try {source = documentText(doc.kind, await original(doc).download()) ?? doc.text;} catch {source = doc.text;}
   }
   const total = beyond || !longer ? source.length : doc.fullChars!;
   const start = Math.min(Math.max(0, offset), source.length), text = source.slice(start, start + size), end = start + text.length;
@@ -175,8 +235,7 @@ export async function attachmentPage(uid: string, id: unknown, offset: number, s
 async function downloadUrl(uid: string, id: string) {
   const {doc} = await owned(uid, id);
   if (!doc.stored || doc.status === 'uploading') throw new ApiError(410, '이 파일은 원본이 남아 있지 않아요. 다시 올려 주세요.', 'ATTACH_GONE');
-  const [url] = await bucket().file(doc.path).getSignedUrl({version: 'v4', action: 'read', expires: Date.now() + DOWNLOAD_WINDOW, responseDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(doc.name)}`});
-  return url;
+  return original(doc).readUrl(`attachment; filename*=UTF-8''${encodeURIComponent(doc.name)}`);
 }
 export async function recentAttachments(uid: string, limit = 30) {
   const snap = await files(uid).orderBy('createdAt', 'desc').limit(limit).get();
@@ -226,7 +285,8 @@ export async function handleAttachments(request: Request, segments: string[]) {
     if (!head && method === 'GET') return json(await library(ctx.uid));
     if (method === 'GET' && head && action === 'download') return NextResponse.redirect(await downloadUrl(ctx.uid, head), {status: 302, headers: {'Cache-Control': 'private, no-store'}});
     if (!available) throw new ApiError(503, '파일 읽기를 지금은 쓸 수 없어요.', 'ATTACH_UNAVAILABLE');
-    if (method === 'POST' && !head) return json(await create(ctx.uid, await body(request)), 201);
+    if (method === 'POST' && !head) return json(await create(ctx.uid, ctx.role, await body(request)), 201);
+    if (method === 'POST' && head && action === 'fallback') return json(await fallback(ctx.uid, head));
     if (method === 'POST' && head === 'draft' && !action) return json(await draft(ctx.uid, await body(request)));
     if (method === 'POST' && head && action === 'read') return json(await read(ctx.uid, head));
     if (method === 'POST' && head && action === 'delete') return json(await destroy(ctx.uid, head));
