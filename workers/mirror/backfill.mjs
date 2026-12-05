@@ -25,7 +25,7 @@ async function walk(collection) {
     if (last) query = query.startAfter(last);
     const snap = await query.get();
     if (snap.empty) break;
-    const rows = snap.docs.filter(doc => !skipped(doc.ref.path)).map(doc => ({path: doc.ref.path, data: doc.data()}));
+    const rows = snap.docs.filter(doc => !skipped(doc.ref.path)).map(doc => ({path: doc.ref.path, data: doc.data(), createTime: doc.createTime, updateTime: doc.updateTime}));
     await upsertDocs(sql, rows);
     rows.forEach(row => seen.add(row.path));
     counts.set(collection.id, (counts.get(collection.id) ?? 0) + rows.length);

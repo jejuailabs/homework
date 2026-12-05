@@ -3,6 +3,7 @@ import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
+import { installSupabaseReads } from '@/modules/data-store/firestore-switch';
 
 function app() {
   const existing = getApps()[0];
@@ -18,6 +19,7 @@ function app() {
   });
 }
 export const auth = () => getAuth(app());
-export const db = () => getFirestore(app());
+// Reads may be answered from Supabase per collection (modules/data-store/firestore-switch.ts); writes stay on Firestore.
+export const db = () => {const firestore = getFirestore(app()); installSupabaseReads(firestore); return firestore;};
 export const bucket = () => getStorage(app()).bucket();
 export async function cloudAccessToken() {return (await app().options.credential!.getAccessToken()).access_token;}
