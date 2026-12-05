@@ -112,6 +112,7 @@ await import('../../modules/speech-studio/run-tests.mjs');
 await import('../../modules/berry-connector/run-tests.mjs');
 await import('../../modules/curriculum/run-tests.mjs');
 await import('../../modules/attachments/run-tests.mjs');
+await import('../../modules/data-store/run-tests.mjs');
 
 const adminConsolePolicyUrl=moduleUrl(compile('../admin-console-policy.ts'));
 await import(moduleUrl(compile('../admin-console-policy.test.ts').replace("'./admin-console-policy'",JSON.stringify(adminConsolePolicyUrl))));
