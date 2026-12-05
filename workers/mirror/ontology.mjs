@@ -18,6 +18,13 @@ export const alias = number => `학생 ${String(number).padStart(2, '0')}`;
 const n = (id, node_type, label, extra = {}) => ({id, node_type, label_masked: cut(label) || node_type, summary: extra.summary ?? null, source_ref: extra.ref ?? null, metadata: extra.meta ?? {}, stub: !!extra.stub});
 const e = (from_node, relation, to_node, evidence, metadata = {}) => ({from_node, relation, to_node, weight: 1, source_type: 'rule', confidence: 1, status: 'confirmed', evidence: cut(evidence, 200), metadata});
 const stub = (id, node_type, label) => n(id, node_type, label, {stub: true});
+/** Share of correct answers (0-100) in a {question: {correct}} map, or null. */
+const rate = answers => {
+  const list = Object.values(answers ?? {}).filter(item => typeof item?.correct === 'boolean');
+  return list.length ? Math.round(list.filter(item => item.correct).length / list.length * 100) : null;
+};
+/** A rule link "weak at" when a score is under 60 (scores are 0-100). */
+const weak = (from, to, score, why) => typeof score === 'number' && score < 60 ? [e(from, 'weak_at', to, why, {score})] : [];
 const classNode = c => stub(`class:${c}`, 'class', '학급');
 const dateNode = d => stub(`date:${d}`, 'date', d);
 const unitNodes = (subject, unit) => {
@@ -138,6 +145,14 @@ export const RULES = {
     const sNode = `student:${c}:${String(number).padStart(2, '0')}`, q = `quiz:${c}:${data.grade ?? parts[5]}`;
     const entries = data.entries && typeof data.entries === 'object' ? Object.values(data.entries) : [];
     const totals = entries.reduce((acc, item) => {for (const [k, v] of Object.entries(item ?? {})) if (typeof v === 'number') acc[k] = (acc[k] ?? 0) + v; return acc;}, {});
+    // Keys look like "2026-10-27_math": average correct answers per subject.
+    const bySubject = {};
+    for (const [entryKey, item] of Object.entries(data.entries ?? {})) {
+      const subject = entryKey.split('_')[1];
+      if (!subject || typeof item?.correct !== 'number') continue;
+      (bySubject[subject] ??= []).push(item.correct);
+    }
+    for (const [subject, list] of Object.entries(bySubject)) totals[`avg_${subject}`] = Math.round(list.reduce((a, b) => a + b, 0) / list.length * 10) / 10;
     return {uid: await look.classOwner(c), nodes: [stub(sNode, 'student', alias(number)), n(q, 'quiz', `${data.grade ?? ''}학년 일일 퀴즈`), classNode(c)],
       edges: [e(q, 'for_class', `class:${c}`, '학급 퀴즈'), e(sNode, 'quiz_scored', q, '퀴즈 기록', {days: entries.length, ...totals})]};
   },
@@ -160,7 +175,8 @@ export const RULES = {
     if (!Number.isInteger(number)) return null;
     const sNode = `student:${c}:${String(number).padStart(2, '0')}`;
     return {uid: await look.classOwner(c), nodes: [stub(sNode, 'student', alias(number)), stub(`review:${data.lessonId}`, 'review', '복습')],
-      edges: [e(sNode, 'joined', `review:${data.lessonId}`, '복습 참여', {phase: data.phase ?? null, pretest: data.pretest?.score ?? null, retest: data.retest?.score ?? null})]};
+      edges: [e(sNode, 'joined', `review:${data.lessonId}`, '복습 참여', {phase: data.phase ?? null, pretest: rate(data.pretest), retest: rate(data.retest)}),
+        ...weak(sNode, `review:${data.lessonId}`, rate(data.retest) ?? rate(data.pretest), '복습 문제 정답률 60% 미만')]};
   },
   async playgroundScores({parts, data, look}) {
     if (parts[0] !== 'classes' || parts[2] !== 'students') return null;
@@ -169,7 +185,8 @@ export const RULES = {
     const sNode = `student:${c}:${String(number).padStart(2, '0')}`, p = `playground:${c}`;
     const answered = Number(data.answered) || 0, correct = Number(data.correct) || 0;
     return {uid: await look.classOwner(c), nodes: [stub(sNode, 'student', alias(number)), n(p, 'playground', '말놀이터'), classNode(c)],
-      edges: [e(p, 'for_class', `class:${c}`, '학급 말놀이터'), e(sNode, 'played', p, '말놀이터 기록', {games: data.games ?? 0, wins: data.wins ?? 0, correct, answered, rate: answered ? Math.round(correct / answered * 100) : null})]};
+      edges: [e(p, 'for_class', `class:${c}`, '학급 말놀이터'), e(sNode, 'played', p, '말놀이터 기록', {games: data.games ?? 0, wins: data.wins ?? 0, correct, answered, rate: answered ? Math.round(correct / answered * 100) : null}),
+        ...weak(sNode, p, answered >= 10 ? Math.round(correct / answered * 100) : null, '말놀이터 정답률 60% 미만(10문제 이상)')]};
   },
   async pointGoals({parts, data, look}) {
     if (parts[0] !== 'classes') return null;
@@ -198,7 +215,8 @@ export const RULES = {
     if (!Number.isInteger(number) || !dist?.setId) return null;
     const sNode = `student:${c}:${String(number).padStart(2, '0')}`, set = `card_set:${dist.setId}`;
     return {uid: data.ownerUid || await look.classOwner(c), nodes: [stub(sNode, 'student', alias(number)), stub(set, 'card_set', dist.title || '카드 세트')],
-      edges: [e(sNode, 'practiced', set, '카드 연습', {attempts: data.attempts ?? 0, best: data.bestScore ?? null, latest: data.latestScore ?? null, mistakes: data.mistakes ? Object.keys(data.mistakes).length : 0})]};
+      edges: [e(sNode, 'practiced', set, '카드 연습', {attempts: data.attempts ?? 0, best: data.bestScore ?? null, latest: data.latestScore ?? null, mistakes: data.mistakes ? Object.keys(data.mistakes).length : 0}),
+        ...weak(sNode, set, typeof data.latestScore === 'number' && data.attempts ? data.latestScore : null, '카드 최근 점수 60점 미만')]};
   },
   async classCanvases({parts, data, look}) {
     if (parts.length !== 2) return null;
