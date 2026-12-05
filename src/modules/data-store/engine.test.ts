@@ -60,10 +60,11 @@ test('cursors: startAfter values and document ids, endBefore, offset', () => {
 });
 
 test('select keeps only the named fields (nested too)', () => {
-  const rows = docs({a: {x: 1, y: {z: 2, w: 3}, s: 'k'}});
+  const rows = docs({a: {x: 1, y: {z: 2, w: 3}, s: 'k'}}).map(doc => ({...doc, row: 7}));
   const [doc] = runQuery((col.select('y.z', 's') as unknown as {toStructuredQuery(force: boolean): StructuredQuery}).toStructuredQuery(true), rows);
   assert.deepEqual(Object.keys(doc.fields).sort(), ['s', 'y']);
   assert.deepEqual(Object.keys(doc.fields.y.mapValue!.fields!), ['z']);
+  assert.equal((doc as Candidate & {row?: number}).row, 7, 'extra candidate data (the stored row) survives the projection');
 });
 
 test('OR filters and composite AND', () => {

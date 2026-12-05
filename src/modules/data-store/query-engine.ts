@@ -119,7 +119,7 @@ export function runQuery(query: StructuredQuery, candidates: Candidate[]): Candi
   docs = docs.slice(offset, limit === undefined || limit === null ? undefined : offset + limit);
   if (query.select) {
     const paths = (query.select.fields ?? []).map(field => field.fieldPath).filter(path => path !== '__name__');
-    docs = docs.map(doc => ({name: doc.name, fields: project(doc.fields, paths)}));
+    docs = docs.map(doc => ({...doc, fields: project(doc.fields, paths)}));
   }
   return docs;
 }
