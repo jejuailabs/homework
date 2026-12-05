@@ -24,7 +24,10 @@ export function toJson(value) {
   if (value === null || value === undefined) return null;
   if (Array.isArray(value)) return value.map(toJson);
   if (typeof value === 'object') {
-    if (typeof value.toDate === 'function') return {$ts: value.toDate().toISOString()};
+    if (typeof value.toDate === 'function') {
+      const iso = value.toDate().toISOString(), nanos = value.nanoseconds;
+      return typeof nanos === 'number' && nanos % 1e6 ? {$ts: iso, $n: nanos} : {$ts: iso};
+    }
     if (value instanceof Date) return {$ts: value.toISOString()};
     if (typeof value.latitude === 'number' && typeof value.longitude === 'number' && Object.keys(value).length <= 2) return {$geo: [value.latitude, value.longitude]};
     if (typeof value.path === 'string' && typeof value.firestore === 'object') return {$ref: value.path};
@@ -34,11 +37,21 @@ export function toJson(value) {
   return value;
 }
 
-/** Upserts many documents in one statement. rows: [{path, data}] with Firestore data. */
+/** Firestore create/update time as sortable text; same as src/modules/data-store/policy.ts fsTime. */
+export const fsTime = time => time ? `${String(time.seconds).padStart(15, '0')}.${String(time.nanoseconds).padStart(9, '0')}` : null;
+
+/**
+ * Upserts many documents in one statement. rows: [{path, data, createTime, updateTime}] from Firestore snapshots.
+ * An older copy never overwrites a newer one (two writers racing): the Firestore update time decides.
+ */
 export async function upsertDocs(sql, rows) {
   if (!rows.length) return;
-  const values = rows.map(({path, data}) => {const {collection, parent, id} = splitPath(path); return {path, collection, parent, id, data: toJson(data)};});
-  await sql`insert into ourclass.docs ${sql(values.map(row => ({...row, data: sql.json(row.data)})), 'path', 'collection', 'parent', 'id', 'data')}
-    on conflict (path) do update set data = excluded.data, updated_at = now()`;
+  const values = rows.map(({path, data, createTime, updateTime}) => {
+    const {collection, parent, id} = splitPath(path);
+    return {path, collection, parent, id, data: sql.json(toJson(data)), fs_create: fsTime(createTime), fs_update: fsTime(updateTime)};
+  });
+  await sql`insert into ourclass.docs ${sql(values, 'path', 'collection', 'parent', 'id', 'data', 'fs_create', 'fs_update')}
+    on conflict (path) do update set data = excluded.data, fs_create = excluded.fs_create, fs_update = excluded.fs_update, updated_at = now()
+    where ourclass.docs.fs_update is null or excluded.fs_update is null or excluded.fs_update >= ourclass.docs.fs_update`;
 }
 export const deleteDoc = (sql, path) => sql`delete from ourclass.docs where path = ${path} or path like ${path + '/%'}`;

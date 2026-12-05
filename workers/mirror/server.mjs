@@ -19,7 +19,7 @@ let rebuilding = null;
 async function mirror(path) {
   if (skipped(path)) return 'skipped';
   const snap = await db.doc(path).get();
-  if (snap.exists) await upsertDocs(sql, [{path, data: snap.data()}]); else await deleteDoc(sql, path);
+  if (snap.exists) await upsertDocs(sql, [{path, data: snap.data(), createTime: snap.createTime, updateTime: snap.updateTime}]); else await deleteDoc(sql, path);
   const outcome = await applyOntology(sql, path, snap.exists ? toJson(snap.data()) : null, lookups(sql));
   return `${snap.exists ? 'upserted' : 'deleted'} ${outcome}`;
 }
