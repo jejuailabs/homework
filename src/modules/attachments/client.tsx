@@ -25,9 +25,12 @@ export async function uploadAttachment(source: File, onStage?: (stage: 'uploadin
   const file = kindOfName(source.name) === 'image' ? (await compressImage(source).catch(() => ({file: source}))).file : source;
   try {attachmentInput({name: file.name, size: file.size});} catch (error) {throw new Error(error instanceof AttachError ? error.message : '이 파일은 올릴 수 없어요.');}
   onStage?.('uploading');
-  const made = await api<{id: string; uploadUrl: string; headers: Record<string, string>}>('', {name: file.name, size: file.size});
-  const sent = await fetch(made.uploadUrl, {method: 'PUT', headers: made.headers, body: file}).catch(() => null);
-  if (!sent?.ok) {void removeAttachment(made.id); throw new Error('파일을 보내지 못했어요. 인터넷 연결을 확인해 주세요.');}
+  type Made = {id: string; uploadUrl: string; headers: Record<string, string>};
+  const send = (target: Made) => fetch(target.uploadUrl, {method: 'PUT', headers: target.headers, body: file}).then(response => response.ok).catch(() => false);
+  const made = await api<Made>('', {name: file.name, size: file.size});
+  // One more try through the server's other storage (R2 → Firebase) before telling the teacher it failed.
+  const sent = await send(made) || await api<Made>(`/${made.id}/fallback`, {}).then(send).catch(() => false);
+  if (!sent) {void removeAttachment(made.id); throw new Error('파일을 보내지 못했어요. 인터넷 연결을 확인해 주세요.');}
   onStage?.('reading');
   const read = await api<AttachmentView>(`/${made.id}/read`, {});
   if (read.status !== 'read') throw new Error(read.error ?? '파일을 읽지 못했어요.');
