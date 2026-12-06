@@ -2,9 +2,9 @@ import type {CategoryId} from './types';
 
 export const SITE_URL = 'https://ourclass.co.kr';
 export const SITE_NAME = '모두의 교실';
-export const SITE_ALT_NAMES = ['모두의교실', '교실.com', 'ourclass', 'Our Classroom', '아워클래스'];
+export const SITE_ALT_NAMES = ['모두의교실', '교실닷컴', '교실.com', 'ourclass', 'Our Classroom', '아워클래스'];
 export const SITE_ONE_LINER =
-  '모두의 교실(ourclass, 교실.com)은 초등 학급을 위한 온라인 교실입니다. 숙제 제출과 피드백, 학급 작품 전시실, 교사용 AI 비서 베리, 참여보드·학급 투표·단어 카드 같은 수업 활동을 한곳에서 운영합니다.';
+  '모두의 교실(교실닷컴 · 교실.com · ourclass)은 초등 학급을 위한 온라인 교실입니다. 숙제 제출과 피드백, 학급 작품 전시실, 교사용 AI 비서 베리, 참여보드·학급 투표·단어 카드 같은 수업 활동을 한곳에서 운영합니다.';
 
 /** Public pages (/, /blog) are open to search. Set false to hide them again. */
 export const PUBLIC_SITE_INDEXABLE = true;

@@ -22,3 +22,19 @@
   .blog-admin-list li{flex-wrap:wrap}
   .blog-admin-list img,.blog-thumb{display:none}
 }
+
+/* 자료 올리기 */
+.blog-material-form{display:grid;gap:14px}
+.blog-material-files{display:flex;flex-wrap:wrap;gap:8px}
+.blog-material-files label{cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blog-material-grid{display:grid;grid-template-columns:2fr 2fr 1fr 1fr;gap:8px}
+.blog-material-grid .wide{grid-column:1/-1}
+.blog-material-grid input,.blog-material-grid select,.blog-material-body textarea{width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:inherit;font:inherit;font-size:14px}
+.blog-material-body textarea{font-family:inherit;line-height:1.6;resize:vertical}
+.blog-material-tools{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.blog-material-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.blog-material-chips small{width:100%;font-weight:700;color:var(--muted)}
+.blog-material-chips button{padding:6px 12px;border-radius:30px;border:1px solid var(--border);background:var(--surface);color:inherit;font-size:13px;cursor:pointer}
+.blog-material-chips button.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+ul.blog-problems{margin:0;padding-left:18px;line-height:1.8}
+@media(max-width:700px){.blog-material-grid{grid-template-columns:1fr 1fr}}

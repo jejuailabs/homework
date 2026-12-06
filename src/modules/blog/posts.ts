@@ -1,6 +1,7 @@
 import {GUIDES} from '@/modules/public-site/guides';
 import {SITE_URL} from '@/modules/public-site/site';
 import type {Guide} from '@/modules/public-site/types';
+import type {MaterialInfo} from './materials';
 import {categoryOf, type BlogSectionId, type FeatureId} from './taxonomy';
 
 /** One blog article. The 47 hand-written guides and AI-published posts share this shape. */
@@ -11,6 +12,8 @@ export type BlogPost = Omit<Guide, 'category'> & {
   published: string;
   /** Feature cards shown beside the article; falls back to the category's features. */
   features?: FeatureId[];
+  /** Present only on 자료실 posts: the downloadable file's public facts. */
+  material?: MaterialInfo;
   source: 'static' | 'db';
 };
 

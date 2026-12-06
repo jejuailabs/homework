@@ -10,7 +10,7 @@ import {SITE_ONE_LINER} from '@/modules/public-site/site';
 import {KEYWORD_POOL} from './keywords';
 import {postPath, type BlogPost} from './posts';
 import {BLOG_COLLECTION, allPosts} from './store';
-import {FEATURES, SECTIONS, categoryOf, isBlogSection, type BlogSectionId} from './taxonomy';
+import {FEATURES, SECTIONS, WRITER_SECTION_IDS, categoryOf, isBlogSection, type BlogSectionId} from './taxonomy';
 
 // Admin-only pipeline behind "검색 글 발행": weekly topic batches, one-click
 // publish (article + hero image + SEO gate), and unpublish. Published posts are
@@ -36,7 +36,7 @@ export function weekLabel(at = Date.now()) {
   return `${d.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
-const allCategories = (): CategoryRef[] => SECTIONS.flatMap(s => s.categories.map(c => ({section: s.id, id: c.id, name: c.name, blurb: c.blurb})));
+const allCategories = (): CategoryRef[] => SECTIONS.filter(s => WRITER_SECTION_IDS.includes(s.id)).flatMap(s => s.categories.map(c => ({section: s.id as CategoryRef['section'], id: c.id, name: c.name, blurb: c.blurb})));
 const featureRefs = () => Object.entries(FEATURES).map(([id, f]) => ({id, name: f.name, blurb: f.blurb}));
 
 /** Usage lands in aiJobs like every other AI call, so "API 사용현황" shows the blog's cost. */
@@ -119,7 +119,7 @@ export async function addTopic(uid: string, input: Record<string, unknown>) {
   const title = String(input.title ?? '').trim(), keyword = String(input.keyword ?? '').trim(), section = String(input.section ?? ''), category = String(input.category ?? '');
   if (title.length < 8 || title.length > 60) throw new ApiError(400, '제목은 8~60자로 적어 주세요.', 'BLOG_TOPIC_TITLE');
   if (keyword.length < 2 || keyword.length > 30) throw new ApiError(400, '핵심 검색어를 2~30자로 적어 주세요.', 'BLOG_TOPIC_KEYWORD');
-  if (!isBlogSection(section) || !categoryOf(section, category)) throw new ApiError(400, '분류를 다시 골라 주세요.', 'BLOG_TOPIC_CATEGORY');
+  if (!isBlogSection(section) || !WRITER_SECTION_IDS.includes(section) || !categoryOf(section, category)) throw new ApiError(400, '분류를 다시 골라 주세요.', 'BLOG_TOPIC_CATEGORY');
   const ref = await db().collection(TOPIC_COLLECTION).add({title, keyword, section, category, angle: String(input.angle ?? '').trim().slice(0, 200) || title, status: 'proposed', batch: weekLabel(), source: 'manual', order: 99, createdAt: new Date().toISOString(), createdBy: uid});
   return {id: ref.id};
 }

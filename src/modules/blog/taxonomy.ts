@@ -1,9 +1,9 @@
 import type {MockId} from '@/modules/public-site/types';
 
-// Blog map: two sections (manual = how-to, tips = teacher-work tips), each with
+// Blog map: three sections (manual = how-to, tips = teacher-work tips, materials = downloadable 자료실), each with
 // sub-categories shown as tabs. Ids are URL- and DB-safe; names are what readers see.
 
-export type BlogSectionId = 'manual' | 'tips';
+export type BlogSectionId = 'manual' | 'tips' | 'materials';
 
 export type BlogCategory = {id: string; name: string; blurb: string; features: FeatureId[]};
 export type BlogSection = {id: BlogSectionId; name: string; title: string; blurb: string; categories: BlogCategory[]};
@@ -54,7 +54,21 @@ export const SECTIONS: BlogSection[] = [
       {id: 'column', name: '교실 칼럼', blurb: '에듀테크와 학급 운영에 대한 실전 칼럼', features: ['exhibition', 'berry']},
     ],
   },
+  {
+    id: 'materials', name: '자료실', title: '선생님 자료실 · 바로 쓰는 수업·업무 자료',
+    blurb: '만들기 번거로운 활동지, 학급 경영 양식, 업무 서식, 평가 기록지를 바로 내려받으세요. 자료마다 쓰는 방법과 함께 쓰면 좋은 모두의 교실 도구를 안내합니다.',
+    categories: [
+      {id: 'lesson', name: '수업 활동지', blurb: '교과 수업과 창체 시간에 바로 나눠 주는 활동지', features: ['board', 'homework']},
+      {id: 'class-mgmt', name: '학급 경영', blurb: '규칙, 역할, 칭찬, 자리 배치 등 학급 운영 자료', features: ['points', 'board']},
+      {id: 'admin-forms', name: '업무 서식', blurb: '가정통신문, 계획서, 기록 양식 등 행정 서식', features: ['berry', 'family']},
+      {id: 'assessment', name: '평가 · 기록', blurb: '관찰 기록, 수행평가 채점표, 성장 기록지', features: ['homework', 'review']},
+      {id: 'seasonal', name: '행사 · 계절', blurb: '학기 초·말, 기념일, 계절 행사용 자료', features: ['exhibition', 'board']},
+    ],
+  },
 ];
+
+/** Sections the AI writer proposes topics for. 자료실 posts are written with their file, from the materials form. */
+export const WRITER_SECTION_IDS: BlogSectionId[] = ['manual', 'tips'];
 
 export const BLOG_NAME = '모두의 교실 블로그';
 
@@ -67,5 +81,5 @@ export function categoryOf(section: BlogSectionId, category: string) {
 }
 
 export function isBlogSection(id: string): id is BlogSectionId {
-  return id === 'manual' || id === 'tips';
+  return id === 'manual' || id === 'tips' || id === 'materials';
 }
