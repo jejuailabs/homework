@@ -1,12 +1,14 @@
 import 'server-only';
-import {bucket} from './admin';
+import {bucket, firebaseBucket} from './admin';
+import {r2FilesBucket, r2PathOf} from './r2';
 import {ApiError} from './policy';
 import {FILE_CACHE_CONTROL} from '../storage-cache';
 
 /** The validated web session grants one exact-size object upload. The browser
  * no longer needs a second, independently persisted Firebase Auth session. */
-export async function createUploadTransfer(path: string, contentType: string, size: number, origin: string) {
-  const [uploadUrl] = await bucket().file(path).createResumableUpload({
+/** New files get an R2 address (one signed PUT); `firebase` keeps a file where the video worker reads it. */
+export async function createUploadTransfer(path: string, contentType: string, size: number, origin: string, {store}: {store?: 'firebase'} = {}) {
+  const [uploadUrl] = await (store === 'firebase' ? firebaseBucket() : bucket()).file(path).createResumableUpload({
     origin, metadata: {contentType, contentLength: size, cacheControl: FILE_CACHE_CONTROL}, preconditionOpts: {ifGenerationMatch: 0},
   });
   return {uploadUrl, uploadHeaders: {'Content-Type': contentType}};
@@ -25,6 +27,8 @@ export async function awaitUploadTransfer(ref: FirebaseFirestore.DocumentReferen
 }
 export async function cancelUploadTransfer(uploadUrl?: string) {
   if (!uploadUrl) return; // Legacy manifests expire under the old Storage rules.
+  // An R2 address is a signed PUT with no session to cancel; the object itself is deleted separately.
+  if (r2PathOf(uploadUrl, r2FilesBucket()) !== null) return;
   const url = new URL(uploadUrl), local = process.env.STORAGE_EMULATOR_HOST || '';
   if (url.hostname !== 'storage.googleapis.com' && !(local && url.origin === new URL(local.startsWith('http') ? local : `http://${local}`).origin)) throw new ApiError(500, '전송 주소를 확인하지 못했어요.', 'UPLOAD_TRANSFER');
   const response = await fetch(uploadUrl, {method: 'DELETE', signal: AbortSignal.timeout(15000)});

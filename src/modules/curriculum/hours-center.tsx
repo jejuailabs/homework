@@ -6,6 +6,7 @@ import {RULE_SOURCE, UNVERIFIED, nationalChecks, type Verdict} from './rules';
 import {applyFindings, type DayFinding, type Findings, type StandardFinding, type TemplateFinding} from './readers';
 import type {FileKind} from './files';
 import {taskOf, type BerryTask} from './berry-tasks';
+import {putFile} from '@/lib/upload-transfer';
 
 /**
  * 수업시수 센터: 기존 교육과정 메뉴는 그대로 두고, 시수만 한 화면에서 푼다.
@@ -50,7 +51,7 @@ export default function HoursCenter({plan, sessions, today, preview, onPlan, onD
       const made = await fetch('/api/curriculum/sources', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: file.name, size: file.size, role})});
       const data = await made.json();
       if (!made.ok) throw new Error(data.error ?? '올리지 못했어요.');
-      const sent = await fetch(data.uploadUrl, {method: 'PUT', headers: data.headers, body: file});
+      const sent = await putFile(data.uploadUrl, data.headers, file).catch(() => new Response(null, {status: 599}));
       if (!sent.ok) throw new Error('파일을 보내지 못했어요. 인터넷 연결을 확인해 주세요.');
       const read = await fetch(`/api/curriculum/sources/${data.id}/read`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
       const result = await read.json();

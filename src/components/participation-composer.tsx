@@ -6,6 +6,7 @@ import {Check, FileText, ImagePlus, Link2, LoaderCircle, MapPin, Mic, Paperclip,
 import {boardThemes, type BoardAttachment, type BoardPost, type BoardPostInput, type BoardTheme, type BoardUploadResponse, type ParticipationBoard} from '@/lib/participation-types';
 import BoardDrawingPad from './board-drawing-pad';
 import {BoardDialog, BoardRequestError, Friend, boardRequest, readDraft, removeDraft, requestId, safeLink, saveDraft} from './participation-shared';
+import {putFile} from '@/lib/upload-transfer';
 
 type QueuedFile = {id: string; file: File; preview?: string};
 type Draft = {title: string; body: string; link: string; color: BoardTheme; sectionId: string; pollQuestion: string; options: {id: string; text: string}[]; locationName: string; lat: string; lng: string};
@@ -72,7 +73,7 @@ export default function ParticipationComposer({board, viewerId, post, sectionId 
         const entry = files[index]; let id = uploaded.current.get(entry.id);
         if (!id) {
           const upload = await boardRequest<BoardUploadResponse>(`/api/boards/${board.id}/uploads`, {method: 'POST', body: JSON.stringify({requestId: entry.id, name: entry.file.name, contentType: entry.file.type || 'application/octet-stream', size: entry.file.size})});
-          const result = await fetch(upload.uploadUrl, {method: upload.method, headers: upload.headers, body: entry.file});
+          const result = await putFile(upload.uploadUrl, upload.headers, entry.file);
           if (!result.ok) throw new Error('UPLOAD_FAILED');
           const final = await boardRequest<{attachment: BoardAttachment}>(`/api/boards/${board.id}/uploads/${upload.uploadId}/finalize`, {method: 'POST', body: '{}'});
           id = final.attachment.id; uploaded.current.set(entry.id, id);

@@ -6,6 +6,7 @@ import type { VoiceRecording } from '../artwork-extensions/types';
 import ArtworkQrLabel from '../artwork-extensions/qr-label';
 import { normalizeRecording } from './recording';
 import VoicePlayer from './player';
+import { putFile } from '@/lib/upload-transfer';
 type Recording = VoiceRecording & {
     uploadStatus: string;
 };
@@ -184,7 +185,7 @@ export default function VoiceCaption({ endpoint, en = false, title, artist, getP
                 recording?: Recording;
             }>(url('/' + selected.id), jsonRequest('POST', { size: selected.bytes.length }));
             if (!start.alreadyUploaded) {
-                const sent = await fetch(start.uploadUrl, { method: 'PUT', headers: start.headers, body: new Blob([Uint8Array.from(selected.bytes)], { type: 'audio/wav' }) }).catch(() => null);
+                const sent = await putFile(start.uploadUrl, start.headers, new Blob([Uint8Array.from(selected.bytes)], { type: 'audio/wav' })).catch(() => null);
                 if (!sent?.ok)
                     throw new Error(say('녹음을 보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.', 'Upload failed. Check your connection and try again.'));
             }

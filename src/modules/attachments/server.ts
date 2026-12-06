@@ -1,7 +1,7 @@
 import 'server-only';
 import {createHash} from 'node:crypto';
 import {NextResponse} from 'next/server';
-import {bucket, db} from '@/lib/server/admin';
+import {firebaseBucket, db} from '@/lib/server/admin';
 import {assertOrigin, requireTeacher} from '@/lib/server/auth';
 import {r2Configured, r2Delete, r2Download, r2Exists, r2ReadUrl, r2UploadUrl} from '@/lib/server/r2';
 import {runMeteredAi} from '@/lib/server/ai';
@@ -45,14 +45,14 @@ const original = (doc: Pick<Doc, 'path' | 'store'>) => doc.store === 'r2' ? {
   remove: () => r2Delete(doc.path, r2Bucket()),
   readUrl: (disposition: string) => {const now = new Date(); return r2ReadUrl(doc.path, {accessibleAt: now, expires: new Date(now.getTime() + DOWNLOAD_WINDOW), responseDisposition: disposition, bucket: r2Bucket()});},
 } : {
-  exists: async () => (await bucket().file(doc.path).exists())[0],
-  download: async () => new Uint8Array((await bucket().file(doc.path).download())[0]),
-  remove: async () => {await bucket().file(doc.path).delete();},
-  readUrl: async (disposition: string) => (await bucket().file(doc.path).getSignedUrl({version: 'v4', action: 'read', expires: Date.now() + DOWNLOAD_WINDOW, responseDisposition: disposition}))[0],
+  exists: async () => (await firebaseBucket().file(doc.path).exists())[0],
+  download: async () => new Uint8Array((await firebaseBucket().file(doc.path).download())[0]),
+  remove: async () => {await firebaseBucket().file(doc.path).delete();},
+  readUrl: async (disposition: string) => (await firebaseBucket().file(doc.path).getSignedUrl({version: 'v4', action: 'read', expires: Date.now() + DOWNLOAD_WINDOW, responseDisposition: disposition}))[0],
 };
 const remove = (doc: Pick<Doc, 'path' | 'store'>) => original(doc).remove().catch(() => {});
 const UPLOAD_TYPE = 'application/octet-stream';
-const firebaseUploadUrl = async (path: string, size: number) => (await bucket().file(path).getSignedUrl({version: 'v4', action: 'write', expires: Date.now() + UPLOAD_WINDOW, contentType: UPLOAD_TYPE, extensionHeaders: {'content-length': String(size)}}))[0];
+const firebaseUploadUrl = async (path: string, size: number) => (await firebaseBucket().file(path).getSignedUrl({version: 'v4', action: 'write', expires: Date.now() + UPLOAD_WINDOW, contentType: UPLOAD_TYPE, extensionHeaders: {'content-length': String(size)}}))[0];
 const uploadUrl = (doc: Pick<Doc, 'path' | 'store' | 'size'>) => doc.store === 'r2' ? r2UploadUrl(doc.path, {size: doc.size, contentType: UPLOAD_TYPE, seconds: UPLOAD_WINDOW / 1000, bucket: r2Bucket()}) : firebaseUploadUrl(doc.path, doc.size);
 
 let r2Cached: {at: number; value: R2Access} | undefined;

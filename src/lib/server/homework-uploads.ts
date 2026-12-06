@@ -44,7 +44,7 @@ export async function prepareHomeworkUpload(uid: string, data: {studentId: strin
   previous = await awaitUploadTransfer(ref, previous);
   if (previous?.status === 'submitted') return {uploadId, path, alreadyUploaded: true, uploadUrl: '', uploadHeaders: {}};
   try {
-    const transfer = previous?.uploadUrl ? {uploadUrl: previous.uploadUrl, uploadHeaders: {'Content-Type': data.contentType}} : await createUploadTransfer(path, data.contentType, data.size, origin);
+    const transfer = previous?.uploadUrl ? {uploadUrl: previous.uploadUrl, uploadHeaders: {'Content-Type': data.contentType}} : await createUploadTransfer(path, data.contentType, data.size, origin, data.contentType.startsWith('video/') ? {store: 'firebase'} : {});
     const thumbnail = !thumbnailPath ? null : previous?.thumbnailUploadUrl ? {uploadUrl: previous.thumbnailUploadUrl as string, uploadHeaders: {'Content-Type': 'image/jpeg'}} : await createUploadTransfer(thumbnailPath, 'image/jpeg', data.thumbnailSize!, origin);
     // Both sessions are stored together so a concurrent retry never issues a second one.
     if (!previous?.uploadUrl) await ref.update({uploadUrl: transfer.uploadUrl, ...(thumbnail ? {thumbnailUploadUrl: thumbnail.uploadUrl} : {})});
