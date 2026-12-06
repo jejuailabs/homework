@@ -54,3 +54,50 @@ export async function r2Delete(path: string, bucket?: string) {
   const {client, base} = required(bucket), response = await client.fetch(objectUrl(base, path).toString(), {method: 'DELETE'});
   if (!response.ok && response.status !== 404) throw new Error(`R2_DELETE_${response.status}`);
 }
+
+/** The bucket that holds every new uploaded file (shared with teacher attachments; CORS allows PUT from the site). */
+export const r2FilesBucket = () => process.env.R2_FILES_BUCKET?.trim() || process.env.R2_ATTACHMENTS_BUCKET?.trim() || '';
+
+/** Same signing as r2UploadUrl with a fixed time, so a URL handed out earlier can be checked by signing it again. */
+export async function r2UploadUrlAt(path: string, {size, contentType, seconds, bucket, datetime}: {size: number; contentType: string; seconds: number; bucket?: string; datetime: string}) {
+  const {client, base} = required(bucket), url = objectUrl(base, path);
+  url.searchParams.set('X-Amz-Expires', String(Math.floor(seconds)));
+  const signed = await client.sign(url.toString(), {method: 'PUT', headers: {'content-length': String(size), 'content-type': contentType}, aws: {signQuery: true, allHeaders: true, datetime}});
+  return signed.url;
+}
+
+/** The object path an R2 URL of this bucket points at, or null for any other address. */
+export function r2PathOf(address: string, bucket?: string) {
+  const value = connection(bucket);
+  if (!value) return null;
+  let url: URL; try {url = new URL(address);} catch {return null;}
+  const base = new URL(value.base);
+  if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname)) return null;
+  return url.pathname.slice(base.pathname.length).split('/').map(decodeURIComponent).join('/');
+}
+
+export async function r2Put(path: string, body: Uint8Array | string, {contentType, cacheControl, bucket}: {contentType?: string; cacheControl?: string; bucket?: string}) {
+  const {client, base} = required(bucket), headers: Record<string, string> = {};
+  if (contentType) headers['content-type'] = contentType;
+  if (cacheControl) headers['cache-control'] = cacheControl;
+  const response = await client.fetch(objectUrl(base, path).toString(), {method: 'PUT', headers, body: typeof body === 'string' ? body : new Blob([body as BlobPart])});
+  if (!response.ok) {await response.body?.cancel(); throw new Error(`R2_PUT_${response.status}`);}
+}
+
+export async function r2Head(path: string, bucket?: string) {
+  const {client, base} = required(bucket), response = await client.fetch(objectUrl(base, path).toString(), {method: 'HEAD'});
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`R2_HEAD_${response.status}`);
+  const h = response.headers;
+  return {size: Number(h.get('content-length') ?? 0), contentType: h.get('content-type') ?? undefined, etag: (h.get('etag') ?? '').replace(/"/g, ''), updated: h.get('last-modified') ?? undefined, cacheControl: h.get('cache-control') ?? undefined};
+}
+
+/** A whole object or a byte range (end inclusive, like Firebase's download({start, end})). */
+export async function r2Get(path: string, {start, end, bucket}: {start?: number; end?: number; bucket?: string} = {}) {
+  const {client, base} = required(bucket), headers: Record<string, string> = {};
+  if (start !== undefined || end !== undefined) headers.range = `bytes=${start ?? 0}-${end ?? ''}`;
+  const response = await client.fetch(objectUrl(base, path).toString(), {headers});
+  if (response.status === 404) {await response.body?.cancel(); const error = new Error('R2_GET_404') as Error & {code: number}; error.code = 404; throw error;}
+  if (!response.ok) {await response.body?.cancel(); throw new Error(`R2_GET_${response.status}`);}
+  return response;
+}

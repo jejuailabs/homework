@@ -51,7 +51,7 @@ const extensions = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp
 const now = () => new Date().toISOString();
 
 /** Builds one ZIP part of a teacher's final download. Missing files are skipped and counted, never fatal. */
-export async function processExportPart({db, bucket, r2}, exportId, part) {
+export async function processExportPart({db, bucket, r2, files}, exportId, part) {
   if (!/^[0-9a-f-]{36}$/.test(exportId) || !Number.isInteger(part) || part < 0 || part > 10000) throw Object.assign(new Error('EXPORT_INVALID'), {retryable: false});
   const parentRef = db.doc(`storageExports/${exportId}`), ref = parentRef.collection('parts').doc(String(part));
   const claimed = await db.runTransaction(async tx => {
@@ -80,6 +80,9 @@ export async function processExportPart({db, bucket, r2}, exportId, part) {
         }
         const candidate = bucket.file(path), [found] = await candidate.exists();
         if (found) {[metadata] = await candidate.getMetadata(); source = {open: () => candidate.createReadStream()}; break;}
+        // Files uploaded since 2026-12-06 live in the R2 files bucket under the same path.
+        const inR2 = files ? await files.head(path) : null;
+        if (inR2) {metadata = inR2; source = {open: () => files.stream(path)}; break;}
       }
       if (!source) {skipped++; continue;}
       const name = file.appendExtension ? `${file.name}.${extensions[metadata.contentType] || 'bin'}` : file.name;

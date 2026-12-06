@@ -4,6 +4,7 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { installSupabaseReads } from '@/modules/data-store/firestore-switch';
+import { hybridBucket } from './file-store';
 
 function app() {
   const existing = getApps()[0];
@@ -21,5 +22,8 @@ function app() {
 export const auth = () => getAuth(app());
 // Reads may be answered from Supabase per collection (modules/data-store/firestore-switch.ts); writes stay on Firestore.
 export const db = () => {const firestore = getFirestore(app()); installSupabaseReads(firestore); return firestore;};
-export const bucket = () => getStorage(app()).bucket();
+/** Raw Firebase Storage: only for code that tracks its own store (attachments) or Firebase-only work files. */
+export const firebaseBucket = () => getStorage(app()).bucket();
+/** Every file read/write: new files go to R2, old Firebase files keep working (lib/server/file-store.ts). */
+export const bucket = () => hybridBucket(firebaseBucket);
 export async function cloudAccessToken() {return (await app().options.credential!.getAccessToken()).access_token;}
