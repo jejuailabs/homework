@@ -159,6 +159,35 @@ export function submissionTimes(students: readonly {id: string; number: number}[
   });
 }
 
+export const STUDENT_HOMEWORK_STATES = ['missing', 'waiting_review', 'done', 'revision', 'late', 'feedback'] as const;
+export type StudentHomeworkState = typeof STUDENT_HOMEWORK_STATES[number];
+export type StudentHomeworkItem = {assignmentId: string; title: string; dueAt: string | null; state: SubmissionTimeState; late: boolean; feedback: string | null};
+export type StudentHomeworkRow = {studentId: string; number: number; items: StudentHomeworkItem[]; counts: Record<StudentHomeworkState, number>};
+/**
+ * Every student × every homework they are targeted by, worked out on the server so a question that joins conditions
+ * ("hasn't handed one in AND has one waiting") is answered by exact filtering, never by the model mixing lists.
+ * `all` keeps students who have at least one homework in EVERY listed state; `none` drops students who have any.
+ */
+export function studentHomework(
+  students: readonly {id: string; number: number}[],
+  tasks: readonly {id: string; title: string; dueAt?: string | null; targetStudentIds?: readonly string[]}[],
+  submissionsByTask: ReadonlyMap<string, readonly Record<string, any>[]>,
+  filter: {all?: readonly StudentHomeworkState[]; none?: readonly StudentHomeworkState[]} = {},
+): StudentHomeworkRow[] {
+  const rows = new Map(students.map(student => [student.id, {studentId: student.id, number: student.number, items: [] as StudentHomeworkItem[]}]));
+  for (const task of tasks) {
+    const submissions = submissionsByTask.get(task.id) ?? [], byStudent = new Map(submissions.map(row => [String(row.studentId), row]));
+    for (const time of submissionTimes(students, task.targetStudentIds ?? [], submissions, task.dueAt)) {
+      const raw = byStudent.get(time.studentId)?.feedback, feedback = time.state !== 'missing' && typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+      rows.get(time.studentId)!.items.push({assignmentId: task.id, title: task.title, dueAt: task.dueAt ?? null, state: time.state, late: time.late, feedback});
+    }
+  }
+  const has = (item: StudentHomeworkItem, state: StudentHomeworkState) => state === 'late' ? item.late : state === 'feedback' ? item.feedback !== null : item.state === state;
+  return [...rows.values()].map(row => ({...row, counts: Object.fromEntries(STUDENT_HOMEWORK_STATES.map(state => [state, row.items.filter(item => has(item, state)).length])) as Record<StudentHomeworkState, number>}))
+    .filter(row => (filter.all ?? []).every(state => row.counts[state] > 0) && (filter.none ?? []).every(state => row.counts[state] === 0))
+    .sort((a, b) => a.number - b.number);
+}
+
 export type AssignmentSummary ={id: string; classId: string; title: string; dueAt: string | null; createdAt: string; targetCount: number; submittedCount: number; reviewedCount: number; visibility?: string};
 /** Derive a teacher's event feed from assignment summaries. Deterministic ids let a consumer de-duplicate across polls. */
 export function deriveEvents(assignments: AssignmentSummary[], since: string | null, now: string, soonHours = 48): BerryDerivedEvent[] {
