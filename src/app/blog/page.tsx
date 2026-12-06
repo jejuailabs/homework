@@ -3,9 +3,9 @@ import type {Metadata} from 'next';
 import Link from 'next/link';
 import JsonLd from '@/modules/public-site/json-ld';
 import {PUBLIC_SITE_INDEXABLE, SITE_NAME, SITE_URL} from '@/modules/public-site/site';
-import {BlogBar, BlogStart, PostCard} from '@/modules/blog/blog-article';
+import {BlogBar, BlogStart, MaterialCard, PostCard} from '@/modules/blog/blog-article';
 import {postUrl} from '@/modules/blog/posts';
-import {allPosts} from '@/modules/blog/store';
+import {allPosts, popularMaterials} from '@/modules/blog/store';
 import {BLOG_NAME, SECTIONS} from '@/modules/blog/taxonomy';
 
 export const revalidate = 600;
@@ -22,6 +22,8 @@ export const metadata: Metadata = {
 
 export default async function BlogHome() {
   const posts = await allPosts();
+  const materials = posts.filter(p => p.material), sections = SECTIONS.filter(s => s.id !== 'materials' || materials.length);
+  const articles = posts.filter(p => !p.material);
   return (
     <div className="ps bl">
       <JsonLd data={{
@@ -38,13 +40,21 @@ export default async function BlogHome() {
         </header>
         <nav className="bl-tabs" aria-label="블로그 분류">
           <Link className="active" href="/blog" aria-current="page">전체</Link>
-          {SECTIONS.map(s => <Link key={s.id} href={`/blog/${s.id}`}>{s.name}</Link>)}
+          {sections.map(s => <Link key={s.id} href={`/blog/${s.id}`}>{s.name}</Link>)}
         </nav>
+        {materials.length > 0 && (
+          <section className="ps-catblock" aria-labelledby="materials-latest">
+            <h2 id="materials-latest">선생님 자료실 <small className="bl-count">{materials.length}개</small></h2>
+            <p>만들기 번거로운 활동지와 서식을 Google 로그인 후 바로 받으세요.</p>
+            <div className="bl-mgrid">{popularMaterials(posts, 4).map((p, i) => <MaterialCard key={p.slug} post={p} priority={i < 2}/>)}</div>
+            <p className="bl-more"><Link className="ps-more" href="/blog/materials">자료실 전체 보기 →</Link></p>
+          </section>
+        )}
         <section className="ps-catblock" aria-labelledby="latest">
           <h2 id="latest">최신 글</h2>
-          <div className="ps-cardgrid">{posts.slice(0, 6).map(p => <PostCard key={p.slug} post={p}/>)}</div>
+          <div className="ps-cardgrid">{articles.slice(0, 6).map(p => <PostCard key={p.slug} post={p}/>)}</div>
         </section>
-        {SECTIONS.map(s => {
+        {SECTIONS.filter(s => s.id !== 'materials').map(s => {
           const items = posts.filter(p => p.section === s.id);
           return (
             <section key={s.id} className="ps-catblock" aria-labelledby={`sec-${s.id}`}>

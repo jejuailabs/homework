@@ -1,6 +1,8 @@
 import 'server-only';
 import {cache} from 'react';
 import {db} from '@/lib/server/admin';
+import {parseMaterial, type MaterialFiles} from './materials';
+import {MATERIAL_FIXTURES, fixtureEnabled} from './material-fixtures';
 import {STATIC_POSTS, sortPosts, type BlogPost} from './posts';
 import {FEATURES, categoryOf, isBlogSection} from './taxonomy';
 import type {MockId} from '@/modules/public-site/types';
@@ -22,6 +24,9 @@ export function toPost(id: string, d: Record<string, unknown>): BlogPost | null 
   if (!SLUG.test(String(d.slug ?? id)) || !str(d.title, 120) || !str(d.description, 300) || !str(d.summary, 600)) return null;
   const sections = Array.isArray(d.sections) ? d.sections.filter(s => s && str((s as {heading?: unknown}).heading, 120) && strList((s as {body?: unknown}).body)) : [];
   if (!sections.length) return null;
+  // A 자료실 post without a valid file is skipped: its whole point is the download.
+  const material = section === 'materials' ? parseMaterial(d.material) : null;
+  if (section === 'materials' && !material) return null;
   const hero = d.hero as {src?: unknown; mock?: unknown; alt?: unknown} | undefined;
   return {
     slug: String(d.slug ?? id),
@@ -43,11 +48,13 @@ export function toPost(id: string, d: Record<string, unknown>): BlogPost | null 
     faq: Array.isArray(d.faq) ? (d.faq as {q?: unknown; a?: unknown}[]).filter(f => str(f.q, 300) && str(f.a, 1500)) as BlogPost['faq'] : [],
     related: strList(d.related) ? (d.related as string[]) : [],
     features: strList(d.features) ? (d.features as BlogPost['features']) : undefined,
+    ...(material ? {material: material.info} : {}),
     source: 'db',
   };
 }
 
 async function loadDbPosts(): Promise<BlogPost[]> {
+  if (fixtureEnabled()) return MATERIAL_FIXTURES.map(f => f.post);
   try {
     const snap = await db().collection(BLOG_COLLECTION).where('status', '==', 'published').get();
     const taken = new Set(STATIC_POSTS.map(p => p.slug));
@@ -64,4 +71,18 @@ export const allPosts = cache(async () => sortPosts([...STATIC_POSTS, ...await l
 
 export async function postBySlug(slug: string) {
   return (await allPosts()).find(p => p.slug === slug);
+}
+
+/** R2 keys of a published 자료실 post, for the download and thumbnail routes only (never sent to pages). */
+export async function materialFiles(slug: string): Promise<MaterialFiles | null> {
+  if (fixtureEnabled()) return MATERIAL_FIXTURES.find(f => f.post.slug === slug)?.files ?? null;
+  const snap = await db().collection(BLOG_COLLECTION).doc(slug).get();
+  const d = snap.data();
+  if (!d || d.status !== 'published' || d.section !== 'materials') return null;
+  return parseMaterial(d.material)?.files ?? null;
+}
+
+/** 자료실 posts first by downloads, then newest: "인기 자료". */
+export function popularMaterials(posts: BlogPost[], limit = 6) {
+  return posts.filter(p => p.material).sort((a, b) => (b.material!.downloads - a.material!.downloads) || b.published.localeCompare(a.published)).slice(0, limit);
 }

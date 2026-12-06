@@ -9,6 +9,7 @@ await import('../../modules/region-quest/tests/run-tests.mjs');
 await import('./run-developer-mailbox-tests.mjs');
 await import(moduleUrl(compile('../exhibition-halls.test.ts').replace("'./exhibition-halls'", JSON.stringify(moduleUrl(compile('../exhibition-halls.ts'))))));
 await import(moduleUrl(compile('../blog-writer.test.ts').replace("'./blog-writer'", JSON.stringify(moduleUrl(compile('../blog-writer.ts'))))));
+await import(moduleUrl(compile('../../modules/blog/materials.test.ts').replace("'./materials'", JSON.stringify(moduleUrl(compile('../../modules/blog/materials.ts'))))));
 const exhibitionDateUrl = moduleUrl(compile('../exhibition-date.ts'));
 await import(moduleUrl(compile('../exhibition-date.test.ts').replace("'./exhibition-date'", JSON.stringify(exhibitionDateUrl))));
 const videoStorageUrl = moduleUrl(compile('../video-storage.ts'));

@@ -1,12 +1,13 @@
 'use client';
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
-import {ExternalLink, LoaderCircle, Plus, Send, Sparkles, Trash2, Undo2} from 'lucide-react';
+import {ExternalLink, FolderDown, LoaderCircle, Plus, Send, Sparkles, Trash2, Undo2} from 'lucide-react';
+import MaterialForm from './material-form';
 import type {CategoryRef} from '@/lib/blog-writer';
 import type {PostRow, TopicRow} from './publisher';
 import './blog-admin.css';
 
 type State = {topics: TopicRow[]; posts: PostRow[]; publishedToday: number; categories: CategoryRef[]; week: string};
-const sectionName = {manual: '사용설명서', tips: '업무 Tip'} as Record<string, string>;
+const sectionName = {manual: '사용설명서', tips: '업무 Tip', materials: '자료실'} as Record<string, string>;
 const statusName: Record<string, string> = {proposed: '대기', publishing: '작성 중', published: '발행됨', failed: '보류'};
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
@@ -18,7 +19,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 export default function BlogAdminPanel({revision = 0}: {revision?: number}) {
   const [state, setState] = useState<State | null>(null), [error, setError] = useState(''), [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState<string>(''), [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState<string>(''), [adding, setAdding] = useState(false), [materialOpen, setMaterialOpen] = useState(false);
   const load = useCallback(async () => {try {setState(await call<State>('state')); setError('');} catch (e) {setError((e as Error).message);}}, []);
   useEffect(() => {void load();}, [load, revision]);
 
@@ -52,6 +53,14 @@ export default function BlogAdminPanel({revision = 0}: {revision?: number}) {
       <p className="blog-admin-hint">[발행]을 누르면 글과 대표 이미지를 만들고, 검색 기준(제목·설명·소제목·검색어 횟수·FAQ·관련 글)을 통과하면 바로 공개합니다. 1~2분 걸립니다. 검색엔진이 자연스럽게 받아들이도록 하루 2~3편씩 나눠 발행하세요.</p>
       {notice && <p role="status" className="inline-note">{notice}</p>}
       {error && <p role="alert" className="error-message">{error}</p>}
+
+      <section className="content-card">
+        <div className="blog-admin-head">
+          <h2>자료실 자료 올리기 <small>Google 로그인한 선생님이 바로 받는 자료</small></h2>
+          <div><button className="button primary" onClick={() => setMaterialOpen(!materialOpen)}><FolderDown size={15}/>{materialOpen ? '닫기' : '자료 올리기'}</button></div>
+        </div>
+        {materialOpen && <MaterialForm onDone={message => {setNotice(message); setMaterialOpen(false); void load();}}/>}
+      </section>
 
       <section className="content-card">
         <div className="blog-admin-head">

@@ -1,6 +1,7 @@
 import {NextResponse} from 'next/server';
 import {assertOrigin, getContext} from '@/lib/server/auth';
 import {ApiError, isAdmin} from '@/lib/server/policy';
+import {materialUploadUrl, publishMaterial} from '@/modules/blog/material-admin';
 import {addTopic, blogAdminState, discardTopic, generateTopics, publishTopic, setPostStatus} from '@/modules/blog/publisher';
 
 // Admin "검색 글 발행": a publish writes the article and its hero image in one request.
@@ -21,6 +22,8 @@ async function handle(request: Request, path: string[]) {
     }
     assertOrigin(request);
     const [kind, id, action] = path;
+    if (kind === 'materials' && id === 'upload' && !action) return json(await materialUploadUrl(await request.json().catch(() => ({}))));
+    if (kind === 'materials' && !id) return json(await publishMaterial(ctx.uid, await request.json().catch(() => ({}))));
     if (kind === 'topics' && id === 'generate' && !action) return json(await generateTopics(ctx.uid));
     if (kind === 'topics' && !id) return json(await addTopic(ctx.uid, await request.json().catch(() => ({}))));
     if (kind === 'topics' && id && ID.test(id) && action === 'publish') return json(await publishTopic(ctx.uid, id));
