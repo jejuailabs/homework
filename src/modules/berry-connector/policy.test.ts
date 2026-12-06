@@ -19,8 +19,26 @@ import assert from 'node:assert/strict';
   assert.equal(rows[3].attemptNumber, 0);
   assert.equal(submissionTimes(students, ['a'], [{studentId: 'a', status: 'submitted', submittedAt: '2026-11-19T05:00:00.000Z'}], null)[0].late, false, 'no deadline, never late');
 }
+{
+  // The QA class that Berry got wrong: student 1 handed everything in, student 2 missed two and has one waiting.
+  const students = [{id: 's1', number: 1}, {id: 's2', number: 2}], both = ['s1', 's2'];
+  const tasks = [{id: 'read', title: '읽기', dueAt: '2026-12-31T14:59:00.000Z', targetStudentIds: both}, {id: 'ui', title: '한 문장', dueAt: null, targetStudentIds: both}, {id: 'video', title: '영상', dueAt: '2026-11-06T04:14:00.000Z', targetStudentIds: both}];
+  const subs = new Map([
+    ['read', [{studentId: 's1', status: 'done', submittedAt: '2026-10-13T06:10:00.000Z', feedback: '잘했어요'}]],
+    ['ui', [{studentId: 's1', status: 'submitted', submittedAt: '2026-10-13T06:21:00.000Z'}]],
+    ['video', [{studentId: 's1', status: 'submitted', submittedAt: '2026-11-06T04:12:55.000Z'}, {studentId: 's2', status: 'submitted', submittedAt: '2026-11-06T04:24:08.000Z', feedback: '  '}]],
+  ]);
+  assert.deepEqual(studentHomework(students, tasks, subs, {all: ['missing', 'waiting_review']}).map(row => row.number), [2], 'joined conditions are exact');
+  assert.deepEqual(studentHomework(students, tasks, subs, {none: ['missing']}).map(row => row.number), [1]);
+  const [one, two] = studentHomework(students, tasks, subs);
+  assert.deepEqual(one.counts, {missing: 0, waiting_review: 2, done: 1, revision: 0, late: 0, feedback: 1});
+  assert.deepEqual(two.counts, {missing: 2, waiting_review: 1, done: 0, revision: 0, late: 1, feedback: 0}, 'blank feedback is no feedback');
+  assert.equal(one.items.find(item => item.assignmentId === 'read')!.feedback, '잘했어요');
+  assert.deepEqual(studentHomework(students, tasks, subs, {all: ['feedback']}).map(row => row.number), [1]);
+  assert.deepEqual(studentHomework(students, [{id: 'x', title: 'x', targetStudentIds: ['s1']}], new Map()).map(row => row.items.length), [1, 0], 'untargeted homework is not missing');
+}
 import {createHash} from 'node:crypto';
-import {deriveCalendarDeadlines, trustedRedirectHost, accessConfig, accessDays, alias, authorizationServerMetadata, authorizeRequest, canonicalJson, checkedByDefault, clientRegistration, confirmationProblem, connectorAllowed, deriveEvents, givenName, maskNames, mergeEvents, parseScopes, payloadHash, toolAllowed, CONFIRM_SECONDS, protectedResourceMetadata, redirectWith, scopesWithin, seoulTime, studentLabel, submissionTimes, validRedirectUri, verifyPkce} from './policy';
+import {deriveCalendarDeadlines, trustedRedirectHost, accessConfig, accessDays, alias, authorizationServerMetadata, authorizeRequest, canonicalJson, checkedByDefault, clientRegistration, confirmationProblem, connectorAllowed, deriveEvents, givenName, maskNames, mergeEvents, parseScopes, payloadHash, toolAllowed, CONFIRM_SECONDS, protectedResourceMetadata, redirectWith, scopesWithin, seoulTime, studentHomework, studentLabel, submissionTimes, validRedirectUri, verifyPkce} from './policy';
 
 assert.deepEqual(accessConfig(undefined), {mode: 'off', teacherUids: []});
 assert.deepEqual(accessConfig({mode: 'allowlist', teacherUids: ['t1', 'bad/uid', 7]}), {mode: 'allowlist', teacherUids: ['t1']});

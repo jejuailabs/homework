@@ -3,7 +3,7 @@ import {db} from '@/lib/server/admin';
 import {openBody} from '@/modules/teacher-notebook/vault';
 import {NotebookError} from '@/modules/teacher-notebook/policy';
 import {NOTEBOOK_TAG_LABELS, type NotebookTag} from '@/modules/teacher-notebook/types';
-import {BerryError, MAX_TOOL_RESULT_ITEMS, alias, boundedInt, isoDate, maskNames, safeId, seoulTime, studentLabel, submissionTimes, toolAllowed} from './policy';
+import {BerryError, MAX_TOOL_RESULT_ITEMS, alias, boundedInt, isoDate, maskNames, safeId, seoulTime, studentHomework, studentLabel, submissionTimes, toolAllowed, STUDENT_HOMEWORK_STATES, type StudentHomeworkState} from './policy';
 import {WORKSPACE_TOOLS, callWorkspaceTool} from './workspace-tools';
 import {CLASSROOM_TOOLS, callClassroomTool, menuFlags} from './classroom-tools';
 import {buildCatalog, flatCatalog} from './catalog';
@@ -24,6 +24,7 @@ export const TOOLS: McpTool[] = [
   {name: 'list_assignments', scope: 'homework:read', description: '숙제 목록과 제출·검사 집계, 제출 방식(submissionType), 전시실·보드 자동 연동 여부(syncExhibition·syncBoard)를 돌려줍니다. 제출 방식·연동·제목·설명·마감은 manage_homework edit로 고칩니다. 숙제 메뉴 목록과 같은 조건으로 찾습니다: status=open이면 마감 전 또는 마감 없는 숙제만, all이면 전체(숨긴 숙제 제외), type은 종류(image·text·video·legacy), query는 제목 낱말(띄어쓰기로 여러 개), order는 new(최신순, 기본)·old(오래된순)·due(마감 가까운 순)입니다.', inputSchema: {type: 'object', properties: {class_id: {type: 'string'}, status: {type: 'string', enum: ['open', 'all']}, type: {type: 'string', enum: ['image', 'text', 'video', 'legacy']}, query: {type: 'string', maxLength: 80}, order: {type: 'string', enum: ['new', 'old', 'due']}, limit: {type: 'integer', minimum: 1, maximum: 100}}, additionalProperties: false}},
   {name: 'get_missing_submissions', scope: 'homework:read', description: '특정 숙제(assignment_id) 또는 특정 마감일(due_date, YYYY-MM-DD)의 미제출 학생을 돌려줍니다. 학생이 검사 전에 스스로 지운 제출도 미제출로 나옵니다. 제출물 내용은 읽지 않습니다.', inputSchema: {type: 'object', properties: {assignment_id: {type: 'string'}, due_date: {type: 'string', description: 'YYYY-MM-DD (Asia/Seoul)'}, reveal_names: {type: 'boolean'}}, additionalProperties: false}},
   {name: 'get_submission_times', scope: 'homework:read', description: '숙제 하나(assignment_id)에서 학생별 제출 시각(submittedAt, 처음 낸 때), 고친 시각(editedAt), 검사한 시각(reviewedAt), 몇 번째 제출인지(attemptNumber), 상태(missing 미제출·waiting_review 검사 대기·done 검사 완료·revision 다시 하기), 마감 뒤 제출(late, lateMinutes)을 돌려줍니다. 시각은 모두 한국 시간(YYYY-MM-DD HH:mm)입니다. student_number로 한 학생만, state로 상태별로 거를 수 있습니다. "누가 언제 냈어?", "늦게 낸 학생", "몇 시에 냈어?"에 씁니다. assignment_id는 list_assignments(query로 제목 검색)에서 찾습니다. 제출물 내용은 읽지 않습니다.', inputSchema: {type: 'object', properties: {assignment_id: {type: 'string'}, student_number: {type: 'integer', minimum: 1, maximum: 999}, state: {type: 'string', enum: ['missing', 'waiting_review', 'done', 'revision', 'late']}, reveal_names: {type: 'boolean'}}, required: ['assignment_id'], additionalProperties: false}},
+  {name: 'get_student_homework', scope: 'homework:read', description: '학생별 숙제 현황을 한 번에 돌려줍니다: 학생마다 대상 숙제 전부의 상태(missing 미제출·waiting_review 검사 대기·done 검사 완료·revision 다시 하기), 마감 뒤 제출(late), 선생님이 남긴 피드백 글(feedback)과 상태별 개수(counts). 조건이 둘 이상 겹치는 질문은 반드시 이 도구의 거름 조건으로 답합니다: all은 그 상태가 하나 이상씩 모두 있는 학생만, none은 그 상태가 하나도 없는 학생만 남깁니다. 예: "안 냈으면서 검사 대기도 있는 학생" → all=[missing, waiting_review], "다 낸 학생" → none=[missing], "피드백 받은 제출" → all=[feedback]. student_number로 한 학생, assignment_status=open이면 마감 전·마감 없는 숙제만(기본 all, 숨긴 숙제 제외). 결과 학생 수(matched)를 그대로 말하고 목록을 줄이지 않습니다. 제출물 글·사진·영상은 읽지 않습니다.', inputSchema: {type: 'object', properties: {class_id: {type: 'string'}, student_number: {type: 'integer', minimum: 1, maximum: 999}, all: {type: 'array', items: {type: 'string', enum: [...STUDENT_HOMEWORK_STATES]}}, none: {type: 'array', items: {type: 'string', enum: [...STUDENT_HOMEWORK_STATES]}}, assignment_status: {type: 'string', enum: ['open', 'all']}, reveal_names: {type: 'boolean'}}, additionalProperties: false}},
   {name: 'get_review_queue', scope: 'homework:read', description: '검사(확인)를 기다리는 제출이 있는 숙제와 건수를 돌려줍니다. 학생은 검사 전까지 제출을 고치거나 지울 수 있어 건수가 줄어들 수 있습니다.', inputSchema: {type: 'object', properties: {class_id: {type: 'string'}}, additionalProperties: false}},
   {name: 'list_deadlines', scope: 'homework:read', description: '앞으로 days일 안에 마감되는 숙제를 마감 순으로 돌려줍니다.', inputSchema: {type: 'object', properties: {days: {type: 'integer', minimum: 1, maximum: 60}}, additionalProperties: false}},
   {name: 'search_notebook', scope: 'notebook:read', description: '교무수첩 관찰 기록을 기간·학급·학생 번호·검색어로 찾습니다. 상담·건강·가정 등 민감 기록은 항상 제외되며, 본문은 300자까지만 돌려줍니다.', inputSchema: {type: 'object', properties: {from: {type: 'string', description: 'YYYY-MM-DD'}, to: {type: 'string', description: 'YYYY-MM-DD'}, class_id: {type: 'string'}, student_number: {type: 'integer', minimum: 1, maximum: 999}, query: {type: 'string', maxLength: 100}, reveal_names: {type: 'boolean'}, limit: {type: 'integer', minimum: 1, maximum: 100}}, required: ['from', 'to'], additionalProperties: false}},
@@ -122,13 +123,15 @@ export async function callTool(name: string, args: Data, ctx: BearerContext) {
       const number = args.student_number === undefined ? null : boundedInt(args.student_number, 0, 1, 999, 'student_number');
       const states = ['missing', 'waiting_review', 'done', 'revision', 'late'];
       if (args.state !== undefined && !states.includes(args.state)) throw new BerryError(`state는 ${states.join('·')} 중 하나예요.`);
-      const [students, snap] = await Promise.all([roster(task.classId), db().collection('submissions').where('assignmentId', '==', task.id).select('studentId', 'status', 'submittedAt', 'editedAt', 'reviewedAt', 'attemptNumber').get()]);
+      const [students, snap] = await Promise.all([roster(task.classId), db().collection('submissions').where('assignmentId', '==', task.id).select('studentId', 'status', 'submittedAt', 'editedAt', 'reviewedAt', 'attemptNumber', 'feedback').get()]);
       const all = submissionTimes(students, (task.targetStudentIds ?? []) as string[], snap.docs.map(row => row.data()), task.dueAt);
       if (number !== null && !all.some(row => row.number === number)) throw new BerryError(`${number}번 학생은 이 숙제 대상이 아니에요.`, 404, 'not_found');
       const picked = all.filter(row => (number === null || row.number === number) && (args.state === undefined || (args.state === 'late' ? row.late : row.state === args.state)));
-      const byId = new Map(students.map(student => [student.id, student]));
-      return {assignment: {...assignmentView(task), dueAtSeoul: seoulTime(task.dueAt)}, timezone: 'Asia/Seoul', summary: {target: all.length, submitted: all.filter(row => row.state !== 'missing').length, missing: all.filter(row => row.state === 'missing').length, late: all.filter(row => row.late).length}, students: picked.slice(0, MAX_TOOL_RESULT_ITEMS).map(row => ({number: row.number, label: studentLabel(byId.get(row.studentId)!, ctx.scopes, args.reveal_names), state: row.state, submittedAt: seoulTime(row.submittedAt), editedAt: seoulTime(row.editedAt), reviewedAt: seoulTime(row.reviewedAt), attemptNumber: row.attemptNumber, late: row.late, lateMinutes: row.lateMinutes}))};
+      const byId = new Map(students.map(student => [student.id, student])), feedbackOf = new Map(snap.docs.map(row => [String(row.data().studentId), row.data().feedback]));
+      const shownFeedback = (studentId: string) => {const text = feedbackOf.get(studentId); return typeof text === 'string' && text.trim() ? clip(args.reveal_names === true && ctx.scopes.includes('names') ? text.trim() : maskNames(text.trim(), students)) : null;};
+      return {assignment: {...assignmentView(task), dueAtSeoul: seoulTime(task.dueAt)}, timezone: 'Asia/Seoul', summary: {target: all.length, submitted: all.filter(row => row.state !== 'missing').length, missing: all.filter(row => row.state === 'missing').length, late: all.filter(row => row.late).length}, students: picked.slice(0, MAX_TOOL_RESULT_ITEMS).map(row => ({number: row.number, label: studentLabel(byId.get(row.studentId)!, ctx.scopes, args.reveal_names), state: row.state, submittedAt: seoulTime(row.submittedAt), editedAt: seoulTime(row.editedAt), reviewedAt: seoulTime(row.reviewedAt), attemptNumber: row.attemptNumber, late: row.late, lateMinutes: row.lateMinutes, feedback: row.state === 'missing' ? null : shownFeedback(row.studentId)}))};
     }
+    case 'get_student_homework': return await studentHomeworkTool(args, ctx);
     case 'get_review_queue': {
       const classId = args.class_id === undefined ? undefined : (await ownedClass(ctx.uid, args.class_id)).id;
       const tasks = (await ownedAssignments(ctx.uid, classId)).map(assignmentView).filter(task => task.pendingReview > 0).sort((a, b) => b.pendingReview - a.pendingReview);
@@ -142,6 +145,33 @@ export async function callTool(name: string, args: Data, ctx: BearerContext) {
     case 'search_notebook': return await searchNotebook(args, ctx);
   }
   throw new BerryError(`알 수 없는 도구예요: ${name}`, 404, 'not_found');
+}
+
+const clip = (text: string) => text.length > 300 ? `${text.slice(0, 300)}…` : text;
+function stateList(value: unknown, name: string): StudentHomeworkState[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.some(item => !(STUDENT_HOMEWORK_STATES as readonly unknown[]).includes(item))) throw new BerryError(`${name}는 ${STUDENT_HOMEWORK_STATES.join('·')} 중에서 골라 주세요.`);
+  return value as StudentHomeworkState[];
+}
+/** Students × homework, filtered exactly on the server (see studentHomework). */
+async function studentHomeworkTool(args: Data, ctx: BearerContext) {
+  const all = stateList(args.all, 'all'), none = stateList(args.none, 'none');
+  const number = args.student_number === undefined ? null : boundedInt(args.student_number, 0, 1, 999, 'student_number');
+  const classes = args.class_id === undefined ? await ownedClasses(ctx.uid) : [await ownedClass(ctx.uid, args.class_id)];
+  const nowMs = Date.now(), reveal = args.reveal_names === true && ctx.scopes.includes('names');
+  const result = [];
+  for (const cls of classes) {
+    const tasks = (await ownedAssignments(ctx.uid, cls.id)).filter(task => args.assignment_status !== 'open' || !task.dueAt || Date.parse(task.dueAt) >= nowMs);
+    const students = (await roster(cls.id)).filter(student => number === null || student.number === number);
+    if (!students.length) continue;
+    const submissions = new Map<string, Data[]>();
+    await Promise.all(tasks.map(async task => {const snap = await db().collection('submissions').where('assignmentId', '==', task.id).select('studentId', 'status', 'submittedAt', 'feedback').get(); submissions.set(task.id, snap.docs.map(doc => doc.data()));}));
+    const byId = new Map(students.map(student => [student.id, student]));
+    const rows = studentHomework(students, tasks.map(task => ({id: task.id, title: String(task.title ?? ''), dueAt: task.dueAt ?? null, targetStudentIds: task.targetStudentIds ?? []})), submissions, {all, none});
+    result.push({class: {id: cls.id, name: cls.name}, assignmentCount: tasks.length, matched: rows.length, students: rows.slice(0, MAX_TOOL_RESULT_ITEMS).map(row => ({number: row.number, label: studentLabel(byId.get(row.studentId)!, ctx.scopes, args.reveal_names), counts: row.counts, homework: row.items.map(item => ({title: item.title, dueAt: seoulTime(item.dueAt), state: item.state, late: item.late, feedback: item.feedback === null ? null : clip(reveal ? item.feedback : maskNames(item.feedback, students)), link: `/teacher/homework?classId=${cls.id}&assignmentId=${item.assignmentId}`}))}))});
+  }
+  if (number !== null && !result.length) throw new BerryError(`${number}번 학생을 찾을 수 없어요.`, 404, 'not_found');
+  return {filter: {all, none}, timezone: 'Asia/Seoul', classes: result, matchedTotal: result.reduce((sum, cls) => sum + cls.matched, 0), note: 'matched 학생을 빠짐없이 모두 말하세요. 거름은 서버에서 정확히 계산된 결과입니다.'};
 }
 
 /** Sensitive entries never leave the server through this path, whatever the arguments say. */
