@@ -10,7 +10,7 @@ import {BLOG_NAME, SECTIONS} from '@/modules/blog/taxonomy';
 
 export const revalidate = 600;
 
-const description = '모두의 교실(ourclass, 교실.com) 블로그. 온라인 숙제, 학급 작품 전시실, AI 비서 베리 사용설명서와 숙제 검사·학급 경영·수업 준비를 줄이는 선생님 업무 Tip을 나눕니다.';
+const description = '모두의 교실(교실닷컴 · 교실.com · ourclass) 블로그. 온라인 숙제, 학급 작품 전시실, AI 비서 베리 사용설명서와 숙제 검사·학급 경영·수업 준비를 줄이는 선생님 업무 Tip을 나눕니다.';
 
 export const metadata: Metadata = {
   title: `${BLOG_NAME} · 사용설명서와 선생님 업무 Tip`,

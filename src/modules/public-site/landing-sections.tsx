@@ -86,7 +86,7 @@ const STEPS = [
 
 const FAQ = [
   {q: '모두의 교실(ourclass)은 어떤 서비스인가요?', a: SITE_ONE_LINER},
-  {q: '교실.com과 ourclass.co.kr은 같은 곳인가요?', a: '네. 교실.com으로 들어오면 ourclass.co.kr로 연결됩니다. 어느 주소로 들어와도 같은 모두의 교실입니다.'},
+  {q: '교실닷컴(교실.com)과 모두의 교실은 같은 곳인가요?', a: '네. 교실닷컴(교실.com)은 모두의 교실의 한글 주소입니다. 주소창에 교실.com을 치면 ourclass.co.kr로 연결되고, 어느 주소로 들어와도 같은 모두의 교실입니다.'},
   {q: '학생은 어떻게 로그인하나요?', a: '첫 화면에서 “학생 입장”을 누르고 선생님이 나눠 준 숫자 6자리 입장 코드를 입력합니다. 학생은 이메일이나 비밀번호가 필요 없고, 코드를 잃어버리면 선생님이 다시 발급합니다.'},
   {q: '선생님은 어떻게 시작하나요?', a: '“선생님 · 운영자 로그인”에서 Google 계정으로 로그인합니다. 카카오톡·네이버 앱 안에서 열었다면 안내에 따라 일반 브라우저로 열어 주세요.'},
   {q: '보호자도 가입해야 하나요?', a: '아니요. 보호자 계정은 없습니다. 선생님이 켠 전시실 QR이나 공유 링크로 로그인 없이 볼 수 있고, 공유를 끄면 바로 볼 수 없게 됩니다.'},
@@ -237,7 +237,7 @@ export default function LandingSections() {
           {FEATURES.map(f => <Link key={f.guide} href={guidePath(f.guide)}>{f.tag}</Link>)}
           <Link href="/blog">블로그</Link>
         </nav>
-        <p>{SITE_NAME} (Our Classroom · ourclass.co.kr · 교실.com) — 작은 도전, 함께 자라는 하루.</p>
+        <p>{SITE_NAME} (교실닷컴 · 교실.com · ourclass.co.kr · Our Classroom) — 작은 도전, 함께 자라는 하루.</p>
       </footer>
     </div>
   );
