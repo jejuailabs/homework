@@ -18,6 +18,9 @@ assert.throws(() => bookPatch({status: 'lost'}, today), ReadingInputError);
 assert.deepEqual(entryInput({kind: 'feeling', text: '슬펐다', pageFrom: 10}, today), {date: today, pageFrom: 10, pageTo: 10, kind: 'feeling', text: '슬펐다'});
 assert.throws(() => entryInput({kind: 'feeling', text: 'x', pageFrom: 20, pageTo: 10}, today), /끝 쪽/);
 assert.throws(() => entryInput({kind: 'essay', text: 'x'}, today), /기록 종류/);
+assert.equal(entryInput({kind: 'feeling', text: '  ', audioId: 'abc'}, today).text, '(목소리로 남긴 기록)', 'voice-only record');
+assert.equal(entryInput({kind: 'feeling', text: '들은 대로', audioId: 'abc'}, today).text, '들은 대로');
+assert.throws(() => entryInput({kind: 'feeling', text: ''}, today), ReadingInputError, 'text needed without a recording');
 assert.throws(() => entryInput({kind: 'summary', text: 'a'.repeat(2001)}, today), /2000/);
 assert.equal(entryInput({kind: 'summary', text: 'a\u0000b\r\nc'}, today).text, 'ab\nc');
 

@@ -104,6 +104,16 @@
 .rl-cover-pick input,.rl-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .rl-file{position:relative;padding:12px;border:1px dashed var(--border);border-radius:12px;text-align:center}
 
+.rl-voice{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.rl-voice small{flex-basis:100%;color:var(--muted);font-weight:400;font-size:12.5px}
+.rl-voice .rl-error{flex-basis:100%}
+.rl-voice-busy{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.rl-voice-take{display:inline-flex;align-items:center;gap:4px;max-width:100%}
+.rl-voice-take audio,.rl-audio{height:36px;max-width:100%}
+.rl-audio{display:block;margin-top:8px;width:min(360px,100%)}
+.rl-rec{background:var(--danger);border-color:transparent;color:#fff;position:relative}
+.rl-rec-time{font-variant-numeric:tabular-nums;font-weight:600}
+.rl-rec-level{display:inline-block;width:6px;height:18px;border-radius:3px;background:#fff;transform-origin:bottom;transition:transform .08s}
 .rl-entries{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .rl-entry{position:relative;padding:12px 16px 12px 18px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
 .rl-entry::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:4px;background:var(--accent)}

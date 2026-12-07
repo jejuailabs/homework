@@ -8,6 +8,7 @@ export const BOOK_STATUSES: BookStatus[] = ['reading', 'done', 'paused'];
 export const POSTCARD_STYLES: PostcardStyle[] = ['sunny', 'forest', 'sea', 'night'];
 export const BERRY_MODES: BerryMode[] = ['ask', 'imagine', 'recall'];
 export const COVER_TYPES = ['image/jpeg', 'image/webp'] as const;
+export const VOICE_ONLY_TEXT = '(목소리로 남긴 기록)';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 type Data = Record<string, unknown>;
@@ -59,7 +60,9 @@ export function bookPatch(data: Data, today: string) {
 export function entryInput(data: Data, today: string) {
   const pageFrom = page(data.pageFrom, '시작 쪽'), pageTo = page(data.pageTo, '끝 쪽');
   if (pageFrom && pageTo && pageTo < pageFrom) throw new ReadingInputError('끝 쪽은 시작 쪽보다 뒤여야 해요.');
-  return {date: day(data.date, today), pageFrom, pageTo: pageTo ?? pageFrom, kind: pick(data.kind, ENTRY_KINDS, '기록 종류'), text: clean(data.text, '기록', LIMITS.entryText)};
+  // A spoken record may be saved even when nothing could be written down from it.
+  const voiced = typeof data.audioId === 'string' && data.audioId !== '' && (typeof data.text !== 'string' || !data.text.trim());
+  return {date: day(data.date, today), pageFrom, pageTo: pageTo ?? pageFrom, kind: pick(data.kind, ENTRY_KINDS, '기록 종류'), text: voiced ? VOICE_ONLY_TEXT : clean(data.text, '기록', LIMITS.entryText)};
 }
 export function quoteInput(data: Data) {
   return {page: page(data.page), text: clean(data.text, '문장', LIMITS.quote), note: clean(data.note, '메모', LIMITS.quoteNote, true), style: data.style === undefined ? 'sunny' as PostcardStyle : pick(data.style, POSTCARD_STYLES, '엽서 모양')};

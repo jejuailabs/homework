@@ -10,6 +10,10 @@ import {createUploadTransfer} from '@/lib/server/upload-transfer';
 import {assignmentSubmissionType} from '@/lib/assignment-submission';
 import {COVER_TYPES, LIMITS, ReadingInputError, bookInput, bookPatch, bookmarkInput, entryInput, quoteInput, readSettings, seoulToday, settingsInput} from './policy';
 import {talkToBerry} from './berry';
+import {runMeteredAi} from '@/lib/server/ai';
+import {AiError, providerFailure, readBoundedJson} from '@/lib/server/ai-policy';
+import {SPEECH_MAX_BYTES, speechTranscript, speechWavSeconds} from '@/modules/speech-studio/policy';
+import {createHash} from 'node:crypto';
 import type {BerryMessage, Bookmark, BookResponse, CoverKind, ExhibitState, PublicShelf, ReadingBook, ReadingEntry, ReadingHomework, ReadingQuote, ReadingSettings, ShelfResponse, TeacherOverview, TeacherStudentDetail} from './types';
 
 /**
@@ -46,7 +50,13 @@ function bookOf(id: string, data: StoredBook, coverUrl: string | null): ReadingB
 }
 const coverUrl = async (data: StoredBook) => data.coverPath ? stableReadUrl(data.coverPath).catch(() => null) : null;
 const toBook = async (doc: FirebaseFirestore.DocumentSnapshot) => {const data = doc.data() as StoredBook; return bookOf(doc.id, data, await coverUrl(data));};
+type StoredAudio = {path: string; seconds: number; transcript: string};
 const entryOf = (doc: FirebaseFirestore.DocumentSnapshot): ReadingEntry => {const d = doc.data()!; return {id: doc.id, date: d.date, pageFrom: d.pageFrom ?? null, pageTo: d.pageTo ?? null, kind: d.kind, text: d.text, source: d.source === 'berry' ? 'berry' : 'self', createdAt: d.createdAt, updatedAt: d.updatedAt};};
+/** Entries for the child and the teacher carry a playable link to the child's own recording. Families never get it. */
+const entryWithAudio = async (doc: FirebaseFirestore.DocumentSnapshot): Promise<ReadingEntry> => {
+  const entry = entryOf(doc), audio = doc.data()?.audio as StoredAudio | undefined;
+  return audio?.path ? {...entry, audio: {url: await stableReadUrl(audio.path).catch(() => null), seconds: audio.seconds || 0, transcript: audio.transcript || ''}} : entry;
+};
 const quoteOf = (doc: FirebaseFirestore.DocumentSnapshot): ReadingQuote & {bookId: string; bookTitle: string} => {const d = doc.data()!; return {id: doc.id, bookId: d.bookId, bookTitle: d.bookTitle || '', page: d.page ?? null, text: d.text, note: d.note || '', style: d.style || 'sunny', createdAt: d.createdAt};};
 const berryOf = (doc: FirebaseFirestore.DocumentSnapshot): BerryMessage => {const d = doc.data()!; return {id: doc.id, role: d.role, text: d.text, mode: d.mode, flag: d.flag ?? null, createdAt: d.createdAt};};
 
@@ -104,7 +114,7 @@ async function bookDetail(scope: StudentScope, bookId: string): Promise<BookResp
     quotes(scope.classId, scope.studentId).where('bookId', '==', ref.id).limit(LIMITS.quotes).get(),
     scope.settings.berry ? ref.collection('berry').orderBy('createdAt', 'desc').limit(LIMITS.berryHistory).get() : null,
   ]);
-  return {book: await toBook(snap), entries: entries.docs.map(entryOf).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
+  return {book: await toBook(snap), entries: (await Promise.all(entries.docs.map(entryWithAudio))).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
     quotes: quoteRows.docs.map(quoteOf).sort((a, b) => b.createdAt.localeCompare(a.createdAt)), berry: talk ? talk.docs.map(berryOf).reverse() : [], settings: scope.settings, berryLeft: await berryLeft(scope)};
 }
 async function updateBook(scope: StudentScope, bookId: string, data: Data) {
@@ -117,11 +127,13 @@ async function updateBook(scope: StudentScope, bookId: string, data: Data) {
 async function deleteBook(scope: StudentScope, bookId: string) {
   const {ref, data} = await ownBook(scope, bookId);
   const quoteRows = await quotes(scope.classId, scope.studentId).where('bookId', '==', ref.id).limit(LIMITS.quotes).get();
+  const [voiced, pendingVoice] = await Promise.all([ref.collection('entries').limit(LIMITS.entries).get(), ref.collection('audioUploads').limit(200).get()]);
+  const files = [...voiced.docs.map(doc => (doc.data().audio as StoredAudio | undefined)?.path), ...pendingVoice.docs.map(doc => String(doc.data().path || ''))].filter(Boolean) as string[];
   const writer = db().bulkWriter();
   for (const doc of quoteRows.docs) writer.delete(doc.ref);
   await writer.close();
   await db().recursiveDelete(ref);
-  for (const path of [data.coverPath, data.coverUpload?.path]) if (path) await bucket().file(path).delete({ignoreNotFound: true}).catch(() => undefined);
+  for (const path of [data.coverPath, data.coverUpload?.path, ...files]) if (path) await bucket().file(path).delete({ignoreNotFound: true}).catch(() => undefined);
   return {deleted: true};
 }
 
@@ -152,27 +164,41 @@ async function saveEntry(scope: StudentScope, bookId: string, data: Data, entryI
   const {ref} = await ownBook(scope, bookId), value = entryInput(data, seoulToday());
   const entryRef = entryId ? ref.collection('entries').doc(safeId(entryId, '기록')) : ref.collection('entries').doc();
   const source = data.source === 'berry' ? 'berry' : 'self';
-  return db().runTransaction(async tx => {
-    const [fresh, old] = await Promise.all([tx.get(ref), entryId ? tx.get(entryRef) : null]);
+  const voiceRef = typeof data.audioId === 'string' && data.audioId ? ref.collection('audioUploads').doc(safeId(data.audioId, '녹음')) : null;
+  if (voiceRef) await checkVoice(voiceRef);
+  let dropped: string | null = null;
+  const saved = await db().runTransaction(async tx => {
+    dropped = null;
+    const [fresh, old, voice] = await Promise.all([tx.get(ref), entryId ? tx.get(entryRef) : null, voiceRef ? tx.get(voiceRef) : null]);
+    if (voiceRef && (!voice?.exists || !(voice.data()?.transcribedAt || voice.data()?.checkedAt))) throw new ApiError(409, '녹음을 다시 해 주세요.', 'AUDIO_INVALID');
+    const previous = (old?.data()?.audio as StoredAudio | undefined) ?? null;
+    const audio: StoredAudio | null = voice ? {path: String(voice.data()!.path), seconds: Number(voice.data()!.seconds) || 0, transcript: String(voice.data()!.transcript || '')} : data.removeAudio === true ? null : previous;
+    if (previous && previous.path !== audio?.path) dropped = previous.path;
     if (!fresh.exists) throw new ApiError(404, '책을 찾을 수 없어요.', 'NOT_FOUND');
     if (entryId && !old?.exists) throw new ApiError(404, '기록을 찾을 수 없어요.', 'NOT_FOUND');
     const book = fresh.data() as StoredBook;
     if (!entryId && (book.entryCount || 0) >= LIMITS.entries) throw new ApiError(400, `한 책에는 기록을 ${LIMITS.entries}개까지 남길 수 있어요.`);
-    const at = now(), stored = {...value, source: entryId ? old!.data()!.source || 'self' : source, createdAt: entryId ? old!.data()!.createdAt : at, updatedAt: at};
+    const at = now(), stored = {...value, source: entryId ? old!.data()!.source || 'self' : source, createdAt: entryId ? old!.data()!.createdAt : at, updatedAt: at, audio};
     tx.set(entryRef, stored);
+    if (voiceRef) tx.delete(voiceRef);
     tx.update(ref, {entryCount: FieldValue.increment(entryId ? 0 : 1), lastPage: Math.max(book.lastPage || 0, value.pageTo || 0), lastWrittenAt: at, updatedAt: at, ...(entryId ? reExhibit(book, entryRef.id) : {})});
-    return {id: entryRef.id, ...stored} as ReadingEntry;
+    return entryRef;
   });
+  if (dropped) await bucket().file(dropped).delete({ignoreNotFound: true}).catch(() => undefined);
+  return entryWithAudio(await saved.get());
 }
 async function deleteEntry(scope: StudentScope, bookId: string, entryId: string) {
   const {ref} = await ownBook(scope, bookId), entryRef = ref.collection('entries').doc(safeId(entryId, '기록'));
+  let recording: string | null = null;
   await db().runTransaction(async tx => {
     const [fresh, entry] = await Promise.all([tx.get(ref), tx.get(entryRef)]);
     if (!entry.exists) return;
+    recording = (entry.data()?.audio as StoredAudio | undefined)?.path || null;
     const book = fresh.data() as StoredBook, kept = (book.exhibit?.entryIds || []).filter(id => id !== entryRef.id);
     tx.delete(entryRef);
     tx.update(ref, {entryCount: FieldValue.increment(-1), 'exhibit.entryIds': kept, ...reExhibit(book, entryRef.id), ...(book.exhibit?.state !== 'none' && !kept.length ? {'exhibit.state': 'none'} : {}), updatedAt: now()});
   });
+  if (recording) await bucket().file(recording).delete({ignoreNotFound: true}).catch(() => undefined);
   return {deleted: true};
 }
 async function addQuote(scope: StudentScope, bookId: string, data: Data) {
@@ -213,6 +239,57 @@ async function setBookmarks(scope: StudentScope, bookId: string, change: (marks:
     tx.update(ref, {bookmarks: marks, updatedAt: now()});
     return {bookmarks: marks};
   });
+}
+
+/* ---------- voice records ---------- */
+/** A recording kept without a transcript (the recognizer failed) still has to have arrived whole. */
+async function checkVoice(voiceRef: FirebaseFirestore.DocumentReference) {
+  const voice = await voiceRef.get(), pending = voice.data();
+  if (!voice.exists || !pending) throw new ApiError(409, '녹음을 다시 해 주세요.', 'AUDIO_INVALID');
+  if (pending.transcribedAt || pending.checkedAt) return;
+  const [meta] = await bucket().file(String(pending.path)).getMetadata().catch(() => [null]);
+  if (!meta || Number(meta.size) !== pending.size) throw new ApiError(409, '녹음이 다 올라가지 않았어요. 다시 녹음해 주세요.', 'UPLOAD_INCOMPLETE');
+  await voiceRef.update({seconds: Math.round((pending.size - 44) / 32_000), checkedAt: now()});
+}
+/** The recording goes from the browser straight to storage; the server only reads it back to transcribe. */
+async function startVoice(request: Request, scope: StudentScope, bookId: string, data: Data) {
+  const {ref} = await ownBook(scope, bookId), size = Number(data.size);
+  if (!Number.isInteger(size) || size < 44 || size > SPEECH_MAX_BYTES) throw new ApiError(400, '녹음은 2분 안으로 해 주세요.', 'AUDIO_TOO_LONG');
+  const voiceRef = ref.collection('audioUploads').doc(), path = `reading-log/${scope.classId}/${scope.studentId}/${ref.id}/voice/${voiceRef.id}.wav`;
+  const transfer = await createUploadTransfer(path, 'audio/wav', size, request.headers.get('origin') || new URL(request.url).origin);
+  await voiceRef.set({path, size, createdAt: now()});
+  return {uploadId: voiceRef.id, ...transfer};
+}
+async function transcribeVoice(scope: StudentScope, bookId: string, uploadId: string) {
+  const {ref} = await ownBook(scope, bookId), voiceRef = ref.collection('audioUploads').doc(safeId(uploadId, '녹음')), voice = await voiceRef.get();
+  if (!voice.exists) throw new ApiError(409, '녹음을 다시 해 주세요.', 'AUDIO_INVALID');
+  const pending = voice.data()!;
+  if (pending.transcribedAt) return {text: String(pending.transcript || ''), seconds: Number(pending.seconds) || 0};
+  let audio: Uint8Array;
+  try {audio = new Uint8Array((await bucket().file(String(pending.path)).download())[0]);}
+  catch {throw new ApiError(409, '녹음이 다 올라가지 않았어요. 다시 시도해 주세요.', 'UPLOAD_INCOMPLETE');}
+  let seconds: number;
+  try {if (audio.length !== pending.size) throw new Error('size'); seconds = speechWavSeconds(audio);}
+  catch {throw new ApiError(400, '녹음 파일을 읽지 못했어요. 다시 녹음해 주세요.', 'AUDIO_INVALID');}
+  if (!process.env.OPENAI_API_KEY?.trim()) throw new AiError(503, '지금은 글로 옮기지 못해요. 녹음은 남겨 두고 직접 적어 주세요.', 'AI_NOT_CONFIGURED');
+  const model = process.env.READING_TRANSCRIBE_MODEL?.trim() || process.env.SPEECH_TRANSCRIBE_MODEL?.trim() || 'gpt-transcribe';
+  const fingerprint = createHash('sha256').update(audio).digest('hex');
+  // Metered against the class teacher's AI usage, like reading Berry.
+  const text = await runMeteredAi(scope.ownerUid, 'reading-voice', model, fingerprint, async observe => {
+    const form = new FormData();
+    form.set('file', new Blob([Uint8Array.from(audio)], {type: 'audio/wav'}), 'reading.wav');
+    form.set('model', model); form.set('language', 'ko'); form.set('response_format', 'json');
+    const signal = AbortSignal.timeout(60_000);
+    let response: Response;
+    try {response = await fetch('https://api.openai.com/v1/audio/transcriptions', {method: 'POST', headers: {Authorization: `Bearer ${process.env.OPENAI_API_KEY}`}, body: form, signal, cache: 'no-store'});}
+    catch {throw new AiError(signal.aborted ? 504 : 503, '말을 글로 옮기지 못했어요. 잠시 후 다시 시도해 주세요.', signal.aborted ? 'AI_TIMEOUT' : 'AI_UNAVAILABLE');}
+    if (!response.ok) {await response.body?.cancel(); throw providerFailure(response.status);}
+    const payload = await readBoundedJson(response, 400_000);
+    observe(payload, {audioSeconds: seconds});
+    return speechTranscript(payload, seconds)?.text.trim().slice(0, LIMITS.entryText) || '';
+  }, scope.classId, {trustedClassId: scope.classId});
+  await voiceRef.update({seconds, transcript: text, transcribedAt: now()});
+  return {text, seconds};
 }
 
 /* ---------- exhibit ---------- */
@@ -284,7 +361,7 @@ async function studentDetail(request: Request, classId: string, studentId: strin
   return {student: {id: student.id, name: String(student.data()?.name || ''), number: Number(student.data()?.number) || 0},
     books: await Promise.all(shelf.docs.map(async doc => {
       const [entries, talk] = await Promise.all([doc.ref.collection('entries').orderBy('date', 'desc').limit(200).get(), doc.ref.collection('berry').orderBy('createdAt', 'desc').limit(60).get()]);
-      return {...await toBook(doc), entries: entries.docs.map(entryOf), berry: talk.docs.map(berryOf).reverse()};
+      return {...await toBook(doc), entries: await Promise.all(entries.docs.map(entryWithAudio)), berry: talk.docs.map(berryOf).reverse()};
     }))};
 }
 async function review(request: Request, classId: string, data: Data) {
@@ -360,6 +437,8 @@ export async function handleReading(request: Request, segments: string[]) {
     if (b === 'entries' && !c && method === 'POST') return json({entry: await saveEntry(scope, a, await input(request))}, 201);
     if (b === 'entries' && c && method === 'PATCH') return json({entry: await saveEntry(scope, a, await input(request), c)});
     if (b === 'entries' && c && method === 'DELETE') return json(await deleteEntry(scope, a, c));
+    if (b === 'voice' && !c && method === 'POST') return json(await startVoice(request, scope, a, await input(request)));
+    if (b === 'voice' && c && d === 'transcribe' && method === 'POST') return json(await transcribeVoice(scope, a, c));
     if (b === 'quotes' && method === 'POST') return json({quote: await addQuote(scope, a, await input(request))}, 201);
     if (b === 'bookmarks' && method === 'POST') {const mark = bookmarkInput(await input(request)); return json(await setBookmarks(scope, a, marks => [...marks.filter(item => item.page !== mark.page), {...mark, createdAt: now()}].sort((x, y) => x.page - y.page)));}
     if (b === 'bookmarks' && c && method === 'DELETE') {const at = Number(c); return json(await setBookmarks(scope, a, marks => marks.filter(item => item.page !== at)));}
@@ -370,7 +449,6 @@ export async function handleReading(request: Request, segments: string[]) {
       const {ref, data} = await ownBook(scope, a);
       return json(await talkToBerry({...scope, bookRef: ref, book: data}, await input(request)));
     }
-    void d;
     throw new ApiError(404, '찾을 수 없어요.');
   } catch (error) {
     if (error instanceof ReadingInputError) return json({error: error.message, code: 'INPUT'}, 400);
