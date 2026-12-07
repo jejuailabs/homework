@@ -32,6 +32,8 @@ export type ReadingBook = {
 export type ReadingEntry = {
   id: string; date: string; pageFrom: number | null; pageTo: number | null;
   kind: EntryKind; text: string; source: 'self' | 'berry'; createdAt: string; updatedAt: string;
+  /** The child's own voice, kept as recorded; `transcript` is what the recognizer heard before any edits. */
+  audio?: {url: string | null; seconds: number; transcript: string} | null;
 };
 export type ReadingQuote = {id: string; page: number | null; text: string; note: string; style: PostcardStyle; createdAt: string};
 export type BerryMessage = {id: string; role: 'child' | 'berry'; text: string; mode: BerryMode; flag: 'safety' | 'offtopic' | null; createdAt: string};

@@ -95,7 +95,7 @@ function DrawerBook({book, open, onToggle}: {book: TeacherStudentDetail['books']
   return <section className="rl-drawer-book">
     <button className="rl-drawer-head" aria-expanded={open} onClick={onToggle}><BookCover book={book}/><span><strong>{book.title}</strong><small>{STATUS_LABELS[book.status]} · {shortDate(book.startedOn)}~{book.finishedOn ? `${shortDate(book.finishedOn)} (${daysBetween(book.startedOn, book.finishedOn)}일)` : ''} · 기록 {book.entries.length} · 베리 {book.berry.length}{flagged ? ` · 살펴볼 말 ${flagged}` : ''}</small></span></button>
     {open && <div className="rl-drawer-body">
-      {book.entries.map(entry => <div key={entry.id} className="rl-print-entry"><strong>{KIND_LABELS[entry.kind]} · {shortDate(entry.date)} {pages(entry.pageFrom, entry.pageTo)}</strong><p>{entry.text}</p></div>)}
+      {book.entries.map(entry => <div key={entry.id} className="rl-print-entry"><strong>{KIND_LABELS[entry.kind]} · {shortDate(entry.date)} {pages(entry.pageFrom, entry.pageTo)}</strong><p>{entry.text}</p>{entry.audio?.url && <audio className="rl-audio" controls preload="none" src={entry.audio.url} aria-label="학생이 말한 원래 녹음"/>}</div>)}
       {book.berry.length > 0 && <div className="rl-chat rl-chat-review"><h3><MessageCircleHeart size={16}/> 베리와 나눈 이야기</h3>{book.berry.map(message => <div key={message.id} className={`rl-bubble rl-from-${message.role}${message.flag ? ` rl-flag-${message.flag}` : ''}`}><p>{message.text}</p>{message.flag && <small>{message.flag === 'safety' ? '도움이 필요할 수 있어 베리가 답하지 않음' : '책과 맞지 않아 되돌림'}</small>}</div>)}</div>}
     </div>}
   </section>;

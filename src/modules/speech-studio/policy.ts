@@ -13,8 +13,8 @@ export const readerVoices = {bright: 'nova', calm: 'alloy', warm: 'shimmer'} as 
 export type ReaderVoice = keyof typeof readerVoices;
 
 /** Same canonical PCM check as artwork voice, with the longer limit for reading a page. */
-export function speechWavSeconds(bytes: Uint8Array): number {
-  if (bytes.length < 44 || bytes.length > SPEECH_MAX_BYTES) throw new Error('AUDIO_SIZE');
+export function speechWavSeconds(bytes: Uint8Array, maxBytes = SPEECH_MAX_BYTES): number {
+  if (bytes.length < 44 || bytes.length > maxBytes) throw new Error('AUDIO_SIZE');
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), label = (i: number, n: number) => String.fromCharCode(...bytes.subarray(i, i + n));
   if (label(0, 4) !== 'RIFF' || label(8, 4) !== 'WAVE' || label(12, 4) !== 'fmt ' || label(36, 4) !== 'data' || v.getUint32(4, true) !== bytes.length - 8
     || v.getUint32(16, true) !== 16 || v.getUint16(20, true) !== 1 || v.getUint16(22, true) !== 1 || v.getUint32(24, true) !== SPEECH_RATE_HZ

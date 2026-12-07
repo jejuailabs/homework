@@ -2,11 +2,13 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import Link from 'next/link';
 import {useSearchParams} from 'next/navigation';
-import {ArrowLeft, BookMarked, BookOpen, Bookmark, Camera, Check, Download, Flag, LoaderCircle, MessageCircleHeart, Pencil, Plus, Printer, Quote, Send, Share2, Sparkles, Trash2, Wand2, X} from 'lucide-react';
-import {ENTRY_KINDS, LIMITS, POSTCARD_STYLES, homeworkText, seoulToday} from './policy';
+import {ArrowLeft, BookMarked, BookOpen, Bookmark, Camera, Check, Download, Flag, LoaderCircle, MessageCircleHeart, Mic, Pencil, Square, Plus, Printer, Quote, Send, Share2, Sparkles, Trash2, Wand2, X} from 'lucide-react';
+import {ENTRY_KINDS, LIMITS, POSTCARD_STYLES, VOICE_SECONDS, homeworkText, seoulToday} from './policy';
 import {KIND_HINTS, KIND_LABELS, ReadingError, STATUS_LABELS, call, daysBetween, pages, shortDate, spineColor, uploadCover} from './client';
 import {POSTCARD_THEMES, drawPostcard} from './postcard';
 import type {BerryMessage, BookResponse, BookStatus, EntryKind, PostcardStyle, ReadingBook, ReadingEntry, ReadingHomework, ReadingQuote, ShelfResponse} from './types';
+import {micProblemText, useRecorder, type Take} from '@/modules/speech-studio/recorder';
+import {sendUpload, type UploadTransfer} from '@/lib/upload-transfer';
 import './styles.css';
 
 type View = {name: 'shelf'} | {name: 'book'; id: string} | {name: 'quotes'} | {name: 'export'};
@@ -118,6 +120,8 @@ function AddBook({onClose, onAdded}: {onClose: () => void; onAdded: (book: Readi
   </Dialog>;
 }
 
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
 type Tab = 'entries' | 'bookmarks' | 'quotes' | 'berry' | 'share';
 function BookView({id, homework, onBack}: {id: string; homework: ReadingHomework | null; onBack: () => void}) {
   const [data, setData] = useState<BookResponse | null>(null), [error, setError] = useState(''), [tab, setTab] = useState<Tab>('entries');
@@ -198,14 +202,35 @@ function EditBook({book, startRemoving = false, onClose, onSaved, onDeleted}: {b
 function Entries({book, entries, draft, onDraftUsed, onChange, reload}: {book: ReadingBook; entries: ReadingEntry[]; draft: string; onDraftUsed: () => void; onChange: (entries: ReadingEntry[], book?: ReadingBook) => void; reload: () => Promise<void>}) {
   const [kind, setKind] = useState<EntryKind>('feeling'), [text, setText] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [date, setDate] = useState(seoulToday());
   const [editing, setEditing] = useState<ReadingEntry | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [voice, setVoice] = useState<{id: string; url: string; seconds: number} | null>(null), [voiceBusy, setVoiceBusy] = useState(''), [removeAudio, setRemoveAudio] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
+  const recorder = useRecorder(take => void keepVoice(take), VOICE_SECONDS);
+  /** The recording goes straight to storage, then the server writes down what it heard into the text box. */
+  async function keepVoice(take: Take) {
+    setError(''); setVoiceBusy('녹음을 올리는 중…');
+    let uploadId = '';
+    try {
+      const transfer = await call<UploadTransfer & {uploadId: string}>(`books/${book.id}/voice`, {body: {size: take.wav.length}});
+      await sendUpload(transfer, new File([Uint8Array.from(take.wav)], 'reading.wav', {type: 'audio/wav'}), value => setVoiceBusy(`녹음을 올리는 중… ${Math.round(value * 100)}%`));
+      uploadId = transfer.uploadId;
+      setVoice(current => {if (current) URL.revokeObjectURL(current.url); return {id: uploadId, url: take.url, seconds: take.seconds};});
+      setVoiceBusy('말한 내용을 글로 옮기는 중…');
+      const heard = await call<{text: string}>(`books/${book.id}/voice/${uploadId}/transcribe`, {body: {}});
+      if (heard.text) {setText(current => current.trim() ? `${current}\n${heard.text}` : heard.text); box.current?.focus();}
+      else setError('말소리를 잘 알아듣지 못했어요. 녹음은 남아 있으니 글은 직접 적어도 돼요.');
+    } catch (cause) {
+      if (!uploadId) URL.revokeObjectURL(take.url);
+      setError(uploadId ? `녹음은 남았지만 글로 옮기지 못했어요. 직접 적어 주세요. (${errorText(cause)})` : errorText(cause));
+    } finally {setVoiceBusy('');}
+  }
+  function dropVoice() {setVoice(current => {if (current) URL.revokeObjectURL(current.url); return null;});}
   useEffect(() => {if (draft) {setText(current => current ? `${current}\n${draft}` : draft); onDraftUsed(); box.current?.focus();}}, [draft, onDraftUsed]);
-  function startEdit(entry: ReadingEntry) {setEditing(entry); setKind(entry.kind); setText(entry.text); setFrom(entry.pageFrom ? String(entry.pageFrom) : ''); setTo(entry.pageTo ? String(entry.pageTo) : ''); setDate(entry.date); box.current?.focus();}
-  function reset() {setEditing(null); setText(''); setFrom(to || from); setTo(''); setDate(seoulToday());}
+  function startEdit(entry: ReadingEntry) {dropVoice(); setRemoveAudio(false); setEditing(entry); setKind(entry.kind); setText(entry.text); setFrom(entry.pageFrom ? String(entry.pageFrom) : ''); setTo(entry.pageTo ? String(entry.pageTo) : ''); setDate(entry.date); box.current?.focus();}
+  function reset() {dropVoice(); setRemoveAudio(false); setEditing(null); setText(''); setFrom(to || from); setTo(''); setDate(seoulToday());}
   async function save(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      const body = {kind, text, pageFrom: from || null, pageTo: to || null, date};
+      const body = {kind, text, pageFrom: from || null, pageTo: to || null, date, ...(voice ? {audioId: voice.id} : {}), ...(removeAudio ? {removeAudio: true} : {})};
       if (editing) {const {entry} = await call<{entry: ReadingEntry}>(`books/${book.id}/entries/${editing.id}`, {method: 'PATCH', body}); onChange(entries.map(item => item.id === entry.id ? entry : item));}
       else {await call(`books/${book.id}/entries`, {body}); await reload();}
       reset();
@@ -218,14 +243,26 @@ function Entries({book, entries, draft, onDraftUsed, onChange, reload}: {book: R
   return <section className="rl-panel">
     <form className="rl-form rl-entry-form" onSubmit={save}>
       <div className="rl-kinds" role="radiogroup" aria-label="기록 종류">{ENTRY_KINDS.map(value => <button type="button" role="radio" aria-checked={kind === value} aria-label={`${KIND_LABELS[value]}: ${KIND_HINTS[value]}`} key={value} onClick={() => setKind(value)}><strong>{KIND_LABELS[value]}</strong><small>{KIND_HINTS[value]}</small></button>)}</div>
+      <div className="rl-voice">
+        {recorder.state === 'recording'
+          ? <button type="button" className="rl-btn rl-rec" onClick={() => recorder.stop()}><Square size={15}/> 녹음 멈추기 <span className="rl-rec-time">{clock(recorder.seconds)} / {clock(VOICE_SECONDS)}</span><span className="rl-rec-level" style={{transform: `scaleY(${0.25 + recorder.level * 0.75})`}}/></button>
+          : <button type="button" className="rl-btn" disabled={busy || !!voiceBusy || recorder.state !== 'idle'} onClick={() => void recorder.start()}>{recorder.state === 'idle' ? <Mic size={17}/> : <LoaderCircle className="rl-spin" size={17}/>} {voice || (editing?.audio && !removeAudio) ? '다시 녹음하기' : '말로 기록하기'}</button>}
+        {voiceBusy && <span className="rl-voice-busy"><LoaderCircle className="rl-spin" size={15}/> {voiceBusy}</span>}
+        {voice ? <span className="rl-voice-take"><audio controls src={voice.url}/><button type="button" className="rl-icon-btn" aria-label="녹음 빼기" onClick={dropVoice}><X size={15}/></button></span>
+          : editing?.audio?.url && !removeAudio ? <span className="rl-voice-take"><audio controls preload="none" src={editing.audio.url}/><button type="button" className="rl-icon-btn" aria-label="녹음 빼기" onClick={() => setRemoveAudio(true)}><X size={15}/></button></span> : null}
+        <small>말하면 글로 옮겨 적어 줘요. 3분까지 녹음할 수 있고, 내 목소리는 나와 선생님만 들어요.</small>
+        {recorder.problem && <p className="rl-error" role="alert"><strong>{micProblemText[recorder.problem].title}</strong><br/>{micProblemText[recorder.problem].steps[0]}</p>}
+        {recorder.error && <p className="rl-error" role="alert">{recorder.error}</p>}
+      </div>
       <div className="rl-row rl-pages"><label>몇 쪽부터<input inputMode="numeric" value={from} onChange={event => setFrom(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder={book.lastPage ? `예) ${book.lastPage + 1}` : '예) 1'}/></label><label>몇 쪽까지<input inputMode="numeric" value={to} onChange={event => setTo(event.target.value.replace(/\D/g, '').slice(0, 4))}/></label><label>날짜<input type="date" max={seoulToday()} value={date} onChange={event => setDate(event.target.value)}/></label></div>
       <label className="rl-text">{KIND_HINTS[kind]}<textarea ref={box} rows={5} maxLength={LIMITS.entryText} value={text} onChange={event => setText(event.target.value)} placeholder={kind === 'explain' ? '이 부분을 친구에게 설명한다면?' : kind === 'imagine' ? '내가 주인공이라면 어떻게 했을까?' : '자유롭게 적어 봐요'}/><small>{text.length}/{LIMITS.entryText}</small></label>
       {error && <p className="rl-error" role="alert">{error}</p>}
-      <div className="rl-form-actions">{editing && <button type="button" className="rl-btn" onClick={reset}>그만 고치기</button>}<button className="rl-btn rl-primary" disabled={busy || !text.trim()}>{busy ? <LoaderCircle className="rl-spin" size={17}/> : <Check size={17}/>} {editing ? '고친 기록 저장' : '기록 남기기'}</button></div>
+      <div className="rl-form-actions">{editing && <button type="button" className="rl-btn" onClick={reset}>그만 고치기</button>}<button className="rl-btn rl-primary" disabled={busy || !!voiceBusy || recorder.state !== 'idle' || (!text.trim() && !voice)}>{busy ? <LoaderCircle className="rl-spin" size={17}/> : <Check size={17}/>} {editing ? '고친 기록 저장' : '기록 남기기'}</button></div>
     </form>
     {entries.length ? <ol className="rl-entries">{entries.map(entry => <li key={entry.id} className={`rl-entry rl-entry-${entry.kind}`}>
       <div className="rl-entry-meta"><span className="rl-kind">{KIND_LABELS[entry.kind]}</span><span>{shortDate(entry.date)}</span>{entry.pageFrom && <span>{pages(entry.pageFrom, entry.pageTo)}</span>}{book.exhibit.entryIds.includes(entry.id) && book.exhibit.state !== 'none' && <span className="rl-shared-tag">가족 공개용</span>}</div>
       <p>{entry.text}</p>
+      {entry.audio?.url && <audio className="rl-audio" controls preload="none" src={entry.audio.url} aria-label="내가 말한 원래 녹음"/>}
       <div className="rl-entry-actions"><button className="rl-icon-btn" aria-label="기록 고치기" onClick={() => startEdit(entry)}><Pencil size={15}/></button><button className="rl-icon-btn" aria-label="기록 지우기" onClick={() => void remove(entry)}><Trash2 size={15}/></button></div>
     </li>)}</ol> : <p className="rl-hint">오늘 읽은 부분을 첫 기록으로 남겨 봐요.</p>}
   </section>;
