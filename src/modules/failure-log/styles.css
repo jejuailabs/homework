@@ -1,0 +1,18 @@
+.fl-admin{display:grid;gap:14px}
+.fl-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.fl-filters label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.fl-filters input,.fl-filters select{min-height:36px;padding:4px 8px;border:1px solid var(--line,#d9dde3);border-radius:8px;background:#fff;font:inherit;font-weight:400}
+.fl-filters .fl-check{display:flex;align-items:center;gap:6px;min-height:36px}
+.fl-codes{display:flex;flex-wrap:wrap;gap:8px}
+.fl-codes button{display:grid;gap:2px;padding:8px 12px;border:1px solid var(--line,#d9dde3);border-radius:10px;background:#fff;text-align:left;cursor:pointer;font:inherit}
+.fl-codes button.active{border-color:#4b8e74;background:#eef7f2}
+.fl-codes span{font-size:12px;color:#5d6470}
+.fl-wrap{overflow-x:auto}
+.fl-wrap table{width:100%;border-collapse:collapse;font-size:13px}
+.fl-wrap caption{text-align:left;font-weight:700;padding:6px 0}
+.fl-wrap th,.fl-wrap td{padding:8px;border-bottom:1px solid var(--line,#e5e8ec);text-align:left;vertical-align:top}
+.fl-wrap tbody tr{cursor:pointer}
+.fl-wrap tbody tr:hover{background:#f7f9fa}
+.fl-wrap td small{display:block;color:#5d6470;font-size:12px;margin-top:2px}
+.fl-wrap tr.is-cancelled{opacity:.6}
+.fl-wrap .fl-ids,.fl-wrap .fl-ua{word-break:break-all;max-width:320px}

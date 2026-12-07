@@ -27,15 +27,21 @@ export async function putFile(url: string, headers: Record<string, string>, body
   return fallback === null ? new Response(null, {status: 200}) : send(fallback);
 }
 
-export async function sendUpload(transfer: UploadTransfer, file: File, onProgress: (fraction: number) => void, signal?: AbortSignal) {
+/** Filled in while a file is sent, so a failure log can say where it was going and whether the R2 detour was tried. */
+export type TransferTrace = {store?: 'r2' | 'firebase' | 'r2-fallback'; fallback?: 'used' | 'failed'};
+
+export async function sendUpload(transfer: UploadTransfer, file: File, onProgress: (fraction: number) => void, signal?: AbortSignal, trace: TransferTrace = {}) {
   if (transfer.alreadyUploaded) {onProgress(1); return;}
+  trace.store = isR2UploadUrl(transfer.uploadUrl) ? 'r2' : 'firebase';
   if (isR2UploadUrl(transfer.uploadUrl)) {
     // R2 takes the whole file in one signed PUT (no resumable session): retry it, then fall back to Firebase.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {await putOnce(transfer.uploadUrl, transfer.uploadHeaders, file, onProgress, signal); onProgress(1); return;}
       catch (error) {if (signal?.aborted || !['UPLOAD_NETWORK', 'UPLOAD_TIMEOUT'].includes((error as UploadTransferError).code)) throw error;}
     }
-    const fallback = await r2Fallback(transfer.uploadUrl, file.size, transfer.uploadHeaders['Content-Type'] ?? file.type, signal);
+    trace.store = 'r2-fallback';
+    const fallback = await r2Fallback(transfer.uploadUrl, file.size, transfer.uploadHeaders['Content-Type'] ?? file.type, signal).catch(error => {trace.fallback = 'failed'; throw error;});
+    trace.fallback = 'used';
     if (fallback === null) {onProgress(1); return;}
     transfer = {...transfer, uploadUrl: fallback};
   }

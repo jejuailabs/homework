@@ -6,6 +6,9 @@ import {ApiError, canUseUpload, id, uploadPolicy} from './policy';
 import type {AssignmentSubmissionType} from '../assignment-submission';
 import {awaitUploadTransfer, createUploadTransfer, cancelUploadTransfer} from './upload-transfer';
 import {assertAssignmentVisible} from './assignment-visibility-policy';
+import {isR2UploadUrl} from '../upload-transfer';
+import {logServerFailure} from '@/modules/failure-log/server';
+import {extensionOf} from '@/modules/failure-log/policy';
 
 export async function discardHomeworkUpload(uploadId: string, uid?: string, expiredOnly = false) {
   const ref = db().doc(`uploads/${id(uploadId)}`), token = randomUUID();
@@ -56,8 +59,25 @@ export async function cleanupHomeworkUploads() {
   const snapshots = await db().collection('uploads').where('status', 'in', ['pending', 'cleanup']).get();
   const expired = snapshots.docs.filter(doc => doc.data().expiresAt.toMillis() <= Date.now()).slice(0, 100);
   let cleaned = 0;
-  for (const doc of expired) {try {await discardHomeworkUpload(doc.id, undefined, true); cleaned++;} catch {console.error('Homework upload cleanup deferred');}}
+  for (const doc of expired) {
+    // A reservation nobody finished is a failure the page may never have reported (closed tab, crash, lost sign-in):
+    // keep a trace before the reservation itself is removed.
+    if (doc.data().status === 'pending') await logAbandonedUpload(doc.data());
+    try {await discardHomeworkUpload(doc.id, undefined, true); cleaned++;} catch {console.error('Homework upload cleanup deferred');}
+  }
   return {cleaned, hasMore: expired.length === 100};
+}
+async function logAbandonedUpload(value: FirebaseFirestore.DocumentData) {
+  const arrived = await bucket().file(String(value.path)).exists().then(([exists]) => exists).catch(() => false);
+  const url = typeof value.uploadUrl === 'string' ? value.uploadUrl : '';
+  await logServerFailure({
+    flow: 'upload', stage: arrived ? 'submit' : 'transfer', code: arrived ? 'ABANDONED_AFTER_TRANSFER' : 'ABANDONED_TRANSFER',
+    message: arrived ? '파일은 도착했지만 제출 저장까지 가지 않았어요(1시간 경과).' : '업로드 예약 뒤 파일이 도착하지 않았어요(1시간 경과).',
+    at: typeof value.createdAt === 'string' ? value.createdAt : undefined, // when the student tried, not when the nightly job noticed
+    role: 'student', userUid: value.userUid, studentId: value.studentId, classId: value.classId, assignmentId: value.assignmentId,
+    store: !url ? undefined : isR2UploadUrl(url) ? 'r2' : 'firebase', contentType: value.contentType, extension: extensionOf(String(value.fileName ?? '')),
+    size: typeof value.size === 'number' ? value.size : undefined,
+  });
 }
 /** Checks that each staged upload really arrived, before the submission transaction uses it. */
 export async function verifiedHomeworkUploads(uid: string, assignmentId: string, submissionType: AssignmentSubmissionType, uploadIds: string[]) {

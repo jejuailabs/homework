@@ -3,7 +3,8 @@
 import {useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode} from "react";
 import Link from "next/link";
 import {useLocale, useTranslations} from "next-intl";
-import {sendUpload, discardUpload, type UploadTransfer} from "@/lib/upload-transfer";
+import {sendUpload, discardUpload, type TransferTrace, type UploadTransfer} from "@/lib/upload-transfer";
+import {fileFacts, reportFailure} from "@/modules/failure-log/client";
 import {ArrowRight, Bell, BookOpen, Camera, Check, CheckCircle2, ChevronDown, Clock3, Cloud, Flower2, HandHeart, Heart, Images, LoaderCircle, MessageCircleHeart, Mic, Palette, PanelsTopLeft, Paperclip, PencilLine, RefreshCw, Tag, Send, Sparkles, Star, Trash2, Undo2, Video, X} from "lucide-react";
 import StudentCardsEntry from "./student-cards-entry";
 import {cardsMenuVisible} from "@/lib/menu-visibility";
@@ -79,7 +80,7 @@ function SubmittedFiles({uploads, revision, onRefresh}: {uploads: Upload[]; revi
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {...init, headers: {"Content-Type": "application/json", ...init?.headers}});
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.code || "request_failed");
+  if (!response.ok) throw Object.assign(new Error(body.code || "request_failed"), {status: response.status});
   return body as T;
 }
 
@@ -240,15 +241,19 @@ export default function StudentWorkspace() {
     currentTaskId.current = assignment.id;
     setSelectedId(assignment.id); setMessage(assignment.status === "revision" ? assignment.submission?.text || "" : ""); setWorkName(assignment.status === "revision" ? assignment.submission?.title || "" : ""); setFiles([]); setFormError(""); setPickError(""); setProgress(0); setEditing(false); setKeptUploads([]); setConfirmingDelete(false); uploadCache.current.clear();
   }
+  // Stage 1 refusals (type, size, count) are logged too: a child who "can't upload" may simply be picking a file we refuse.
+  function pickFailed(code: string, file?: File, count?: number) {
+    reportFailure({flow: "upload", stage: "prepare", code, role: "student", assignmentId: selected?.id, ...fileFacts(file), ...(file && !file.type ? {contentType: contentType(file)} : {}), fileCount: count, message: `${submissionType} · 파일 고르기`});
+  }
   function addFiles(incoming: FileList | File[] | null) {
     if (!incoming) return;
     if(submissionType==='video'){
       const chosen=Array.from(incoming);const reason=videoSelectionError([...files,...chosen].map(file=>({type:contentType(file),size:file.size})));
-      if(reason){if(reason==='FILE_SIZE')countUsage('videoRejectSize');setPickError(t(reason==='VIDEO_COUNT'?'student.videoOneOnly':reason==='FILE_SIZE'?'student.fileTooLarge':'student.wrongSubmissionType'));return;}
+      if(reason){pickFailed(reason,chosen[0],files.length+chosen.length);if(reason==='FILE_SIZE')countUsage('videoRejectSize');setPickError(t(reason==='VIDEO_COUNT'?'student.videoOneOnly':reason==='FILE_SIZE'?'student.fileTooLarge':'student.wrongSubmissionType'));return;}
       setSelectingVideo(true);setPickError('');setFormError('');
       const version=draftVersion.current,candidate=chosen[0],url=URL.createObjectURL(candidate),video=document.createElement('video');video.preload='metadata';
       let finished=false;
-      const finish=(duration?:number)=>{if(finished)return;finished=true;clearTimeout(timer);video.onloadedmetadata=null;video.onerror=null;video.removeAttribute('src');video.load();URL.revokeObjectURL(url);if(version!==draftVersion.current)return;setSelectingVideo(false);if(videoSelectionError([{type:contentType(candidate),size:candidate.size}],duration)==='VIDEO_DURATION'){countUsage('videoRejectDuration');setPickError(t('student.videoTooLong'));}else setFiles([candidate]);};
+      const finish=(duration?:number)=>{if(finished)return;finished=true;clearTimeout(timer);video.onloadedmetadata=null;video.onerror=null;video.removeAttribute('src');video.load();URL.revokeObjectURL(url);if(version!==draftVersion.current)return;setSelectingVideo(false);if(videoSelectionError([{type:contentType(candidate),size:candidate.size}],duration)==='VIDEO_DURATION'){pickFailed('VIDEO_DURATION',candidate,1);countUsage('videoRejectDuration');setPickError(t('student.videoTooLong'));}else setFiles([candidate]);};
       const timer=setTimeout(()=>finish(),10000);video.onloadedmetadata=()=>finish(Number.isFinite(video.duration)?video.duration:undefined);video.onerror=()=>finish();video.src=url;return;
     }
     // A second tap on the same photo is a slip, not a second copy of the homework.
@@ -256,7 +261,9 @@ export default function StudentWorkspace() {
     const selectedFiles = Array.from(incoming).filter(file => {const key = fileKey(file); if (chosen.has(key)) return false; chosen.add(key); return true;});
     const repeated = selectedFiles.length < incoming.length;
     if (!selectedFiles.length) {setPickError(t("student.duplicateFile")); return;}
-    if (chosenCount + selectedFiles.length > 10) {setPickError(t("student.tooManyFiles")); return;}
+    if (chosenCount + selectedFiles.length > 10) {pickFailed("FILE_COUNT", undefined, chosenCount + selectedFiles.length); setPickError(t("student.tooManyFiles")); return;}
+    const refused = selectedFiles.find(file => !acceptsSubmissionFile(submissionType, contentType(file))) ?? selectedFiles.find(file => file.size === 0) ?? selectedFiles.find(file => file.size > (contentType(file).startsWith("video/") ? 250 : 100) * 1024 * 1024);
+    if (refused) pickFailed(!acceptsSubmissionFile(submissionType, contentType(refused)) ? "FILE_TYPE" : refused.size === 0 ? "FILE_EMPTY" : "FILE_SIZE", refused, chosenCount + selectedFiles.length);
     if (selectedFiles.some(file => !acceptsSubmissionFile(submissionType, contentType(file)))) {setPickError(t(submissionType === "legacy" ? "student.unsupportedFile" : "student.wrongSubmissionType")); return;}
     if (selectedFiles.some(file => file.size === 0)) {setPickError(t("student.emptyFile")); return;}
     if (selectedFiles.some(file => file.size > (contentType(file).startsWith("video/") ? 250 : 100) * 1024 * 1024)) {if (selectedFiles.some(file => contentType(file).startsWith("image/") && file.size > 100 * 1024 * 1024)) countUsage("imageRejectSize"); setPickError(t("student.fileTooLarge")); return;}
@@ -277,11 +284,15 @@ export default function StudentWorkspace() {
     if (!hasRequiredContent) {setFormError(t(submissionType === "text" ? "student.requiredText" : submissionType === "image" ? "student.requiredImage" : submissionType === "video" ? "student.requiredVideo" : submissionType === "audio" ? "student.requiredAudio" : "student.emptySubmission")); return;}
     if (files.some(file => !acceptsSubmissionFile(submissionType, contentType(file)))) {setFormError(t("student.wrongSubmissionType")); return;}
     sendingRef.current=true;setSending(true);setVideoHandoff(false); setFormError(""); setPickError(""); setProgress(0);
+    // Where it stopped, for the operator's failure log (no file names or content).
+    let stage: "prepare" | "reserve" | "transfer" | "submit" = "prepare", current: File | undefined, compress: string | undefined;
+    const trace: TransferTrace = {};
     try {
       const uploadIds: string[] = [];
       const images = files.filter(file => contentType(file).startsWith("image/"));
       for (let index = 0; index < files.length; index++) {
         const file = files[index];
+        stage = "prepare"; current = file; compress = undefined; delete trace.store; delete trace.fallback;
         const cached = uploadCache.current.get(file);
         if (cached) {uploadIds.push(cached); setProgress(Math.round(((index + 1) / files.length) * 100)); continue;}
         // One photo at a time, just before its upload: a low-end phone never holds
@@ -289,7 +300,9 @@ export default function StudentWorkspace() {
         let prepared = resizedImages.current.get(file);
         if (!prepared && contentType(file).startsWith("image/")) {
           setPreparing({current: images.indexOf(file) + 1, total: images.length});
+          compress = "error";
           const result = await compressImage(file, contentType(file));
+          compress = result.reason;
           prepared = {file: result.file, thumbnail: result.thumbnail}; resizedImages.current.set(file, prepared); setPreparing(null);
           const outgoing = result.file;
           countUsage(compressionCounter[result.reason]); countUsage("imageBytesIn", file.size); countUsage("imageBytesOut", outgoing.size);
@@ -297,15 +310,18 @@ export default function StudentWorkspace() {
         }
         const outgoing = prepared?.file ?? file, thumbnail = prepared?.thumbnail;
         const requestId = uploadKeys.current.get(file) || crypto.randomUUID(); uploadKeys.current.set(file,requestId);
+        stage = "reserve";
         const upload = await request<UploadTransfer>("/api/uploads/init", {method:"POST",body:JSON.stringify({requestId,assignmentId:selected.id,fileName:outgoing.name,contentType:contentType(outgoing),size:outgoing.size,...(thumbnail?{thumbnailSize:thumbnail.size}:{})})});
         stagedUploads.current.add(upload.uploadId);
         const controller=new AbortController();transferAbort.current=controller;
-        await sendUpload(upload,outgoing,fraction=>setProgress(Math.round((index+fraction)/files.length*100)),controller.signal);
+        stage = "transfer";
+        await sendUpload(upload,outgoing,fraction=>setProgress(Math.round((index+fraction)/files.length*100)),controller.signal,trace);
         // Best effort: without the preview, lists simply show the full photo.
         if (thumbnail && upload.thumbnail) await sendUpload({...upload, ...upload.thumbnail}, thumbnail, () => {}, controller.signal).catch(() => {});
         uploadCache.current.set(file, upload.uploadId); uploadIds.push(upload.uploadId);
       }
       if(submissionType==='video'&&!isEditing)setVideoHandoff(true);
+      stage = "submit"; current = undefined;
       const result = await request<{submission: Submission;videoJob?:VideoJobView}>(isEditing ? `/api/submissions/${selected.id}` : "/api/submissions/finalize", isEditing
         ? {method: "PATCH", body: JSON.stringify({attemptId: selected.submission?.attemptId, text: message.trim(), title: workName.trim(), keepUploadIds: keptUploads.map(upload => upload.id), uploadIds})}
         : {method: "POST", body: JSON.stringify({assignmentId: selected.id, text: message.trim(), title: workName.trim(), uploadIds, videoStorage})});
@@ -316,6 +332,9 @@ export default function StudentWorkspace() {
       void load();
     } catch (cause) {
       const code = cause instanceof Error ? cause.message : "";
+      const http = /^UPLOAD_HTTP_(\d{3})$/.exec(code)?.[1] ?? (cause as {status?: number})?.status;
+      reportFailure({flow: "upload", stage, code: code || "UNKNOWN", role: "student", assignmentId: selected.id, ...fileFacts(current), ...(compress ? {compress} : {}),
+        ...(stage === "transfer" ? trace : {}), ...(http ? {httpStatus: Number(http)} : {}), fileCount: files.length, message: `${submissionType}${isEditing ? " · 고쳐 내기" : ""}`});
       if (code === 'ASSIGNMENT_HIDDEN') {
         clearTaskDraft();
         setHome(previous => previous ? {...previous, assignments: previous.assignments.filter(task => task.id !== selected.id)} : previous);
