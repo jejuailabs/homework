@@ -109,7 +109,8 @@ async function bookDetail(scope: StudentScope, bookId: string): Promise<BookResp
 }
 async function updateBook(scope: StudentScope, bookId: string, data: Data) {
   const {ref, data: old} = await ownBook(scope, bookId), patch = bookPatch(data, seoulToday());
-  if (patch.status === 'done' && patch.finishedOn && patch.finishedOn < old.startedOn) throw new ApiError(400, '다 읽은 날은 시작한 날보다 뒤여야 해요.');
+  const startedOn = patch.startedOn ?? old.startedOn, finishedOn = patch.status ? patch.finishedOn : old.finishedOn;
+  if (finishedOn && finishedOn < startedOn) throw new ApiError(400, '다 읽은 날은 시작한 날보다 뒤여야 해요.');
   await ref.update({...patch, ...(patch.title !== undefined || patch.author !== undefined ? reExhibit(old) : {}), updatedAt: now()});
   return toBook(await ref.get());
 }

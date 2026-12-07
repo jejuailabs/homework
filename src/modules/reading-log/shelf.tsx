@@ -18,6 +18,7 @@ export default function ReadingShelf() {
   const params = useSearchParams(), homeworkId = params.get('homework') || '';
   const [shelf, setShelf] = useState<ShelfResponse | null>(null), [error, setError] = useState(''), [closed, setClosed] = useState(false);
   const [view, setView] = useState<View>({name: 'shelf'}), [filter, setFilter] = useState<Filter>('all'), [adding, setAdding] = useState(false);
+  const [fixing, setFixing] = useState<{book: ReadingBook; remove: boolean} | null>(null);
   const load = useCallback(async () => {
     try {setShelf(await call<ShelfResponse>('shelf')); setError('');}
     catch (cause) {if (cause instanceof ReadingError && cause.code === 'READING_OFF') setClosed(true); else setError(errorText(cause));}
@@ -45,13 +46,18 @@ export default function ReadingShelf() {
     {shelf.homework.filter(task => !task.submitted || task.status === 'revision').map(task => <HomeworkBanner key={task.id} task={task} active={task.id === homeworkId}/>)}
     <Stats books={shelf.books}/>
     <nav className="rl-filters" aria-label="책 고르기">{(['all', 'reading', 'done', 'paused'] as Filter[]).map(value => <button key={value} aria-pressed={filter === value} onClick={() => setFilter(value)}>{value === 'all' ? `전체 ${shelf.books.length}` : `${STATUS_LABELS[value]} ${shelf.books.filter(book => book.status === value).length}`}</button>)}</nav>
-    {shown.length ? <ul className="rl-shelf">{shown.map(book => <li key={book.id}><button className="rl-book" onClick={() => setView({name: 'book', id: book.id})}>
+    {shown.length ? <ul className="rl-shelf">{shown.map(book => <li key={book.id} className="rl-shelf-item"><button className="rl-book" onClick={() => setView({name: 'book', id: book.id})}>
       <Cover book={book}/>
       <span className="rl-book-title">{book.title}</span>
       <span className={`rl-status rl-status-${book.status}`}>{book.status === 'done' && <Check size={13}/>}{STATUS_LABELS[book.status]}</span>
-      {book.totalPages ? <span className="rl-progress" aria-label={`${book.lastPage}/${book.totalPages}쪽`}><span style={{width: `${Math.min(100, Math.round(book.lastPage / book.totalPages * 100))}%`}}/></span> : null}
-    </button></li>)}</ul>
+      {book.totalPages ? <span className="rl-book-pages"><span className="rl-progress"><span style={{width: `${Math.min(100, Math.round(book.lastPage / book.totalPages * 100))}%`}}/></span><small>{book.lastPage}/{book.totalPages}쪽</small></span> : null}
+    </button>
+    <div className="rl-book-tools">
+      <button className="rl-icon-btn" aria-label={`『${book.title}』 정보 고치기`} title="책 정보 고치기" onClick={() => setFixing({book, remove: false})}><Pencil size={15}/></button>
+      <button className="rl-icon-btn" aria-label={`『${book.title}』 책장에서 빼기`} title="책장에서 빼기" onClick={() => setFixing({book, remove: true})}><Trash2 size={15}/></button>
+    </div></li>)}</ul>
       : <div className="rl-empty rl-empty-small"><BookOpen size={34}/><p>{shelf.books.length ? '이 칸에는 아직 책이 없어요.' : '첫 책을 꽂아 볼까요? 표지를 찍으면 책장에 예쁘게 꽂혀요.'}</p></div>}
+    {fixing && <EditBook book={fixing.book} startRemoving={fixing.remove} onClose={() => setFixing(null)} onSaved={() => {setFixing(null); void load();}} onDeleted={() => {setFixing(null); void load();}}/>}
     {adding && <AddBook onClose={() => setAdding(false)} onAdded={book => {setAdding(false); setView({name: 'book', id: book.id});}}/>}
   </main>;
 }
@@ -115,7 +121,7 @@ function AddBook({onClose, onAdded}: {onClose: () => void; onAdded: (book: Readi
 type Tab = 'entries' | 'bookmarks' | 'quotes' | 'berry' | 'share';
 function BookView({id, homework, onBack}: {id: string; homework: ReadingHomework | null; onBack: () => void}) {
   const [data, setData] = useState<BookResponse | null>(null), [error, setError] = useState(''), [tab, setTab] = useState<Tab>('entries');
-  const [draft, setDraft] = useState(''), [handing, setHanding] = useState(false), [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(''), [handing, setHanding] = useState(false), [editing, setEditing] = useState<'edit' | 'remove' | null>(null);
   const load = useCallback(async () => {try {setData(await call<BookResponse>(`books/${id}`)); setError('');} catch (cause) {setError(errorText(cause));}}, [id]);
   useEffect(() => {void load();}, [load]);
   if (!data) return <main className="rl-page"><button className="rl-back" onClick={onBack}><ArrowLeft size={17}/> 책장</button><div className="rl-loading">{error || <><LoaderCircle className="rl-spin" size={26}/> 책을 펼치는 중…</>}</div></main>;
@@ -138,7 +144,8 @@ function BookView({id, homework, onBack}: {id: string; homework: ReadingHomework
           {book.status !== 'done' && <button className="rl-btn rl-stamp" onClick={() => void setStatus('done')}><Check size={17}/> 다 읽었어요!</button>}
           {book.status === 'reading' && <button className="rl-btn" onClick={() => void setStatus('paused')}>잠깐 쉬기</button>}
           {book.status !== 'reading' && <button className="rl-btn" onClick={() => void setStatus('reading')}>다시 읽기</button>}
-          <button className="rl-btn rl-icon" aria-label="책 정보 고치기" onClick={() => setEditing(true)}><Pencil size={16}/></button>
+          <button className="rl-btn" onClick={() => setEditing('edit')}><Pencil size={16}/> 책 고치기</button>
+          <button className="rl-btn rl-btn-quiet" onClick={() => setEditing('remove')}><Trash2 size={16}/> 책장에서 빼기</button>
         </div>
         {book.status === 'done' && <div className="rl-done-stamp" aria-hidden="true">완독</div>}
       </div>
@@ -153,25 +160,32 @@ function BookView({id, homework, onBack}: {id: string; homework: ReadingHomework
     {tab === 'berry' && <BerryTalk book={book} messages={data.berry} left={data.berryLeft} onChange={(berry, berryLeft) => patch({berry, berryLeft})} onKeep={text => {setDraft(text); setTab('entries');}}/>}
     {tab === 'share' && <ShareBook book={book} entries={entries} onChange={next => patch({book: next})}/>}
     {handing && homework && <HandIn homework={homework} book={book} entries={entries} onClose={() => setHanding(false)}/>}
-    {editing && <EditBook book={book} onClose={() => setEditing(false)} onSaved={next => {patch({book: next}); setEditing(false);}} onDeleted={onBack}/>}
+    {editing && <EditBook book={book} startRemoving={editing === 'remove'} onClose={() => setEditing(null)} onSaved={next => {patch({book: next}); setEditing(null);}} onDeleted={onBack}/>}
   </main>;
 }
 
-function EditBook({book, onClose, onSaved, onDeleted}: {book: ReadingBook; onClose: () => void; onSaved: (book: ReadingBook) => void; onDeleted: () => void}) {
+function EditBook({book, startRemoving = false, onClose, onSaved, onDeleted}: {book: ReadingBook; startRemoving?: boolean; onClose: () => void; onSaved: (book: ReadingBook) => void; onDeleted: () => void}) {
   const [title, setTitle] = useState(book.title), [author, setAuthor] = useState(book.author), [total, setTotal] = useState(book.totalPages ? String(book.totalPages) : '');
-  const [file, setFile] = useState<File | null>(null), [kind, setKind] = useState(book.coverKind), [busy, setBusy] = useState(''), [error, setError] = useState(''), [confirm, setConfirm] = useState(false);
+  const [file, setFile] = useState<File | null>(null), [kind, setKind] = useState(book.coverKind), [busy, setBusy] = useState(''), [error, setError] = useState(''), [confirm, setConfirm] = useState(startRemoving);
+  const [startedOn, setStartedOn] = useState(book.startedOn);
   async function save(event: React.FormEvent) {
     event.preventDefault(); setBusy('저장하는 중…'); setError('');
     try {
-      let next = (await call<{book: ReadingBook}>(`books/${book.id}`, {method: 'PATCH', body: {title, author, totalPages: total || null}})).book;
+      let next = (await call<{book: ReadingBook}>(`books/${book.id}`, {method: 'PATCH', body: {title, author, totalPages: total || null, ...(startedOn !== book.startedOn ? {startedOn} : {})}})).book;
       if (file) next = await uploadCover(book.id, file, kind, value => setBusy(`표지를 올리는 중… ${Math.round(value * 100)}%`));
       onSaved(next);
     } catch (cause) {setError(errorText(cause)); setBusy('');}
   }
   async function remove() {setBusy('지우는 중…'); try {await call(`books/${book.id}`, {method: 'DELETE'}); onDeleted();} catch (cause) {setError(errorText(cause)); setBusy('');}}
+  if (startRemoving) return <Dialog title="책장에서 빼기" onClose={onClose} busy={!!busy}><div className="rl-confirm">
+    <p><strong>『{book.title}』</strong>을(를) 책장에서 뺄까요?</p><p>이 책에 남긴 기록·문장·책갈피도 모두 지워지고, 되돌릴 수 없어요. 이미 낸 숙제는 그대로 남아요.</p>
+    {error && <p className="rl-error" role="alert">{error}</p>}
+    <div className="rl-form-actions"><button type="button" className="rl-btn" disabled={!!busy} onClick={onClose}>그만두기</button><button type="button" className="rl-btn rl-danger" disabled={!!busy} onClick={() => void remove()}>{busy ? <LoaderCircle className="rl-spin" size={16}/> : <Trash2 size={16}/>} {busy || '정말 빼기'}</button></div>
+  </div></Dialog>;
   return <Dialog title="책 정보 고치기" onClose={onClose} busy={!!busy}><form className="rl-form" onSubmit={save}>
     <label>책 제목<input required maxLength={LIMITS.title} value={title} onChange={event => setTitle(event.target.value)}/></label>
     <div className="rl-row"><label>지은이<input maxLength={LIMITS.author} value={author} onChange={event => setAuthor(event.target.value)}/></label><label>전체 쪽수<input inputMode="numeric" value={total} onChange={event => setTotal(event.target.value.replace(/\D/g, '').slice(0, 4))}/></label></div>
+    <label>읽기 시작한 날<input type="date" required max={seoulToday()} value={startedOn} onChange={event => setStartedOn(event.target.value)}/></label>
     <label className="rl-file">표지 바꾸기<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={event => setFile(event.target.files?.[0] ?? null)}/></label>
     {file && <fieldset className="rl-chips"><legend>어떤 표지예요?</legend><button type="button" aria-pressed={kind === 'photo'} onClick={() => setKind('photo')}>책 표지 사진</button><button type="button" aria-pressed={kind === 'drawing'} onClick={() => setKind('drawing')}>내가 그린 표지</button></fieldset>}
     {error && <p className="rl-error" role="alert">{error}</p>}
@@ -204,7 +218,7 @@ function Entries({book, entries, draft, onDraftUsed, onChange, reload}: {book: R
   return <section className="rl-panel">
     <form className="rl-form rl-entry-form" onSubmit={save}>
       <div className="rl-kinds" role="radiogroup" aria-label="기록 종류">{ENTRY_KINDS.map(value => <button type="button" role="radio" aria-checked={kind === value} aria-label={`${KIND_LABELS[value]}: ${KIND_HINTS[value]}`} key={value} onClick={() => setKind(value)}><strong>{KIND_LABELS[value]}</strong><small>{KIND_HINTS[value]}</small></button>)}</div>
-      <div className="rl-row rl-pages"><label>몇 쪽부터<input inputMode="numeric" value={from} onChange={event => setFrom(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder={book.lastPage ? String(book.lastPage) : '1'}/></label><label>몇 쪽까지<input inputMode="numeric" value={to} onChange={event => setTo(event.target.value.replace(/\D/g, '').slice(0, 4))}/></label><label>날짜<input type="date" max={seoulToday()} value={date} onChange={event => setDate(event.target.value)}/></label></div>
+      <div className="rl-row rl-pages"><label>몇 쪽부터<input inputMode="numeric" value={from} onChange={event => setFrom(event.target.value.replace(/\D/g, '').slice(0, 4))} placeholder={book.lastPage ? `예) ${book.lastPage + 1}` : '예) 1'}/></label><label>몇 쪽까지<input inputMode="numeric" value={to} onChange={event => setTo(event.target.value.replace(/\D/g, '').slice(0, 4))}/></label><label>날짜<input type="date" max={seoulToday()} value={date} onChange={event => setDate(event.target.value)}/></label></div>
       <label className="rl-text">{KIND_HINTS[kind]}<textarea ref={box} rows={5} maxLength={LIMITS.entryText} value={text} onChange={event => setText(event.target.value)} placeholder={kind === 'explain' ? '이 부분을 친구에게 설명한다면?' : kind === 'imagine' ? '내가 주인공이라면 어떻게 했을까?' : '자유롭게 적어 봐요'}/><small>{text.length}/{LIMITS.entryText}</small></label>
       {error && <p className="rl-error" role="alert">{error}</p>}
       <div className="rl-form-actions">{editing && <button type="button" className="rl-btn" onClick={reset}>그만 고치기</button>}<button className="rl-btn rl-primary" disabled={busy || !text.trim()}>{busy ? <LoaderCircle className="rl-spin" size={17}/> : <Check size={17}/>} {editing ? '고친 기록 저장' : '기록 남기기'}</button></div>

@@ -45,10 +45,11 @@ export function bookInput(data: Data, today: string) {
   return {title: clean(data.title, '책 제목', LIMITS.title), author: clean(data.author, '지은이', LIMITS.author, true), totalPages, startedOn: day(data.startedOn, today)};
 }
 export function bookPatch(data: Data, today: string) {
-  const patch: {title?: string; author?: string; totalPages?: number | null; status?: BookStatus; finishedOn?: string | null} = {};
+  const patch: {title?: string; author?: string; totalPages?: number | null; status?: BookStatus; finishedOn?: string | null; startedOn?: string} = {};
   if ('title' in data) patch.title = clean(data.title, '책 제목', LIMITS.title);
   if ('author' in data) patch.author = clean(data.author, '지은이', LIMITS.author, true);
   if ('totalPages' in data) patch.totalPages = page(data.totalPages, '전체 쪽수');
+  if ('startedOn' in data) patch.startedOn = day(data.startedOn, today);
   if ('status' in data) {
     patch.status = pick(data.status, BOOK_STATUSES, '읽기 상태');
     patch.finishedOn = patch.status === 'done' ? day(data.finishedOn, today) : null;
