@@ -14,6 +14,13 @@ assert.deepEqual(cleanReport({flow: 'upload', stage: 'reserve', code: 'PLAN_STOR
 assert.equal(cleanReport({flow: 'login', stage: 'transfer', code: 'X'}), null);
 assert.equal(cleanReport({flow: 'upload', stage: 'code', code: 'X'}), null);
 assert.ok(cleanReport({flow: 'login', stage: 'code', code: 'invalid-code', httpStatus: 401}));
+// Homework check screen: only its own steps.
+assert.deepEqual(cleanReport({flow: 'teacher', stage: 'detail', code: 'INTERNAL_ERROR', httpStatus: 500, assignmentId: 'E747VSTVYYkfjKt8ijP9', role: 'teacher', message: 'class=dOonPQ9FBzI09J1NjBHi'}),
+  {flow: 'teacher', stage: 'detail', code: 'INTERNAL_ERROR', httpStatus: 500, assignmentId: 'E747VSTVYYkfjKt8ijP9', role: 'teacher', message: 'class=dOonPQ9FBzI09J1NjBHi'});
+assert.ok(cleanReport({flow: 'teacher', stage: 'list', code: 'Failed_to_fetch'}));
+assert.equal(cleanReport({flow: 'teacher', stage: 'transfer', code: 'X'}), null);
+assert.equal(cleanReport({flow: 'upload', stage: 'detail', code: 'X'}), null);
+assert.equal(cleanReport({flow: 'login', stage: 'classes', code: 'X'}), null);
 assert.equal(cleanReport({flow: 'login', stage: 'code', code: 'has space'}), null);
 assert.equal(cleanReport(null), null);
 assert.equal(cleanReport({flow: 'upload', stage: 'submit'}), null);
@@ -46,6 +53,7 @@ assert.equal(deviceLabel(''), '알 수 없음');
 // Admin filters: only known values pass.
 assert.deepEqual(cleanFilter(new URLSearchParams('from=2026-12-01&to=2026-12-07&code=UPLOAD_NETWORK&store=r2&flow=upload&stage=transfer&cancelled=1')),
   {from: '2026-12-01', to: '2026-12-07', code: 'UPLOAD_NETWORK', store: 'r2', flow: 'upload', stage: 'transfer', includeCancelled: true});
+assert.deepEqual(cleanFilter(new URLSearchParams('flow=teacher&stage=detail')), {flow: 'teacher', stage: 'detail'});
 assert.deepEqual(cleanFilter(new URLSearchParams("from=yesterday&code=a'b&store=s3&flow=x&stage=y")), {});
 assert.equal(kstDayStart('2026-12-06'), '2026-12-05T15:00:00.000Z');
 

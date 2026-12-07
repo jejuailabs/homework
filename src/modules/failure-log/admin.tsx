@@ -1,7 +1,7 @@
 'use client';
 import {useEffect, useState} from 'react';
 import {LoaderCircle} from 'lucide-react';
-import {FAILURE_RETENTION_DAYS, failureStages, failureStores, stageLabels, storeLabels, type FailureStage, type FailureStore} from './policy';
+import {FAILURE_RETENTION_DAYS, failureFlows, flowLabels, failureStages, failureStores, stageLabels, storeLabels, type FailureStage, type FailureStore} from './policy';
 import './styles.css';
 
 type Item = {
@@ -38,7 +38,7 @@ export default function AdminFailureLog({revision = 0}: {revision?: number}) {
     <div className="fl-filters">
       <label>시작일<input type="date" value={filter.from} onChange={e => set('from', e.target.value)}/></label>
       <label>종료일<input type="date" value={filter.to} onChange={e => set('to', e.target.value)}/></label>
-      <label>구분<select value={filter.flow} onChange={e => set('flow', e.target.value)}><option value="">전체</option><option value="login">로그인</option><option value="upload">숙제 올리기</option></select></label>
+      <label>구분<select value={filter.flow} onChange={e => set('flow', e.target.value)}><option value="">전체</option>{failureFlows.map(f => <option key={f} value={f}>{flowLabels[f]}</option>)}</select></label>
       <label>단계<select value={filter.stage} onChange={e => set('stage', e.target.value)}><option value="">전체</option>{failureStages.map(s => <option key={s} value={s}>{stageLabels[s]}</option>)}</select></label>
       <label>저장소<select value={filter.store} onChange={e => set('store', e.target.value)}><option value="">전체</option>{failureStores.map(s => <option key={s} value={s}>{storeLabels[s]}</option>)}</select></label>
       <label>오류 코드<select value={filter.code} onChange={e => set('code', e.target.value)}><option value="">전체</option>{filter.code && !data?.byCode.some(c => c.code === filter.code) && <option value={filter.code}>{filter.code}</option>}{data?.byCode.map(c => <option key={c.code} value={c.code}>{c.code} ({c.count})</option>)}</select></label>

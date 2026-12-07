@@ -1,10 +1,11 @@
 /**
- * Failure log: why a student's (or teacher's) sign-in or homework upload did not finish.
+ * Failure log: why a student's (or teacher's) sign-in or homework upload did not finish, and why a teacher's homework
+ * check screen (class list, homework list, submission status) did not open.
  * Pure rules shared by the browser, the server and the tests. Never holds file content, file names or login codes.
  */
 export const FAILURE_RETENTION_DAYS = 30;
-export const failureFlows = ['login', 'upload'] as const;
-export const failureStages = ['code', 'auth', 'session', 'prepare', 'reserve', 'transfer', 'submit'] as const;
+export const failureFlows = ['login', 'upload', 'teacher'] as const;
+export const failureStages = ['code', 'auth', 'session', 'prepare', 'reserve', 'transfer', 'submit', 'classes', 'list', 'detail'] as const;
 export const failureStores = ['r2', 'firebase', 'r2-fallback'] as const;
 export type FailureFlow = typeof failureFlows[number];
 export type FailureStage = typeof failureStages[number];
@@ -13,7 +14,13 @@ export type FailureStore = typeof failureStores[number];
 export const stageLabels: Record<FailureStage, string> = {
   code: '로그인 · 코드 확인', auth: '로그인 · 계정 연결', session: '로그인 · 세션 저장',
   prepare: '업로드 1 · 파일 준비', reserve: '업로드 2 · 업로드 예약', transfer: '업로드 3 · 파일 전송', submit: '업로드 4 · 제출 저장',
+  classes: '숙제 검사 · 학급 목록', list: '숙제 검사 · 과제 목록', detail: '숙제 검사 · 제출 현황',
 };
+/** Which steps belong to which flow; a report mixing them is dropped. */
+export const flowStages: Record<FailureFlow, readonly FailureStage[]> = {
+  login: ['code', 'auth', 'session'], upload: ['prepare', 'reserve', 'transfer', 'submit'], teacher: ['classes', 'list', 'detail'],
+};
+export const flowLabels: Record<FailureFlow, string> = {login: '로그인', upload: '숙제 올리기', teacher: '숙제 검사'};
 export const storeLabels: Record<FailureStore, string> = {r2: 'R2', firebase: '파이어베이스', 'r2-fallback': 'R2→파이어베이스 우회'};
 
 /** What the browser sends. Every field is optional except flow/stage/code; the server fills who it was from the session. */
@@ -33,7 +40,7 @@ export function cleanReport(raw: unknown): FailureReport | null {
   const value = raw as Record<string, unknown>;
   const flow = oneOf(failureFlows, value.flow), stage = oneOf(failureStages, value.stage), code = text(value.code, 64, /^[\w.:/\-]+$/);
   if (!flow || !stage || !code) return null;
-  if ((flow === 'login') !== ['code', 'auth', 'session'].includes(stage)) return null;
+  if (!flowStages[flow].includes(stage)) return null;
   const report: FailureReport = {flow, stage, code};
   // Free text is trimmed to one line; it is our own error message, never user input.
   const message = typeof value.message === 'string' ? value.message.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
