@@ -103,6 +103,7 @@ await import('../../modules/daily-quiz/run-tests.mjs');
 await import('../../modules/playground/run-tests.mjs');
 await import('../../modules/lesson-review/run-tests.mjs');
 await import('../../modules/inquiry/run-tests.mjs');
+await import('../../modules/failure-log/run-tests.mjs');
 await import('../../modules/teacher-notebook/run-tests.mjs');
 await import('../../modules/student-log/run-tests.mjs');
 await import('../../modules/reading-log/run-tests.mjs');

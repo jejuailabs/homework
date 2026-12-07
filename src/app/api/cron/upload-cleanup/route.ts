@@ -11,6 +11,7 @@ import {cleanupExpiredWorkspaceFiles} from '@/modules/teacher-workspace/server';
 import {rollupActivity} from '@/lib/server/activity';
 import {cleanupLessonReviewUploads} from '@/modules/lesson-review/uploads';
 import {compareAndRepair} from '@/modules/data-store/server';
+import {cleanupFailureLogs} from '@/modules/failure-log/server';
 export const runtime='nodejs',dynamic='force-dynamic',maxDuration=240;
 export async function GET(request:Request) {
   const secret=process.env.CRON_SECRET;if(!secret)return NextResponse.json({error:'예약 인증 설정이 필요해요.'},{status:503});
@@ -18,6 +19,7 @@ export async function GET(request:Request) {
   if(expected.length!==actual.length||!timingSafeEqual(expected,actual))return NextResponse.json({error:'인증이 필요해요.'},{status:401});
   try{return NextResponse.json({homework:await cleanupHomeworkUploads(),homeworkTrash:await purgeTrashedHomeworkFiles(),gallery:await cleanupExpiredExhibitionUploads(),materials:await cleanupExpiredAssignmentMaterials(),videos:await cleanupVideoJobs(),exports:await cleanupStorageExports(),playground:await cleanupPlayRooms(),workspace:await cleanupExpiredWorkspaceFiles(),lessonReview:await cleanupLessonReviewUploads(),
     // Screen-time summaries ride the nightly run; a failure here never undoes the cleanup above.
+    failureLogs:await cleanupFailureLogs().catch(()=>{console.error('Failure log cleanup deferred');return 'deferred';}),
     activity:await rollupActivity().catch(()=>{console.error('Activity rollup deferred');return 'deferred';}),
     // Firebase → Supabase move: Supabase is made to match Firestore again; a failure here never undoes the cleanup above.
     supabase:await compareAndRepair().catch(error=>{console.error('Supabase compare deferred',(error as Error).message);return 'deferred';})});}
