@@ -3,7 +3,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import Link from 'next/link';
 import {useSearchParams} from 'next/navigation';
 import {ArrowLeft, BookMarked, BookOpen, Bookmark, Camera, Check, Download, Flag, LoaderCircle, MessageCircleHeart, Mic, Pencil, Square, Plus, Printer, Quote, Send, Share2, Sparkles, Trash2, Wand2, X} from 'lucide-react';
-import {ENTRY_KINDS, LIMITS, POSTCARD_STYLES, homeworkText, seoulToday} from './policy';
+import {ENTRY_KINDS, LIMITS, POSTCARD_STYLES, VOICE_SECONDS, homeworkText, seoulToday} from './policy';
 import {KIND_HINTS, KIND_LABELS, ReadingError, STATUS_LABELS, call, daysBetween, pages, shortDate, spineColor, uploadCover} from './client';
 import {POSTCARD_THEMES, drawPostcard} from './postcard';
 import type {BerryMessage, BookResponse, BookStatus, EntryKind, PostcardStyle, ReadingBook, ReadingEntry, ReadingHomework, ReadingQuote, ShelfResponse} from './types';
@@ -120,7 +120,6 @@ function AddBook({onClose, onAdded}: {onClose: () => void; onAdded: (book: Readi
   </Dialog>;
 }
 
-const VOICE_SECONDS = 120;
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 type Tab = 'entries' | 'bookmarks' | 'quotes' | 'berry' | 'share';
@@ -251,7 +250,7 @@ function Entries({book, entries, draft, onDraftUsed, onChange, reload}: {book: R
         {voiceBusy && <span className="rl-voice-busy"><LoaderCircle className="rl-spin" size={15}/> {voiceBusy}</span>}
         {voice ? <span className="rl-voice-take"><audio controls src={voice.url}/><button type="button" className="rl-icon-btn" aria-label="녹음 빼기" onClick={dropVoice}><X size={15}/></button></span>
           : editing?.audio?.url && !removeAudio ? <span className="rl-voice-take"><audio controls preload="none" src={editing.audio.url}/><button type="button" className="rl-icon-btn" aria-label="녹음 빼기" onClick={() => setRemoveAudio(true)}><X size={15}/></button></span> : null}
-        <small>말하면 글로 옮겨 적어 줘요. 2분까지 녹음할 수 있고, 내 목소리는 나와 선생님만 들어요.</small>
+        <small>말하면 글로 옮겨 적어 줘요. 3분까지 녹음할 수 있고, 내 목소리는 나와 선생님만 들어요.</small>
         {recorder.problem && <p className="rl-error" role="alert"><strong>{micProblemText[recorder.problem].title}</strong><br/>{micProblemText[recorder.problem].steps[0]}</p>}
         {recorder.error && <p className="rl-error" role="alert">{recorder.error}</p>}
       </div>

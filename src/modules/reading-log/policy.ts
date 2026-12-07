@@ -8,6 +8,8 @@ export const BOOK_STATUSES: BookStatus[] = ['reading', 'done', 'paused'];
 export const POSTCARD_STYLES: PostcardStyle[] = ['sunny', 'forest', 'sea', 'night'];
 export const BERRY_MODES: BerryMode[] = ['ask', 'imagine', 'recall'];
 export const COVER_TYPES = ['image/jpeg', 'image/webp'] as const;
+/** A spoken reading record: up to 3 minutes of 16 kHz mono WAV. */
+export const VOICE_SECONDS = 180, VOICE_MAX_BYTES = 44 + 16_000 * 2 * VOICE_SECONDS;
 export const VOICE_ONLY_TEXT = '(목소리로 남긴 기록)';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 

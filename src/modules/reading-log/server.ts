@@ -8,11 +8,11 @@ import {ApiError, canManageClass} from '@/lib/server/policy';
 import {stableReadUrl} from '@/lib/server/signed-urls';
 import {createUploadTransfer} from '@/lib/server/upload-transfer';
 import {assignmentSubmissionType} from '@/lib/assignment-submission';
-import {COVER_TYPES, LIMITS, ReadingInputError, bookInput, bookPatch, bookmarkInput, entryInput, quoteInput, readSettings, seoulToday, settingsInput} from './policy';
+import {COVER_TYPES, LIMITS, ReadingInputError, VOICE_MAX_BYTES, bookInput, bookPatch, bookmarkInput, entryInput, quoteInput, readSettings, seoulToday, settingsInput} from './policy';
 import {talkToBerry} from './berry';
 import {runMeteredAi} from '@/lib/server/ai';
 import {AiError, providerFailure, readBoundedJson} from '@/lib/server/ai-policy';
-import {SPEECH_MAX_BYTES, speechTranscript, speechWavSeconds} from '@/modules/speech-studio/policy';
+import {speechTranscript, speechWavSeconds} from '@/modules/speech-studio/policy';
 import {createHash} from 'node:crypto';
 import type {BerryMessage, Bookmark, BookResponse, CoverKind, ExhibitState, PublicShelf, ReadingBook, ReadingEntry, ReadingHomework, ReadingQuote, ReadingSettings, ShelfResponse, TeacherOverview, TeacherStudentDetail} from './types';
 
@@ -254,7 +254,7 @@ async function checkVoice(voiceRef: FirebaseFirestore.DocumentReference) {
 /** The recording goes from the browser straight to storage; the server only reads it back to transcribe. */
 async function startVoice(request: Request, scope: StudentScope, bookId: string, data: Data) {
   const {ref} = await ownBook(scope, bookId), size = Number(data.size);
-  if (!Number.isInteger(size) || size < 44 || size > SPEECH_MAX_BYTES) throw new ApiError(400, '녹음은 2분 안으로 해 주세요.', 'AUDIO_TOO_LONG');
+  if (!Number.isInteger(size) || size < 44 || size > VOICE_MAX_BYTES) throw new ApiError(400, '녹음은 3분 안으로 해 주세요.', 'AUDIO_TOO_LONG');
   const voiceRef = ref.collection('audioUploads').doc(), path = `reading-log/${scope.classId}/${scope.studentId}/${ref.id}/voice/${voiceRef.id}.wav`;
   const transfer = await createUploadTransfer(path, 'audio/wav', size, request.headers.get('origin') || new URL(request.url).origin);
   await voiceRef.set({path, size, createdAt: now()});
@@ -269,7 +269,7 @@ async function transcribeVoice(scope: StudentScope, bookId: string, uploadId: st
   try {audio = new Uint8Array((await bucket().file(String(pending.path)).download())[0]);}
   catch {throw new ApiError(409, '녹음이 다 올라가지 않았어요. 다시 시도해 주세요.', 'UPLOAD_INCOMPLETE');}
   let seconds: number;
-  try {if (audio.length !== pending.size) throw new Error('size'); seconds = speechWavSeconds(audio);}
+  try {if (audio.length !== pending.size) throw new Error('size'); seconds = speechWavSeconds(audio, VOICE_MAX_BYTES);}
   catch {throw new ApiError(400, '녹음 파일을 읽지 못했어요. 다시 녹음해 주세요.', 'AUDIO_INVALID');}
   if (!process.env.OPENAI_API_KEY?.trim()) throw new AiError(503, '지금은 글로 옮기지 못해요. 녹음은 남겨 두고 직접 적어 주세요.', 'AI_NOT_CONFIGURED');
   const model = process.env.READING_TRANSCRIBE_MODEL?.trim() || process.env.SPEECH_TRANSCRIBE_MODEL?.trim() || 'gpt-transcribe';
