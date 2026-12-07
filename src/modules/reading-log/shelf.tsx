@@ -104,8 +104,8 @@ function AddBook({onClose, onAdded}: {onClose: () => void; onAdded: (book: Readi
   }
   return <Dialog title="새 책 꽂기" onClose={onClose} busy={!!busy}>
     <form className="rl-form" onSubmit={submit}>
-      <label className="rl-cover-pick">{preview ? <img src={preview} alt="고른 표지"/> : <span><Camera size={30}/>표지 찍기 · 고르기</span>}
-        <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={event => setFile(event.target.files?.[0] ?? null)} disabled={!!busy}/></label>
+      <label className="rl-cover-pick">{preview ? <img src={preview} alt="고른 표지"/> : <span><Camera size={30}/>표지 사진 고르기</span>}
+        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => setFile(event.target.files?.[0] ?? null)} disabled={!!busy}/></label>
       {file && <fieldset className="rl-chips"><legend>어떤 표지예요?</legend>
         <button type="button" aria-pressed={kind === 'photo'} onClick={() => setKind('photo')}>책 표지 사진</button>
         <button type="button" aria-pressed={kind === 'drawing'} onClick={() => setKind('drawing')}>내가 그린 표지</button>
@@ -190,7 +190,7 @@ function EditBook({book, startRemoving = false, onClose, onSaved, onDeleted}: {b
     <label>책 제목<input required maxLength={LIMITS.title} value={title} onChange={event => setTitle(event.target.value)}/></label>
     <div className="rl-row"><label>지은이<input maxLength={LIMITS.author} value={author} onChange={event => setAuthor(event.target.value)}/></label><label>전체 쪽수<input inputMode="numeric" value={total} onChange={event => setTotal(event.target.value.replace(/\D/g, '').slice(0, 4))}/></label></div>
     <label>읽기 시작한 날<input type="date" required max={seoulToday()} value={startedOn} onChange={event => setStartedOn(event.target.value)}/></label>
-    <label className="rl-file">표지 바꾸기<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={event => setFile(event.target.files?.[0] ?? null)}/></label>
+    <label className="rl-file">표지 바꾸기<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event => setFile(event.target.files?.[0] ?? null)}/></label>
     {file && <fieldset className="rl-chips"><legend>어떤 표지예요?</legend><button type="button" aria-pressed={kind === 'photo'} onClick={() => setKind('photo')}>책 표지 사진</button><button type="button" aria-pressed={kind === 'drawing'} onClick={() => setKind('drawing')}>내가 그린 표지</button></fieldset>}
     {error && <p className="rl-error" role="alert">{error}</p>}
     <button className="rl-btn rl-primary rl-wide" disabled={!!busy}>{busy || '저장하기'}</button>
