@@ -21,6 +21,7 @@ import {AssignmentMaterials, AssignmentMaterialEditor} from "./assignment-materi
 import type {AssignmentMaterial} from "@/lib/assignment-materials";
 import {classMetadataFetch} from '@/lib/class-metadata-cache';
 import {countUsageOnce} from "@/lib/usage-beacon";
+import {reportFailure} from "@/modules/failure-log/client";
 import VoiceButton from "@/modules/attachments/voice-button";
 type Status = "pending" | "submitted" | "done" | "revision";
 type Classroom = {id: string; name: string; grade: number; year: number; studentCount: number};
@@ -35,6 +36,13 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Error(body.code || "request_failed"), {status: response.status});
   return body as T;
+}
+
+/** The banner only says "connection lost"; the failure log keeps the real reason (status, code) for operators. */
+function reportCheckFailure(stage: "classes" | "list" | "detail", cause: unknown, ids: {classId?: string; assignmentId?: string} = {}) {
+  const error = cause as {name?: string; message?: string; status?: number};
+  if (error?.name === "AbortError") return;
+  reportFailure({flow: "teacher", stage, role: "teacher", code: error?.message || error?.name || "UNKNOWN", ...(error?.status ? {httpStatus: error.status} : {}), ...(ids.assignmentId ? {assignmentId: ids.assignmentId} : {}), ...(ids.classId ? {message: `class=${ids.classId}`} : {})});
 }
 
 function Modal({title, children, onClose, busy = false, drawer = false}: {title: string; children: ReactNode; onClose: () => void; busy?: boolean; drawer?: boolean}) {
@@ -120,7 +128,7 @@ function TeacherWorkspace({entry}: {entry: WorkspaceEntry}) {
 
   const loadClasses = useCallback(async () => {
     try {const result = await request<{classes: Classroom[]}>("/api/classes"); setClasses(result.classes); setClassId(previous => result.classes.some(value => value.id === previous) ? previous : result.classes.find(value => value.id === entry.classId)?.id || result.classes[0]?.id || ""); setError("");}
-    catch {setError(t("common.networkError"));} finally {setLoading(false);}
+    catch (cause) {reportCheckFailure("classes", cause); setError(t("common.networkError"));} finally {setLoading(false);}
   }, [t, entry.classId]);
   useEffect(() => {void loadClasses();}, [loadClasses]);
   useEffect(() => {
@@ -138,7 +146,7 @@ function TeacherWorkspace({entry}: {entry: WorkspaceEntry}) {
         if (entry.assignmentId && entry.classId === classId) {setSelectedId(entry.assignmentId); setVisibilityView(tasks.assignments.find(task => task.id === entry.assignmentId)?.visibility === "hidden" ? "hidden" : "visible");}
       }
       setError("");
-    }).catch(cause => {if (cause.name !== "AbortError") setError(t("common.networkError"));}).finally(() => {if (!controller.signal.aborted) setLoadingList(false);});
+    }).catch(cause => {if (cause.name !== "AbortError") {reportCheckFailure("list", cause, {classId}); setError(t("common.networkError"));}}).finally(() => {if (!controller.signal.aborted) setLoadingList(false);});
     return () => controller.abort();
   }, [classId, refresh, t, entry.assignmentId, entry.classId, synchronizeAssignment]);
   useEffect(() => {
@@ -158,7 +166,7 @@ function TeacherWorkspace({entry}: {entry: WorkspaceEntry}) {
         const student = result.students.find(value => value.id === entry.studentId && (!result.assignment.targetStudentIds || result.assignment.targetStudentIds.includes(value.id)));
         if (student) {setReviewStudent(student); setFeedback(result.submissions.find(value => value.studentId === student.id)?.feedback || ""); setFormError(""); setStaleReview(false);}
       }
-    }).catch(cause => {if (cause.name !== "AbortError") setError(t("common.networkError"));}).finally(() => {if (!controller.signal.aborted) setLoadingDetail(false);});
+    }).catch(cause => {if (cause.name !== "AbortError") {reportCheckFailure("detail", cause, {classId, assignmentId: selectedId}); setError(t("common.networkError"));}}).finally(() => {if (!controller.signal.aborted) setLoadingDetail(false);});
     return () => controller.abort();
   }, [selectedId, loadingList, classId, t, entry.assignmentId, entry.status, entry.classId, entry.studentId, synchronizeAssignment]);
   useEffect(() => {

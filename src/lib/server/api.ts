@@ -28,6 +28,8 @@ import {companionProfile} from '@/modules/my-space/profile';
 import {ownedItems, roomCompanionAppearance} from '@/modules/my-space/policy';
 import {personalExhibition} from '@/modules/personal-exhibition/identity';
 import {assignmentVisibility, assertAssignmentVisible} from './assignment-visibility-policy';
+import {logServerFailure} from '@/modules/failure-log/server';
+import {normalizeCode} from '@/modules/failure-log/policy';
 import {createLinkedRooms, resyncHomeworkRooms, setSyncedWithdrawn, syncSubmission} from './homework-sync';
 import {studentNews, studentSeen} from './student-news';
 import {newAssignmentIds} from '../student-news';
@@ -571,6 +573,12 @@ async function adminOperations(request: Request) {
   });
 }
 
+/** The homework check screen's reads; an unexpected failure there is kept in the failure log with its real cause. */
+const teacherCheckStages: Record<string, 'classes' | 'list' | 'detail'> = {classes: 'classes', assignments: 'list', assignment: 'detail'};
+const serverErrorCode = (error: unknown) => normalizeCode(String((error as {code?: unknown}).code ?? (error as Error)?.name ?? 'INTERNAL'));
+/** One short line of the cause, with addresses and long tokens removed (no URLs, keys or student content). */
+const serverErrorLine = (error: unknown) => String((error as Error)?.message ?? '').replace(/https?:\/\/\S+/g, '[url]').replace(/[A-Za-z0-9_\-]{40,}/g, '[…]').replace(/\s+/g, ' ').slice(0, 200);
+
 export async function handle(request: Request, operation: string, parameter?: string, secondaryParameter?: string) {
   try {
     if (!['GET', 'HEAD'].includes(request.method)) assertOrigin(request);
@@ -603,6 +611,8 @@ export async function handle(request: Request, operation: string, parameter?: st
     if (error instanceof RangeError) return json({ error: '날짜를 확인해 주세요.', code: 'INVALID_DATE' }, 400);
     // Do not log credentials, tokens, file URLs, student answers, or SDK error payloads.
     console.error('API operation failed', operation, (error as { code?: string }).code ?? 'INTERNAL');
+    const checkStage = teacherCheckStages[operation];
+    if (checkStage && request.method === 'GET') after(() => logServerFailure({flow: 'teacher', stage: checkStage, code: serverErrorCode(error), message: serverErrorLine(error), httpStatus: 500, ...(operation === 'assignment' && parameter ? {assignmentId: parameter} : {})}));
     return json({ error: '요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.', code: 'INTERNAL_ERROR' }, 500);
   }
 }
