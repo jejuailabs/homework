@@ -53,6 +53,11 @@
 .rl-status-paused{background:var(--surface-alt);color:var(--muted)}
 .rl-progress{display:block;height:6px;border-radius:999px;background:var(--border);overflow:hidden}
 .rl-progress span{display:block;height:100%;background:var(--accent)}
+.rl-book-pages{display:flex;align-items:center;gap:6px}.rl-book-pages .rl-progress{flex:1}.rl-book-pages small{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.rl-shelf-item{position:relative}
+.rl-book-tools{position:absolute;top:6px;right:6px;display:flex;gap:2px;padding:2px;border-radius:10px;background:color-mix(in srgb,var(--surface) 88%,transparent);box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.rl-book-tools .rl-icon-btn{width:30px;height:30px}
+.rl-btn-quiet{color:var(--muted)}.rl-btn-quiet:hover:not(:disabled){border-color:var(--danger);color:var(--danger)}
 
 .rl-homework{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;border-radius:16px;border:1px dashed var(--accent);background:var(--accent-soft)}
 .rl-homework>div{flex:1 1 220px;display:grid;gap:2px}.rl-homework span{font-size:13px;color:var(--muted)}
@@ -69,9 +74,10 @@
 .rl-done-stamp{position:absolute;top:0;right:0;transform:rotate(12deg);padding:6px 14px;border:4px double var(--coral);border-radius:12px;color:var(--coral);font-weight:900;font-size:22px;opacity:.85}
 .rl-recall{display:flex;gap:10px;padding:12px 16px;border-radius:16px;background:var(--surface-alt)}
 .rl-recall p{margin:4px 0 0;color:var(--muted);white-space:pre-wrap}
-.rl-tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--border)}
+.rl-tabs{display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;border-bottom:1px solid var(--border)}
 .rl-tabs button{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border:0;border-bottom:3px solid transparent;background:none;color:var(--muted);font:inherit;font-weight:800;cursor:pointer;margin-bottom:-1px}
 .rl-tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--accent)}
+.rl-tabs::-webkit-scrollbar{display:none}
 .rl-tabs span{padding:0 7px;border-radius:999px;background:var(--surface-alt);font-size:12px}
 .rl-panel{display:grid;gap:14px}
 
