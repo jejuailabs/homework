@@ -113,6 +113,7 @@ await import('../../modules/sketchbook/run-tests.mjs');
 await import('../../modules/speech-studio/run-tests.mjs');
 await import('../../modules/berry-connector/run-tests.mjs');
 await import('../../modules/curriculum/run-tests.mjs');
+await import('../../modules/pyeongeo-studio/run-tests.mjs');
 await import('../../modules/attachments/run-tests.mjs');
 await import('../../modules/data-store/run-tests.mjs');
 
