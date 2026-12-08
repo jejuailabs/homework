@@ -2,10 +2,11 @@ import 'server-only';
 import {NextResponse} from 'next/server';
 import {assertOrigin, requireTeacher} from '@/lib/server/auth';
 import {ApiError} from '@/lib/server/policy';
-import {attachmentsAvailable, teacherAiText} from '@/modules/attachments/server';
+import {attachmentTexts, attachmentsAvailable, teacherAiText} from '@/modules/attachments/server';
 import {workspaceAllowed} from '@/modules/teacher-workspace/policy';
-import {generate} from './generate';
-import {StudioInputError, requestInput} from './policy';
+import {runAction} from './actions';
+import {MAX_FILE_IDS} from './plan';
+import {StudioInputError} from './policy';
 
 /**
  * 평어생성기 HTTP 경계. 시험 중이라 관리자와 PYEONGEO_STUDIO_ALLOW(쉼표로 나눈 이메일·uid)에 든 계정만 연다.
@@ -30,11 +31,12 @@ export async function handlePyeongeoStudio(request: Request, segments: string[])
     // 메뉴 표시용: 열린 계정인지만 알려 준다.
     if (request.method === 'GET' && action === 'status' && segments.length === 1) return json({available: open, ai: open && attachmentsAvailable()});
     if (!open) throw new ApiError(403, '아직 준비 중인 기능이에요.', 'STUDIO_CLOSED');
-    if (request.method === 'POST' && action === 'generate' && segments.length === 1) {
+    if (request.method === 'POST' && segments.length === 1) {
       if (!attachmentsAvailable()) throw new ApiError(503, '평어를 지금은 만들 수 없어요.', 'AI_UNAVAILABLE');
-      const value = requestInput(await input(request));
-      const result = await generate(value, (instructions, material, options) => teacherAiText(ctx.uid, 'pyeongeo-studio', instructions, material, options));
-      return json(result);
+      const result = await runAction(action, await input(request),
+        (instructions, material, options) => teacherAiText(ctx.uid, `pyeongeo-studio-${action}`, instructions, material, options),
+        async ids => (await attachmentTexts(ctx.uid, ids, MAX_FILE_IDS)).map(file => ({name: file.name, text: file.text})));
+      if (result) return json(result);
     }
     throw new ApiError(404, '찾을 수 없어요.');
   } catch (error) {

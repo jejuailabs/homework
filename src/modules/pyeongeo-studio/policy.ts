@@ -13,7 +13,7 @@ const fail = (message: string): never => {throw new StudioInputError(message);};
 
 /** NEIS는 글자가 아니라 바이트를 센다: 한글 3, 영문·숫자·공백 1, 엔터 1 (기재요령 150쪽). */
 export const neisBytes = (text: string) => {let bytes = 0; for (const ch of text.replace(/\r\n?/g, '\n')) bytes += ch.codePointAt(0)! < 128 ? 1 : 3; return bytes;};
-const clean = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
+export const clean = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const LEVELS: Level[] = ['high', 'mid', 'low'];
 
 /** 화면이 보낸 값을 서버가 믿을 수 있는 모양으로 줄인다. 성취기준이 자료에 있는지는 catalog가 따로 본다. */
@@ -46,7 +46,7 @@ export function requestInput(value: Record<string, unknown>): GenerateRequest {
 }
 
 // ── 지시문 ──────────────────────────────────────────────────────────────
-const COMMON_RULES = [
+export const COMMON_RULES = [
   'Never write, even if the input mentions it (2026 기재요령): contests or awards (대회, 수상, 상장, 표창); language or certification tests and licences (토익, 한자능력검정, 급수, 자격증); papers, books, patents; study abroad; parents\' jobs or social status; scholarships; names of universities, institutions, companies, brands or instructors; private tutoring (학원, 과외, 학습지); scores, ranks or comparisons with classmates (점수, 등수, 1등).',
   'Never write a negative judgement or a fault: no 부족, 미흡, 산만, 문제, 못함, 떨어짐, 게으름. For a lower level, write what the student can do now, the effort shown and the next step of growth.',
   'No superlatives or inflated praise (탁월, 완벽, 최고, 독보적, 매우 우수, 천재). No exclamation marks, emoji or quotation marks. No stock phrases such as 교우 관계가 원만함 or 매사에 성실함 unless a keyword says so.',
@@ -55,7 +55,7 @@ const COMMON_RULES = [
   'Every student must read differently: vary the opening, the order of points and the verbs. Do not reuse any sentence listed under "이미 쓴 문장", and do not start two students the same way.',
   'When several candidates are asked for one student, make them clearly different from each other (different focus or order), not small rewordings.',
 ];
-const SUBJECT_LEVELS = [
+export const SUBJECT_LEVELS = [
   'Level guide for 교과 평어 (성취수준). 상: the student does what the standard asks accurately and independently and extends it (explains in own words, applies to a new situation, helps others); words like 정확하게, 스스로, 자신의 말로 설명함, 다른 상황에 적용함. 중: the student does the core of the standard; words like ~할 수 있음, 바르게, 차근차근. 하: the student does the basic part of the standard with support and is growing; words like 도움을 받아, 기본적인, 꾸준히 연습하여, 점차, ~하려고 노력함. Never use 상-words for 하 or 하-words for 상.',
   'Write about the selected 성취기준 in plain classroom terms (what the student did and can do), not by quoting the standard sentence word for word, and never write the code. Do not write the subject name.',
 ];

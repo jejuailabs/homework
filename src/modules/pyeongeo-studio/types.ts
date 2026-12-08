@@ -50,3 +50,20 @@ export type GenerateResponse = {results: GenerateResult[]; missing: string[]};
 export type Severity = 'block' | 'warn';
 export type Finding = {rule: string; severity: Severity; message: string};
 export type Similarity = {with: string; score: number; phrases: string[]};
+
+/** 수행평가 계획 문서에서 읽은 평가 한 건. 교사가 화면에서 고칠 수 있다. */
+export type PlanItem = {
+  id: string;
+  subject: string;
+  /** 평가 이름 (예: 설명하는 글 쓰기) */
+  title: string;
+  /** 관련 성취기준 문장 */
+  standard: string;
+  /** 평가 방법·학습지 활동 */
+  method: string;
+  /** 채점 기준 상·중·하 설명 */
+  criteria: Record<Level, string>;
+};
+/** 평가 한 건의 수준별 문장 묶음 */
+export type Bank = Partial<Record<Level, string[]>>;
+export const BANK_SIZE = 16;
