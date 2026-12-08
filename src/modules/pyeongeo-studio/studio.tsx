@@ -3,34 +3,32 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {Check, CircleAlert, ClipboardList, Copy, Download, LoaderCircle, RotateCcw, Sparkles, Trash2, TriangleAlert, Users, X} from 'lucide-react';
 import {SOURCE_NOTE, STANDARDS, TRAITS, subjectTraits, subjectsOf} from './catalog';
 import {BATCH, BYTE_PRESETS, MAX_BYTES, MAX_KEYWORDS, MAX_NOTE, MAX_STANDARDS, MAX_STUDENTS, MIN_BYTES, classSimilarity, inspect, isDuplicate, isSimilar, neisBytes, parseRoster, toCsv} from './policy';
-import {KIND_LABELS, LEVEL_LABELS, type Finding, type GenerateResponse, type Kind, type Level} from './types';
+import {PlanBanks, PlanSource, postJson} from './plan-panel';
+import {KIND_LABELS, LEVEL_LABELS, type Bank, type Finding, type GenerateResponse, type Kind, type Level, type PlanItem} from './types';
 import './styles.css';
 
 type Row = {id: string; name: string; level: Level; keywords: string[]; note: string};
 type Draft = {candidates: string[]; pick: number; text: string; confirmed: boolean; at: number};
-type Saved = {kind: Kind; band: string; subject: string; codes: string[]; targetBytes: number; candidates: number; extra: string; rows: Row[]; drafts: Record<string, Draft>};
+type Source = 'standards' | 'plan';
+type Saved = {kind: Kind; source: Source; band: string; subject: string; codes: string[]; items: PlanItem[]; banks: Record<string, Bank>; targetBytes: number; candidates: number; extra: string; rows: Row[]; drafts: Record<string, Draft>};
 const STORE = 'pyeongeo-studio:v1', LEVELS: Level[] = ['high', 'mid', 'low'], PARALLEL = 2;
 const rowsOf = (count: number, old: Row[] = []): Row[] => Array.from({length: count}, (_, index) => old[index] ?? {id: String(index + 1), name: '', level: 'mid', keywords: [], note: ''});
 const firstSentence = (text: string) => text.split(/(?<=[.])\s+/)[0]?.slice(0, 200) ?? '';
-const fresh = (): Saved => ({kind: 'subject', band: STANDARDS.bands.at(-1)?.band ?? '', subject: '', codes: [], targetBytes: 900, candidates: 2, extra: '', rows: rowsOf(25), drafts: {}});
+const fresh = (): Saved => ({kind: 'subject', source: 'standards', items: [], banks: {}, band: STANDARDS.bands.at(-1)?.band ?? '', subject: '', codes: [], targetBytes: 900, candidates: 2, extra: '', rows: rowsOf(25), drafts: {}});
 
-async function post(endpoint: string, body: object): Promise<GenerateResponse> {
-  const response = await fetch(endpoint, {method: 'POST', cache: 'no-store', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || '잠시 후 다시 시도해 주세요.');
-  return data as GenerateResponse;
-}
 
 /**
  * 평어생성기(일반형): 성취기준·수준·키워드 → 반 전체 초안 → 규칙 검사·중복도 → 교사 확정 → 복사·엑셀.
- * 학생 이름은 이 기기(브라우저)에만 남고 서버로 가지 않는다.
+ * 교과 평어는 수행평가 계획 문서로도 만든다: 평가마다 상·중·하 문장 은행 → 학생에게 겹치지 않게 나눠 주기.
+ * 학생 이름은 이 기기(브라우저)에만 남고 서버로 가지 않는다. `endpoint`는 API 바탕 주소(/generate·/plan·/bank).
  */
-export default function PyeongeoStudio({endpoint}: {endpoint: string}) {
+export default function PyeongeoStudio({endpoint, uploads}: {endpoint: string; uploads: boolean}) {
   const [state, setState] = useState<Saved>(fresh), [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState<{done: number; total: number} | null>(null), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [rosterOpen, setRosterOpen] = useState(false), [rosterText, setRosterText] = useState('');
   const [filter, setFilter] = useState<'all' | 'fix' | 'similar' | 'open'>('all'), [redoing, setRedoing] = useState<string | null>(null);
-  const {kind, band, subject, codes, targetBytes, candidates, extra, rows, drafts} = state;
+  const {kind, source, band, subject, codes, items, banks, targetBytes, candidates, extra, rows, drafts} = state;
+  const planMode = kind === 'subject' && source === 'plan';
   const patch = (next: Partial<Saved>) => setState(old => ({...old, ...next}));
   const patchRow = (id: string, next: Partial<Row>) => setState(old => ({...old, rows: old.rows.map(row => row.id === id ? {...row, ...next} : row)}));
   const patchDraft = (id: string, next: Partial<Draft>) => setState(old => old.drafts[id] ? {...old, drafts: {...old.drafts, [id]: {...old.drafts[id], ...next}}} : old);
@@ -45,12 +43,13 @@ export default function PyeongeoStudio({endpoint}: {endpoint: string}) {
   const suggestions = useMemo(() => kind === 'subject' ? [{label: subject || '교과', traits: subjectTraits(subject)}] : TRAITS.behavior.map(item => ({label: item.label, traits: item.traits})), [kind, subject]);
   const names = useMemo(() => rows.map(row => row.name).filter(Boolean), [rows]);
   const ready = kind === 'behavior' || codes.length > 0;
+  const checkSubject = planMode ? '' : subject;
 
   const checks = useMemo(() => {
     const out = new Map<string, Finding[]>();
-    for (const row of rows) {const draft = drafts[row.id]; if (draft) out.set(row.id, inspect(draft.text, {kind, level: row.level, targetBytes, subject, names}));}
+    for (const row of rows) {const draft = drafts[row.id]; if (draft) out.set(row.id, inspect(draft.text, {kind, level: row.level, targetBytes, subject: checkSubject, names}));}
     return out;
-  }, [rows, drafts, kind, targetBytes, subject, names]);
+  }, [rows, drafts, kind, targetBytes, checkSubject, names]);
   const similarity = useMemo(() => classSimilarity(rows.filter(row => drafts[row.id]).map(row => ({id: row.id, text: drafts[row.id].text}))), [rows, drafts]);
   const made = rows.filter(row => drafts[row.id]), confirmed = made.filter(row => drafts[row.id].confirmed);
   const toFix = made.filter(row => checks.get(row.id)?.some(item => item.severity === 'block'));
@@ -73,7 +72,7 @@ export default function PyeongeoStudio({endpoint}: {endpoint: string}) {
     for (let start = 0; start < groups.length; start += PARALLEL) {
       await Promise.all(groups.slice(start, start + PARALLEL).map(async group => {
         try {
-          const result = await post(endpoint, {...settingsBody(), students: group.map(studentBody), avoid: written.slice(-20), nonce: String(Date.now())});
+          const result = await postJson<GenerateResponse>(`${endpoint}/generate`, {...settingsBody(), students: group.map(studentBody), avoid: written.slice(-20), nonce: String(Date.now())});
           setState(old => {
             const next = {...old.drafts};
             for (const item of result.results) next[item.id] = {candidates: item.candidates, pick: 0, text: item.candidates[0], confirmed: false, at: Date.now()};
@@ -93,7 +92,7 @@ export default function PyeongeoStudio({endpoint}: {endpoint: string}) {
     setRedoing(row.id); setError('');
     try {
       const others = made.filter(item => item.id !== row.id).map(item => firstSentence(drafts[item.id].text));
-      const result = await post(endpoint, {...settingsBody(), students: [studentBody(row)], avoid: [...(drafts[row.id]?.candidates ?? []).map(firstSentence), ...others].slice(-20), nonce: String(Date.now())});
+      const result = await postJson<GenerateResponse>(`${endpoint}/generate`, {...settingsBody(), students: [studentBody(row)], avoid: [...(drafts[row.id]?.candidates ?? []).map(firstSentence), ...others].slice(-20), nonce: String(Date.now())});
       const item = result.results[0];
       if (!item) throw new Error('다시 만들지 못했어요.');
       setState(old => ({...old, drafts: {...old.drafts, [row.id]: {candidates: item.candidates, pick: 0, text: item.candidates[0], confirmed: false, at: Date.now()}}}));
@@ -101,6 +100,11 @@ export default function PyeongeoStudio({endpoint}: {endpoint: string}) {
     finally {setRedoing(null);}
   }
 
+  /** 문장 은행을 학생에게 나눠 준 결과를 초안으로 넣는다. 확정은 4단계에서 학생별로. */
+  function assigned(list: {id: string; text: string}[], name: string) {
+    setState(old => ({...old, subject: name, drafts: Object.fromEntries(list.filter(item => item.text).map(item => [item.id, {candidates: [item.text], pick: 0, text: item.text, confirmed: false, at: Date.now()}]))}));
+    setNotice(`${name} 평어를 ${list.length}명에게 나눠 줬어요. 아래에서 읽고 확정해 주세요.`);
+  }
   function applyRoster() {
     const list = parseRoster(rosterText);
     if (!list.length) return;
@@ -144,16 +148,18 @@ export default function PyeongeoStudio({endpoint}: {endpoint: string}) {
     <header className="pys-head">
       <div>
         <h2>평어생성기 <small>시험판</small></h2>
-        <p>성취기준과 수준, 키워드만 고르면 반 전체 평어 초안을 만들어요. 학생 이름은 이 기기에만 남고 AI에는 번호만 가요.</p>
+        <p>성취기준이나 우리 학년 수행평가 계획으로 반 전체 평어 초안을 만들어요. 학생 이름은 이 기기에만 남고 AI에는 번호만 가요.</p>
       </div>
       <button type="button" className="button" onClick={reset}><RotateCcw size={15}/>새로 시작</button>
     </header>
-    <p className="pys-rule"><CircleAlert size={16}/>2026 기재요령: AI가 만든 글을 <b>그대로</b> 생활기록부에 넣으면 안 돼요. 초안마다 읽고 고친 뒤 <b>확정</b>해야 내보낼 수 있어요.</p>
+    <p className="pys-rule"><CircleAlert size={16}/><span>2026 기재요령: AI가 만든 글을 <b>그대로</b> 생활기록부에 넣으면 안 돼요. 초안마다 읽고 고친 뒤 <b>확정</b>해야 내보낼 수 있어요.</span></p>
 
     <section className="pys-card">
       <h3><span>1</span>무엇을 쓸까요</h3>
       <div className="pys-seg" role="tablist">{(['subject', 'behavior'] as Kind[]).map(item => <button key={item} type="button" role="tab" aria-selected={kind === item} onClick={() => kind !== item && switchTo({kind: item})}>{KIND_LABELS[item]}</button>)}</div>
-      {kind === 'subject' && <>
+      {kind === 'subject' && <div className="pys-line"><b>무엇으로</b><div className="pys-chips">{([['standards', '성취기준 고르기'], ['plan', '수행평가 계획 올리기']] as const).map(([value, label]) => <button key={value} type="button" className={source === value ? 'is-on' : ''} onClick={() => source !== value && switchTo({source: value})}>{label}</button>)}</div></div>}
+      {planMode && <PlanSource endpoint={endpoint} uploads={uploads} items={items} onItems={next => setState(old => ({...old, items: next, banks: Object.fromEntries(Object.entries(old.banks).filter(([id]) => next.some(item => item.id === id)))}))}/>}
+      {kind === 'subject' && !planMode && <>
         <div className="pys-line"><b>학년군</b><div className="pys-chips">{STANDARDS.bands.map(item => <button key={item.band} type="button" className={band === item.band ? 'is-on' : ''} onClick={() => band !== item.band && switchTo({band: item.band, subject: '', codes: []})}>{item.band}학년</button>)}</div></div>
         <div className="pys-line"><b>과목</b><div className="pys-chips">{subjects.map(item => <button key={item.name} type="button" className={subject === item.name ? 'is-on' : ''} onClick={() => subject !== item.name && switchTo({subject: item.name, codes: []})}>{item.name}</button>)}</div></div>
         {subject && <div className="pys-standards">
@@ -174,7 +180,7 @@ export default function PyeongeoStudio({endpoint}: {endpoint: string}) {
       <div className="pys-grid2">
         <div className="pys-line"><b>분량</b><div className="pys-chips">{BYTE_PRESETS.map(value => <button key={value} type="button" className={targetBytes === value ? 'is-on' : ''} onClick={() => patch({targetBytes: value})}>{value}바이트 <small>약 {Math.round(value / 3)}자</small></button>)}
           <input type="number" min={MIN_BYTES} max={MAX_BYTES} step={50} value={targetBytes} onChange={event => patch({targetBytes: Math.min(MAX_BYTES, Math.max(MIN_BYTES, Number(event.target.value) || MIN_BYTES))})} aria-label="목표 바이트"/></div></div>
-        <div className="pys-line"><b>후보 수</b><div className="pys-chips">{[1, 2, 3].map(value => <button key={value} type="button" className={candidates === value ? 'is-on' : ''} onClick={() => patch({candidates: value})}>{value}개</button>)}</div></div>
+        {!planMode && <div className="pys-line"><b>후보 수</b><div className="pys-chips">{[1, 2, 3].map(value => <button key={value} type="button" className={candidates === value ? 'is-on' : ''} onClick={() => patch({candidates: value})}>{value}개</button>)}</div></div>}
       </div>
       <label className="pys-line pys-extra"><b>추가 지시 <small>(선택)</small></b><input value={extra} maxLength={300} placeholder="예: 모둠 활동 모습을 꼭 넣어 주세요" onChange={event => patch({extra: event.target.value})}/></label>
     </section>
@@ -204,7 +210,8 @@ export default function PyeongeoStudio({endpoint}: {endpoint: string}) {
       </div>
     </section>
 
-    <section className="pys-card pys-go">
+    {planMode ? <PlanBanks endpoint={endpoint} items={items} banks={banks} onBanks={update => setState(old => ({...old, banks: update(old.banks)}))} targetBytes={targetBytes} extra={extra} names={names}
+      rows={rows.map(row => ({id: row.id, level: row.level}))} onAssign={assigned} notify={setNotice}/> : <section className="pys-card pys-go">
       <h3><span>3</span>초안 만들기</h3>
       <div className="pys-go-row">
         <button type="button" className="button primary" disabled={!ready || !!busy || !rows.length} onClick={() => void run(rows)}>{busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={16}/>}반 전체 초안 만들기 ({rows.length}명)</button>
@@ -213,7 +220,7 @@ export default function PyeongeoStudio({endpoint}: {endpoint: string}) {
         {busy && <div className="pys-progress" role="progressbar" aria-valuenow={busy.done} aria-valuemax={busy.total}><i style={{width: `${Math.round(busy.done / busy.total * 100)}%`}}/><small>{busy.done}/{busy.total}명</small></div>}
       </div>
       {error && <p className="pys-error"><TriangleAlert size={15}/>{error}</p>}
-    </section>
+    </section>}
 
     {made.length > 0 && <section className="pys-card">
       <h3><span>4</span>읽고 고친 뒤 확정하기</h3>
@@ -239,7 +246,7 @@ export default function PyeongeoStudio({endpoint}: {endpoint: string}) {
             </div>
             {findings.length > 0 && <ul className="pys-findings">{findings.map(item => <li key={item.rule} className={item.severity}>{item.severity === 'block' ? <TriangleAlert size={13}/> : <CircleAlert size={13}/>}{item.message}</li>)}</ul>}
             <div className="pys-actions">
-              <button type="button" className="button" disabled={!!redoing || !!busy} onClick={() => void redo(row)}>{redoing === row.id ? <LoaderCircle className="spin" size={14}/> : <RotateCcw size={14}/>}다시 만들기</button>
+              {!planMode && <button type="button" className="button" disabled={!!redoing || !!busy} onClick={() => void redo(row)}>{redoing === row.id ? <LoaderCircle className="spin" size={14}/> : <RotateCcw size={14}/>}다시 만들기</button>}
               <button type="button" className="button" onClick={() => void navigator.clipboard.writeText(draft.text.trim()).then(() => setNotice(`${row.id}번을 복사했어요.`))}><Copy size={14}/>복사</button>
               <button type="button" className={`button ${draft.confirmed ? 'soft' : 'primary'}`} disabled={blocked && !draft.confirmed} title={blocked ? '꼭 고칠 것을 먼저 고쳐 주세요.' : ''} onClick={() => patchDraft(row.id, {confirmed: !draft.confirmed})}><Check size={14}/>{draft.confirmed ? '확정됨 (풀기)' : '읽고 확정'}</button>
             </div>

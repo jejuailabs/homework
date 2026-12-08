@@ -12,7 +12,7 @@
 .pys-card h3>span{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px}
 .pys-card h3 small{color:var(--muted);font-weight:600;font-size:13px}
 .pys-seg{display:inline-flex;gap:4px;background:var(--surface-alt);border-radius:12px;padding:4px;justify-self:start}
-.pys-seg button{border:0;background:none;padding:8px 16px;border-radius:9px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
+.pys-seg button{white-space:nowrap;border:0;background:none;padding:8px 16px;border-radius:9px;font:inherit;font-weight:700;color:var(--muted);cursor:pointer}
 .pys-seg button[aria-selected=true]{background:var(--surface);color:var(--text);box-shadow:0 1px 4px #0001}
 .pys-line{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;align-items:start}
 .pys-line>b{font-size:13px;padding-top:7px}
@@ -34,7 +34,7 @@
 .pys-standards label{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border-radius:10px;background:var(--surface);border:1px solid transparent;font-size:13.5px;line-height:1.5;cursor:pointer}
 .pys-standards label.is-on{border-color:var(--accent);background:var(--accent-soft)}
 .pys-standards label.is-full{opacity:.5;cursor:not-allowed}
-.pys-standards input{margin-top:4px;accent-color:var(--accent)}
+.pys-standards input{flex:none;width:18px;height:18px;padding:0;margin:3px 0 0;accent-color:var(--accent)}
 .pys-standards code{font-size:11.5px;color:var(--muted)}
 .pys-standards label small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 .pys-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -106,12 +106,77 @@
 .pys-source{display:flex;gap:6px;align-items:center;margin:0;color:var(--muted);font-size:12px}
 .pys-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#293e36;color:#fff;border-radius:12px;padding:10px 16px;font-size:13.5px;z-index:50;box-shadow:var(--shadow)}
 @media (max-width:860px){
-  .pys-tr{grid-template-columns:34px 1fr 140px;grid-auto-rows:auto}
+  .pys-tr{grid-template-columns:26px minmax(0,1fr) auto 26px;gap:6px;padding:8px 0}
   .pys-th{display:none}
   .pys-tr>.pys-keys,.pys-tr>input[aria-label$="메모"]{grid-column:1/-1}
-  .pys-tr>.pys-x{grid-column:3;justify-self:end}
+  .pys-tr>.pys-x{grid-row:1;grid-column:4}
+  .pys-level button{padding:7px 9px}
   .pys-results{grid-template-columns:1fr}
   .pys-grid2{grid-template-columns:1fr}
   .pys-line{grid-template-columns:1fr}
   .pys-line>b{padding-top:0}
+}
+
+.pys-page{max-width:1240px;margin:0 auto;padding:24px 16px 80px}
+.pys input,.pys textarea,.pys select{font:inherit}
+.pys-plan{display:grid;gap:10px}
+.pys-plan-input{display:grid;gap:8px}
+.pys-plan-input textarea,.pys-plan-item textarea{width:100%;border:1px solid var(--border);border-radius:12px;padding:9px 11px;font-size:13.5px;line-height:1.6;background:var(--surface);color:var(--text);resize:vertical}
+.pys-plan-files{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pys-plan-files .button small{font-weight:500;opacity:.8}
+.pys-plan-note{color:var(--muted);font-size:12px}
+.pys-plan-items{display:grid;gap:10px}
+.pys-plan-items>b{font-size:14px}
+.pys-plan-items>b small{color:var(--muted);font-weight:500;margin-left:6px}
+.pys-plan-item{display:grid;gap:8px;margin:0;border:1px solid var(--border);border-radius:14px;padding:10px 12px 12px;background:var(--surface-alt);min-width:0}
+.pys-plan-item legend{font-size:12px;font-weight:700;color:var(--accent);padding:0 6px}
+.pys-plan-item label{display:grid;gap:4px;font-size:12px;color:var(--muted);font-weight:700}
+.pys-plan-row{display:grid;grid-template-columns:120px minmax(0,1fr) 30px;gap:8px;align-items:center}
+.pys-plan-row input{width:100%;border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:13.5px;background:var(--surface);color:var(--text)}
+.pys-plan-criteria{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pys-plan-criteria label span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;color:#fff;font-size:12px}
+.pys-plan-criteria .high span{background:#2f8f5b}.pys-plan-criteria .mid span{background:#2f6fb3}.pys-plan-criteria .low span{background:#b5651d}
+.pys-bank{display:grid;gap:8px;border:1px solid var(--border);border-radius:16px;padding:12px 14px}
+.pys-bank>header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.pys-bank>header b{font-size:15px}
+.pys-bank>header b small{font-size:11.5px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:2px 8px;margin-right:6px}
+.pys-bank-tabs{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.pys-bank-tabs button{border:0;background:var(--surface);padding:7px 14px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
+.pys-bank-tabs button+button{border-left:1px solid var(--border)}
+.pys-bank-tabs button small{font-size:11px;opacity:.8}
+.pys-bank-tabs button[aria-selected=true]{color:#fff;font-weight:700}
+.pys-bank-tabs .high[aria-selected=true]{background:#2f8f5b}.pys-bank-tabs .mid[aria-selected=true]{background:#2f6fb3}.pys-bank-tabs .low[aria-selected=true]{background:#b5651d}
+.pys-bank-list{margin:0;padding:0 0 0 26px;display:grid;gap:8px}
+.pys-bank-list li{padding-left:2px}
+.pys-bank-list li::marker{color:var(--muted);font-size:12px;font-weight:700}
+.pys-bank-list textarea{width:100%;border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:13.5px;line-height:1.6;background:var(--surface);color:var(--text);resize:vertical}
+.pys-bank-list li.is-bad textarea{border-color:#efb7b7}
+.pys-bank-list .pys-meta{align-items:center}
+.pys-bank-list .pys-meta small{display:inline-flex;gap:3px;align-items:center}
+.pys-bank-list .pys-x{margin-left:auto}
+@media (max-width:600px){
+  .pys-page{padding:12px 0 60px}
+  .pys{gap:10px}
+  .pys-card{padding:14px 12px;border-radius:16px}
+  .pys-head{flex-direction:column;gap:8px}
+  .pys-head h2{font-size:21px}
+  .pys-head .button{align-self:flex-end}
+  .pys-seg{display:flex;justify-self:stretch}
+  .pys-seg button{flex:1;padding:9px 8px;font-size:14px}
+  .pys-tools{gap:8px}
+  .pys-bulk{margin-left:0}
+  .pys-standards{max-height:360px;padding:8px}
+  .pys-standards label{font-size:13px;padding:7px 8px}
+  .pys-results .pys-result{padding:10px 11px}
+  .pys-actions{justify-content:stretch}
+  .pys-actions .button{flex:1}
+  .pys-export{justify-content:stretch}
+  .pys-export span{flex-basis:100%}
+  .pys-export .button{flex:1 1 100%;justify-content:center}
+  .pys-export .pys-chips{flex-basis:100%}
+  .pys-plan-row{grid-template-columns:minmax(0,1fr) 30px}
+  .pys-plan-row input:first-child{grid-column:1/-1}
+  .pys-plan-criteria{grid-template-columns:1fr}
+  .pys-bank-list{padding-left:20px}
+  .pys-suggest{width:calc(100vw - 48px)}
 }
