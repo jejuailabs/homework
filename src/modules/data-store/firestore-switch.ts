@@ -2,7 +2,7 @@ import 'server-only';
 import {type AggregateQuerySnapshot, DocumentReference, DocumentSnapshot, GeoPoint, Query, QueryDocumentSnapshot, QuerySnapshot, Timestamp, WriteBatch, type Firestore} from 'firebase-admin/firestore';
 import {pg, supabaseReady, killed} from './pg';
 import {engineMode, fsTime, splitPath, toJson, type EngineConfig, type EngineMode, engineConfig} from './policy';
-import {prefilter, runQuery, type Candidate, type Fields, type StructuredQuery} from './query-engine';
+import {parsePath, prefilter, runQuery, type Candidate, type Fields, type StructuredQuery} from './query-engine';
 import {compareValues, type Value} from './value-order';
 
 /**
@@ -72,9 +72,45 @@ export function installSupabaseReads(fs: Firestore) {
     new (QueryDocumentSnapshot as unknown as new (...args: unknown[]) => QueryDocumentSnapshot)(fs.doc(path), fields, readTime, time(row.fs_create), time(row.fs_update));
 
   // ---- Supabase reads ---------------------------------------------------------------------------------------------
-  async function rowsFor(collection: string, parent: string, query: StructuredQuery) {
-    const sql = pg(), pre = prefilter(query);
-    const conditions = [
+  type Sql = import('postgres').TransactionSql;
+  type LightRow = {path: string; fs_update: string | null; keys: unknown[]};
+  /** Field paths runQuery reads: every filter and every orderBy field (cursors follow orderBy). */
+  const filterPaths = (query: StructuredQuery) => {
+    const paths = new Set<string>();
+    const walk = (filter?: StructuredQuery['where']) => {
+      if (!filter) return;
+      filter.compositeFilter?.filters.forEach(walk);
+      if (filter.fieldFilter) paths.add(filter.fieldFilter.field.fieldPath);
+      if (filter.unaryFilter) paths.add(filter.unaryFilter.field.fieldPath);
+    };
+    walk(query.where);
+    for (const order of query.orderBy ?? []) paths.add(order.field.fieldPath);
+    paths.delete('__name__');
+    return [...paths];
+  };
+  /** One jsonb array with a cell per path: [value] when the field exists (JSON null stays [null]), SQL null when missing. */
+  const projection = (sql: Sql, paths: string[]) => paths.length
+    ? sql`jsonb_build_array(${paths.map(path => sql`case when data #> ${parsePath(path)}::text[] is null then null else jsonb_build_array(data #> ${parsePath(path)}::text[]) end`).reduce((all, part) => sql`${all}, ${part}`)})`
+    : sql`'[]'::jsonb`;
+  /** Rebuild a partial document holding only those paths, the same way select() projects. */
+  const rebuild = (paths: string[], cells: unknown[]) => {
+    const out: Record<string, unknown> = {};
+    paths.map((path, i) => [parsePath(path), cells?.[i]] as const).sort((a, b) => a[0].length - b[0].length).forEach(([segments, cell]) => {
+      if (!Array.isArray(cell)) return;
+      let target = out;
+      for (const key of segments.slice(0, -1)) {
+        const next = target[key];
+        if (next === undefined) target[key] = {};
+        else if (!next || typeof next !== 'object' || Array.isArray(next)) return;
+        target = target[key] as Record<string, unknown>;
+      }
+      target[segments[segments.length - 1]] = cell[0];
+    });
+    return out;
+  };
+  const conditionsFor = (sql: Sql, query: StructuredQuery) => {
+    const pre = prefilter(query);
+    return [
       ...(pre.ids ? [sql`and id = any(${pre.ids})`] : []),
       ...pre.contains.map(json => sql`and data @> ${sql.json(json as never)}`),
       ...pre.ranges.map(range => {
@@ -83,23 +119,50 @@ export function installSupabaseReads(fs: Firestore) {
         if (range.kind === 'number') return ge ? sql`and jsonb_typeof(data #> ${p}::text[]) = 'number' and (data #>> ${p}::text[])::numeric >= ${range.value}` : sql`and jsonb_typeof(data #> ${p}::text[]) = 'number' and (data #>> ${p}::text[])::numeric <= ${range.value}`;
         return ge ? sql`and jsonb_typeof(data #> ${p}::text[]) = 'string' and (data #>> ${p}::text[]) collate "C" >= ${range.value}` : sql`and jsonb_typeof(data #> ${p}::text[]) = 'string' and (data #>> ${p}::text[]) collate "C" <= ${range.value}`;
       }),
-    ];
-    const rows = await sql<Row[]>`select path, data, fs_create, fs_update from ourclass.docs where collection = ${collection} and parent = ${parent} ${conditions.reduce((all, part) => sql`${all} ${part}`, sql``)} limit ${MAX_ROWS + 1}`;
-    if (rows.length > MAX_ROWS) throw Object.assign(new Error('too many rows'), {code: 'TOO_MANY_ROWS'});
-    if (rows.some(row => !row.fs_update)) throw Object.assign(new Error('rows without Firestore times'), {code: 'NO_TIMES'});
-    return rows;
+    ].reduce((all, part) => sql`${all} ${part}`, sql``);
+  };
+  /**
+   * Two steps in one read-only snapshot, so only what the caller gets leaves the database:
+   * 1) candidates with just the fields the filters and ordering need → runQuery picks the answer (limit, cursors);
+   * 2) the full documents (or only the select() fields) of those answers. count() stops after step 1.
+   */
+  async function supabaseRead(query: StructuredQuery, collection: string, parent: string, countOnly: boolean) {
+    const keys = filterPaths(query);
+    const selected = query.select ? (query.select.fields ?? []).map(field => field.fieldPath).filter(path => path !== '__name__') : null;
+    return pg().begin('isolation level repeatable read read only', async sql => {
+      const light = await sql<LightRow[]>`select path, fs_update, ${projection(sql, keys)} as keys from ourclass.docs where collection = ${collection} and parent = ${parent} ${conditionsFor(sql, query)} limit ${MAX_ROWS + 1}`;
+      if (light.length > MAX_ROWS) throw Object.assign(new Error('too many rows'), {code: 'TOO_MANY_ROWS'});
+      if (light.some(row => !row.fs_update)) throw Object.assign(new Error('rows without Firestore times'), {code: 'NO_TIMES'});
+      const picked = runQuery({...query, select: undefined}, light.map(row => ({name: (fs.doc(row.path) as unknown as {formattedName: string}).formattedName, fields: serializer.encodeFields(fromJson(rebuild(keys, row.keys))), path: row.path}))) as (Candidate & {path: string})[];
+      const paths = picked.map(doc => doc.path);
+      if (countOnly || !paths.length) return {paths, docs: [] as {row: Row; fields: Fields}[], scanned: light.length};
+      const rows = selected
+        ? await sql<(Row & {picked: unknown[]})[]>`select path, ${projection(sql, selected)} as picked, fs_create, fs_update from ourclass.docs where path = any(${paths}::text[])`
+        : await sql<Row[]>`select path, data, fs_create, fs_update from ourclass.docs where path = any(${paths}::text[])`;
+      const byPath = new Map(rows.map(row => [row.path, row]));
+      if (byPath.size !== paths.length) throw Object.assign(new Error('rows changed while reading'), {code: 'MOVED'});
+      const docs = paths.map(path => {
+        const row = byPath.get(path)!;
+        return {row, fields: selected ? serializer.encodeFields(fromJson(rebuild(selected, (row as Row & {picked: unknown[]}).picked))) : candidate(row).fields};
+      });
+      return {paths, docs, scanned: light.length};
+    });
   }
   async function supabaseQuery(query: Query) {
     const internal = query as unknown as Internal, {collectionId, parentPath} = internal._queryOptions;
     const structured = internal.toStructuredQuery(true), started = Date.now();
-    const rows = await rowsFor(collectionId, parentPath.relativeName, structured);
-    const result = runQuery(structured, rows.map(candidate)) as (Candidate & {row: Row})[];
+    const {docs: found, scanned} = await supabaseRead(structured, collectionId, parentPath.relativeName, false);
     const readTime = Timestamp.now();
-    const docs = result.map(doc => snapshot(doc.row.path, doc.fields, doc.row, readTime));
+    const docs = found.map(doc => snapshot(doc.row.path, doc.fields, doc.row, readTime));
     // docChanges() of a one-off get: every document was "added" (same as the SDK).
     const changes = docs.map((doc, i) => ({type: 'added', doc, oldIndex: -1, newIndex: i}));
     const snap = new (QuerySnapshot as unknown as new (...args: unknown[]) => QuerySnapshot)(query, readTime, docs.length, () => docs, () => changes);
-    return {snap, ms: Date.now() - started, scanned: rows.length};
+    return {snap, ms: Date.now() - started, scanned};
+  }
+  async function supabaseCount(query: Query) {
+    const internal = query as unknown as Internal, {collectionId, parentPath} = internal._queryOptions, started = Date.now();
+    const {paths} = await supabaseRead(internal.toStructuredQuery(true), collectionId, parentPath.relativeName, true);
+    return {size: paths.length, ms: Date.now() - started};
   }
   function routable(query: Query) {
     const options = (query as unknown as Internal)._queryOptions;
@@ -200,12 +263,12 @@ export function installSupabaseReads(fs: Firestore) {
     const collection = (query as unknown as Internal)._queryOptions.collectionId, mode = await modeOf(collection);
     if (mode === 'off') return aggregateGet.call(this);
     const counted = async () => {
-      const {snap, ms} = await supabaseQuery(query);
-      const data = Object.fromEntries(Object.keys(this._aggregates).map(alias => [alias, snap.size]));
+      const {size, ms} = await supabaseCount(query);
+      const data = Object.fromEntries(Object.keys(this._aggregates).map(alias => [alias, size]));
       // Same surface as the SDK's AggregateQuerySnapshot (not exported as a value): query, readTime, data(), isEqual().
       const readTime = Timestamp.now(), aggregate = this;
       const result = {query: aggregate, readTime, data: () => ({...data}), isEqual: (other: {query?: unknown; data?: () => unknown}) => other?.query === aggregate && JSON.stringify(other.data?.()) === JSON.stringify(data)};
-      return {result: result as unknown as AggregateQuerySnapshot<never>, size: snap.size, ms};
+      return {result: result as unknown as AggregateQuerySnapshot<never>, size, ms};
     };
     if (mode === 'on') {
       try {return (await counted()).result;}
