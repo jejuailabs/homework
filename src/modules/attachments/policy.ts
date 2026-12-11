@@ -12,7 +12,8 @@ export type AttachmentView = {id: string; name: string; kind: AttachKind; size: 
 const MB = 1024 * 1024;
 /** Recordings get more room (owner's decision, 2026-11-23); everything else is 10MB. */
 export const FILE_BYTES = 10 * MB, AUDIO_BYTES = 30 * MB, STORE_ONLY_BYTES = 50 * MB;
-export const MAX_PER_MESSAGE = 3, TEXT_MAX = 60_000, PREVIEW_CHARS = 300, NAME_MAX = 120;
+/** TEXT_MAX: kept text per file. 150,000 holds a whole-grade 수행평가 plan with worksheets (60 pages ≈ 46,000자) with room to spare. */
+export const MAX_PER_MESSAGE = 3, TEXT_MAX = 150_000, PREVIEW_CHARS = 300, NAME_MAX = 120;
 /** How much attachment text rides along with one Berry message; the rest is read with read_attachment. */
 export const BERRY_INLINE_CHARS = 8000, BERRY_PAGE_CHARS = 6000;
 

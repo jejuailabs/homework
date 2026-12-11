@@ -19,11 +19,13 @@ const blankItem = (index: number): PlanItem => ({id: `p${Date.now().toString(36)
 /** 1단계: 수행평가 계획 파일(학습지 포함)을 올리거나 붙여 넣으면 평가 건별 표로 읽어 준다. 교사가 고칠 수 있다. */
 export function PlanSource({endpoint, uploads, items, onItems}: {endpoint: string; uploads: boolean; items: PlanItem[]; onItems: (items: PlanItem[]) => void}) {
   const files = useAttachments(MAX_FILE_IDS), [text, setText] = useState(''), [reading, setReading] = useState(false), [error, setError] = useState('');
+  const [parts, setParts] = useState<{count: number; failed: number; total: number} | null>(null);
   async function read() {
-    setError(''); setReading(true);
+    setError(''); setReading(true); setParts(null);
     try {
-      const result = await postJson<{items: PlanItem[]}>(`${endpoint}/plan`, {attachmentIds: files.ready.map(file => file.id), text, nonce: String(Date.now())});
+      const result = await postJson<{items: PlanItem[]; parts?: {items: number | null}[]; total?: number}>(`${endpoint}/plan`, {attachmentIds: files.ready.map(file => file.id), text, nonce: String(Date.now())});
       onItems(result.items);
+      if (result.parts && result.parts.length > 1) setParts({count: result.parts.length, failed: result.parts.filter(part => part.items === null).length, total: result.total ?? 0});
     } catch (e) {setError((e as Error).message);}
     finally {setReading(false);}
   }
@@ -38,11 +40,13 @@ export function PlanSource({endpoint, uploads, items, onItems}: {endpoint: strin
         {files.notice && <small className="pys-plan-note">{files.notice}</small>}
       </div>}
       <textarea rows={uploads ? 3 : 8} value={text} maxLength={MAX_PLAN_TEXT} onChange={event => setText(event.target.value)} placeholder={uploads ? '또는 계획표 내용을 복사해 붙여 넣어도 돼요.' : '수행평가 계획표 내용을 복사해 붙여 넣어 주세요. (시험 화면에서는 파일 올리기가 없어요)'}/>
+      <small className={`pys-plan-count${text.length >= MAX_PLAN_TEXT ? ' bad' : ''}`}>{text.length.toLocaleString()} / {MAX_PLAN_TEXT.toLocaleString()}자{text.length >= MAX_PLAN_TEXT ? ' · 여기까지만 들어가요. 나머지는 파일로 올려 주세요.' : ''}</small>
       <div className="pys-go-row">
         <button type="button" className="button primary" disabled={!canRead} onClick={() => void read()}>{reading ? <LoaderCircle className="spin" size={16}/> : <ScanText size={16}/>}{items.length ? '다시 읽기' : '계획 읽기'}</button>
-        {reading && <small>문서를 읽는 중이에요. 30초쯤 걸려요.</small>}
+        {reading && <small>문서를 읽는 중이에요. 30초쯤, 긴 전과목 계획은 2~3분 걸려요.</small>}
       </div>
       {error && <p className="pys-error"><TriangleAlert size={15}/>{error}</p>}
+      {parts && <small className="pys-plan-note">긴 문서라 {parts.count}부분으로 나눠 끝까지({parts.total.toLocaleString()}자) 읽었어요.{parts.failed ? ` ${parts.failed}부분은 읽지 못했어요. '다시 읽기'를 눌러 주세요.` : ''}</small>}
     </div>
     {items.length > 0 && <div className="pys-plan-items">
       <b>읽은 평가 {items.length}건 <small>틀린 곳은 바로 고쳐 주세요</small></b>
@@ -73,6 +77,8 @@ export function PlanBanks({endpoint, items, banks, onBanks, targetBytes, extra, 
   const subjects = [...new Set(valid.map(item => item.subject || '과목 미정'))];
   const [pick, setPick] = useState(''), subjectNow = subjects.includes(pick) ? pick : subjects[0] ?? '';
   const bytesFor = (item: PlanItem) => sentenceBytesFor(targetBytes, valid.filter(other => (other.subject || '과목 미정') === (item.subject || '과목 미정')).length);
+  const missingAll = valid.flatMap(item => LEVELS.filter(level => !banks[item.id]?.[level]?.length)).length;
+  const subjectMissing = valid.filter(item => (item.subject || '과목 미정') === subjectNow).flatMap(item => LEVELS.filter(level => !banks[item.id]?.[level]?.length)).length;
   const complete = valid.length > 0 && valid.every(item => LEVELS.every(level => (banks[item.id]?.[level]?.length ?? 0) > 0));
 
   async function make(item: PlanItem, level: Level) {
@@ -80,9 +86,10 @@ export function PlanBanks({endpoint, items, banks, onBanks, targetBytes, extra, 
     const result = await postJson<{sentences: string[]}>(`${endpoint}/bank`, {item, level, count: BANK_SIZE, sentenceBytes: bytesFor(item), extra, avoid: [...(banks[item.id]?.[level] ?? []), ...others].slice(-20), nonce: String(Date.now())});
     onBanks(old => ({...old, [item.id]: {...old[item.id], [level]: result.sentences}}));
   }
-  async function makeAll(only: 'missing' | 'all') {
+  async function makeAll(only: 'missing' | 'all', subject?: string) {
     if (busy) return;
-    const jobs = valid.flatMap(item => LEVELS.map(level => ({item, level}))).filter(job => only === 'all' || !banks[job.item.id]?.[job.level]?.length);
+    const jobs = valid.filter(item => !subject || (item.subject || '과목 미정') === subject).flatMap(item => LEVELS.map(level => ({item, level})))
+      .filter(job => only === 'all' || !banks[job.item.id]?.[job.level]?.length);
     if (!jobs.length) return;
     setError(''); setBusy({done: 0, total: jobs.length});
     let failed = 0, last = '';
@@ -123,10 +130,12 @@ export function PlanBanks({endpoint, items, banks, onBanks, targetBytes, extra, 
     <h3><span>3</span>수준별 문장 만들기 <small>평가 {valid.length}건 × 상·중·하 {BANK_SIZE}개</small></h3>
     <p className="pys-hint">한 학생의 과목 평어 = 그 과목 평가마다 학생 수준의 문장 하나씩을 이은 글이에요. 과목 평가가 많을수록 문장을 짧게 나눠 전체가 {targetBytes}바이트를 넘지 않게 해요.</p>
     <div className="pys-go-row">
-      <button type="button" className="button primary" disabled={!valid.length || !!busy} onClick={() => void makeAll(complete ? 'all' : 'missing')}>{busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={16}/>}{complete ? '모두 다시 만들기' : `문장 만들기 (${valid.length * 3}묶음)`}</button>
+      <button type="button" className="button primary" disabled={!valid.length || !!busy} onClick={() => void makeAll(complete ? 'all' : 'missing')}>{busy ? <LoaderCircle className="spin" size={16}/> : <Sparkles size={16}/>}{complete ? '모두 다시 만들기' : `문장 만들기 (${missingAll}묶음)`}</button>
       {!complete && Object.keys(banks).length > 0 && <button type="button" className="button" disabled={!!busy} onClick={() => void makeAll('missing')}>빠진 것만 만들기</button>}
+      {subjects.length > 1 && !complete && <button type="button" className="button" disabled={!!busy || !subjectMissing} onClick={() => void makeAll('missing', subjectNow)}>{subjectNow}만 만들기 ({subjectMissing}묶음)</button>}
       {busy && <div className="pys-progress" role="progressbar" aria-valuenow={busy.done} aria-valuemax={busy.total}><i style={{width: `${Math.round(busy.done / busy.total * 100)}%`}}/><small>{busy.done}/{busy.total}묶음</small></div>}
     </div>
+    {subjects.length > 1 && !complete && <div className="pys-chips" role="group" aria-label="먼저 만들 과목">{subjects.map(name => <button key={name} type="button" className={subjectNow === name ? 'is-on' : ''} disabled={!!busy} onClick={() => setPick(name)}>{name} <small>{valid.filter(item => (item.subject || '과목 미정') === name).length}</small></button>)}</div>}
     {error && <p className="pys-error"><TriangleAlert size={15}/>{error}</p>}
     {valid.map(item => {
       const level = open[item.id] ?? 'high', list = banks[item.id]?.[level] ?? [];

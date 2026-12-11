@@ -6,7 +6,8 @@ import {StudioInputError} from './policy';
 assert.throws(() => planInput({}), StudioInputError);
 assert.deepEqual(planInput({attachmentIds: ['abc', 'bad id!', 'x'.repeat(100)]}).attachmentIds, ['abc']);
 assert.equal(planInput({text: '국어 설명하는 글 쓰기 평가 계획\n상: 잘함'}).text.includes('\n'), true);
-assert.ok(planMaterial([{name: 'a.hwp', text: 'x'.repeat(50_000)}], '붙임').length < 42_000);
+// 예전에는 4만 자에서 잘랐다. 이제 15만 자까지 그대로 간다(조각 나누기는 plan-read).
+assert.ok(planMaterial([{name: 'a.hwp', text: 'x'.repeat(50_000)}], '붙임').length > 50_000);
 
 // 문서 읽기 답: 평가 이름과 성취기준(또는 방법)이 있는 것만, 번호를 붙여서.
 {
