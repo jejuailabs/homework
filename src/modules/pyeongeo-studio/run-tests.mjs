@@ -7,3 +7,5 @@ const policy = moduleUrl(compile('./policy.ts').replace("'./types'", JSON.string
 const plan = moduleUrl(compile('./plan.ts').replace("'./policy'", JSON.stringify(policy)).replace("'./types'", JSON.stringify(types)));
 await import(moduleUrl(compile('./policy.test.ts').replace("'./policy'", JSON.stringify(policy))));
 await import(moduleUrl(compile('./plan.test.ts').replace("'./plan'", JSON.stringify(plan)).replace("'./policy'", JSON.stringify(policy))));
+const planRead = moduleUrl(compile('./plan-read.ts').replace("'./plan'", JSON.stringify(plan)));
+await import(moduleUrl(compile('./plan-read.test.ts').replace("'./plan-read'", JSON.stringify(planRead)).replace("'./plan'", JSON.stringify(plan))));

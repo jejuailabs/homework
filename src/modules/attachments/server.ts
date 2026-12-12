@@ -208,15 +208,25 @@ async function destroy(uid: string, id: string) {
   return {deleted: snap.exists};
 }
 
-/** Read attachments by id, for Berry and for drafts. Unknown, unread or foreign ids are refused. */
-export async function attachmentTexts(uid: string, ids: unknown, max = MAX_PER_MESSAGE) {
+/**
+ * Read attachments by id, for Berry and for drafts. Unknown, unread or foreign ids are refused.
+ * `full`: a file read before the kept text grew (it stopped at 60,000) is read again from the original, up to TEXT_MAX.
+ */
+export async function attachmentTexts(uid: string, ids: unknown, max = MAX_PER_MESSAGE, options: {full?: boolean} = {}) {
   if (!Array.isArray(ids) || ids.length > max) throw new ApiError(400, `파일은 한 번에 ${max}개까지 붙일 수 있어요.`);
   const unique = [...new Set(ids.map(safeId))], snaps = unique.length ? await db().getAll(...unique.map(id => files(uid).doc(id))) : [];
-  return snaps.map(snap => {
+  const docs = snaps.map(snap => {
     const doc = snap.data() as Doc | undefined;
     if (!doc || doc.status !== 'read') throw new ApiError(400, '아직 읽지 못한 파일이 있어요. 파일을 다시 붙여 주세요.', 'ATTACH_NOT_READY');
-    return {id: snap.id, name: doc.name, kind: doc.kind, text: doc.text};
+    return {id: snap.id, doc};
   });
+  return Promise.all(docs.map(async ({id, doc}) => {
+    let text = doc.text;
+    if (options.full && doc.stored && (doc.fullChars ?? 0) > text.length && text.length < TEXT_MAX) {
+      try {text = clip(documentText(doc.kind, await original(doc).download()) ?? text);} catch {text = doc.text;}
+    }
+    return {id, name: doc.name, kind: doc.kind, text};
+  }));
 }
 export async function attachmentPage(uid: string, id: unknown, offset: number, size: number) {
   const {ref, doc} = await owned(uid, typeof id === 'string' ? id : '');

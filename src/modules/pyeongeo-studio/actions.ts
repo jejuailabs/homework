@@ -3,7 +3,8 @@
  * 운영은 계량되는 teacherAiText와 교사 첨부, 로컬 시험 화면은 직접 호출과 붙여 넣은 글만.
  */
 import {generate, type Ask} from './generate';
-import {BANK_SCHEMA, PLAN_INSTRUCTIONS, PLAN_SCHEMA, bankInput, bankInstructions, bankMaterial, bankMaxTokens, parseBank, parsePlan, planInput, planMaterial} from './plan';
+import {BANK_SCHEMA, bankInput, bankInstructions, bankMaterial, bankMaxTokens, parseBank, planInput, planMaterial} from './plan';
+import {readPlan} from './plan-read';
 import {StudioInputError, requestInput} from './policy';
 
 export type ReadFiles = (ids: string[]) => Promise<{name: string; text: string}[]>;
@@ -12,10 +13,11 @@ export async function runAction(action: string, body: Record<string, unknown>, a
   if (action === 'plan') {
     const request = planInput(body);
     const read = request.attachmentIds.length ? await files(request.attachmentIds) : [];
-    const text = await ask(PLAN_INSTRUCTIONS, planMaterial(read, request.text), {maxTokens: 8000, format: {name: 'assessment_plan', schema: PLAN_SCHEMA}, nonce: String(body.nonce ?? '')});
-    const items = parsePlan(text);
+    const {items, parts, total} = await readPlan(planMaterial(read, request.text), ask, String(body.nonce ?? ''));
+    // 끝까지 읽혔는지 운영 기록으로 확인한다. 글자 위치와 건수만 남기고 문서 내용은 남기지 않는다.
+    if (parts.length > 1) console.info('[pyeongeo-studio] plan parts', JSON.stringify({total, parts, merged: items.length}));
     if (!items.length) throw new StudioInputError('문서에서 수행평가를 찾지 못했어요. 평가 계획표가 들어 있는지 확인하거나 내용을 붙여 넣어 주세요.');
-    return {items};
+    return {items, parts, total};
   }
   if (action === 'bank') {
     const request = bankInput(body);

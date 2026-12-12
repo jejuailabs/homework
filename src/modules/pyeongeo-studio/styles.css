@@ -125,6 +125,8 @@
 .pys-plan-files{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .pys-plan-files .button small{font-weight:500;opacity:.8}
 .pys-plan-note{color:var(--muted);font-size:12px}
+.pys-plan-count{display:block;text-align:right;color:var(--muted);font-size:11px;margin-top:-4px}
+.pys-plan-count.bad{color:var(--danger);font-weight:700}
 .pys-plan-items{display:grid;gap:10px}
 .pys-plan-items>b{font-size:14px}
 .pys-plan-items>b small{color:var(--muted);font-weight:500;margin-left:6px}
