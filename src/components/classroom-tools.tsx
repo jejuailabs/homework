@@ -1,17 +1,18 @@
 'use client';
 
 import {ClassroomContext, type ClassroomRosterEntry} from './classroom-shared';
-import {ClassroomClock, ClassroomDday, ClassroomNoise, ClassroomSounds, ClassroomTimer} from './classroom-time';
+import {ClassroomClock, ClassroomDday, ClassroomNoise, ClassroomSounds, ClassroomStopwatch, ClassroomTimer} from './classroom-time';
 import {ClassroomArrange, ClassroomBracket, ClassroomDice, ClassroomDraw, ClassroomRace, ClassroomWheel} from './classroom-random';
 import {ClassroomAir, ClassroomCeremony, ClassroomChecklist, ClassroomRoles, ClassroomScoreboard, ClassroomThermometer} from './classroom-management';
 import {ClassroomBoard, ClassroomManipulatives, ClassroomMemo, ClassroomNotes, ClassroomQr, ClassroomVideo} from './classroom-creative';
 import '@/styles/classroom-tools.css';
 
-export const CLASSROOM_TOOL_IDS = ['timer', 'clock', 'dday', 'sounds', 'noise', 'draw', 'wheel', 'dice', 'coin', 'race', 'seats', 'scoreboard', 'bracket', 'manipulatives', 'memo', 'board', 'pencils', 'notes', 'qr', 'video', 'thermometer', 'ceremony', 'air', 'checklist', 'roles'] as const;
+export const CLASSROOM_TOOL_IDS = ['timer', 'stopwatch', 'clock', 'dday', 'sounds', 'noise', 'draw', 'wheel', 'dice', 'coin', 'race', 'seats', 'scoreboard', 'bracket', 'manipulatives', 'memo', 'board', 'pencils', 'notes', 'qr', 'video', 'thermometer', 'ceremony', 'air', 'checklist', 'roles'] as const;
 
 function ToolContent({toolId}: {toolId: string}) {
   switch (toolId) {
     case 'timer': return <ClassroomTimer/>;
+    case 'stopwatch': return <ClassroomStopwatch/>;
     case 'clock': return <ClassroomClock/>;
     case 'dday': return <ClassroomDday/>;
     case 'sounds': return <ClassroomSounds/>;

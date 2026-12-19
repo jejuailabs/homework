@@ -90,6 +90,7 @@ await import('./run-cards-p2-tests.mjs');
 await import('./run-points-tests.mjs');
 await import('../run-matching-tests.mjs');
 await import('../run-classroom-tools-tests.mjs');
+await import(moduleUrl(compile('../../modules/tool-board/policy.test.ts').replace("'./policy'", JSON.stringify(moduleUrl(compile('../../modules/tool-board/policy.ts')))).replace("'@/lib/tool-catalog'", JSON.stringify(toolCatalogUrl))));
 await import('./run-tools-report-tests.mjs');
 await import('./run-korean-dictionary-tests.mjs');
 await import('./run-chalkboard-tests.mjs');

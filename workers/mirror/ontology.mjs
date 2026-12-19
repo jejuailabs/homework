@@ -36,7 +36,7 @@ const unitNodes = (subject, unit) => {
 /** Collections that never become map nodes (accounts, logs, caches, storage counters). Listed so the unmapped check stays quiet. */
 export const NOT_ON_MAP = new Set(['users', 'platformRoles', 'featureAccess', 'runtimeConfig', 'toolPreferences', 'berryAudit', 'berryConfirmations', 'activityDaily', 'activitySummary',
   'usageDaily', 'aiJobs', 'adminAudit', 'adminActions', 'adminAssets', 'adminJobs', 'adminQuarantines', 'adminSnapshots', 'inquiries', 'inquiryStats', 'developerMailbox',
-  'dictionaryAiCache', 'neighborhoodMapCache', 'studentSeen', 'bookData', 'homeworkSync', 'homeworkSyncRuns', 'uploadTransferStats', 'teacherPlans', 'exhibitionStorage',
+  'dictionaryAiCache', 'neighborhoodMapCache', 'studentSeen', 'bookData', 'homeworkSync', 'homeworkSyncRuns', 'uploadTransferStats', 'teacherPlans', 'toolBoards', 'exhibitionStorage',
   'participationStorage', 'assignmentStorage', 'moduleVoiceStorage', 'cardSpeakingStorage', 'storageExports', 'parts', 'exhibitionAssetCleanup', 'exhibitionUploads',
   'uploads', 'videoJobs', 'videoSubmissionSlots', 'submissionTrash', 'homeworkFileArchives', 'assignmentMaterials', 'exhibitionShares', 'exhibitionShareLinks',
   'participationBoardShares', 'participationBoardShareLinks', 'cardReportShares', 'cardReportSharePointers', 'cardMutationRequests', 'pointRequests', 'readingShares',
