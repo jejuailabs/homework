@@ -26,6 +26,7 @@ const fileNamingUrl = moduleUrl(compile('../file-naming.ts'));
 await import(moduleUrl(compile('../file-naming.test.ts').replace("'./file-naming'", JSON.stringify(fileNamingUrl))));
 const homeworkArchiveUrl = moduleUrl(compile('../homework-archive.ts').replace("'./storage-export'", JSON.stringify(exportNamesUrl)).replace("'./file-naming'", JSON.stringify(fileNamingUrl)));
 await import(moduleUrl(compile('../homework-archive.test.ts').replace("'./homework-archive'", JSON.stringify(homeworkArchiveUrl)).replace("'./zip-store'", JSON.stringify(zipStoreUrl))));
+await import(moduleUrl(compile('../homework-report.test.ts').replace("'./homework-report'", JSON.stringify(moduleUrl(compile('../homework-report.ts'))))));
 const studentAssignmentViewUrl = moduleUrl(compile('../student-assignment-view.ts'));
 await import(moduleUrl(compile('../student-assignment-view.test.ts').replace("'./student-assignment-view'", JSON.stringify(studentAssignmentViewUrl))));
 await import(moduleUrl(compile('../student-news.test.ts').replace("'./student-news'", JSON.stringify(moduleUrl(compile('../student-news.ts'))))));

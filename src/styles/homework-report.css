@@ -1,0 +1,103 @@
+/* Homework report: teacher class view, one pupil, and the student's own page. Status colours always come with a mark or a word. */
+.hr{--hr-late:#8a5a00;--hr-late-bg:#fdf0cf;--hr-missing:#b02a2b;--hr-missing-bg:#fce4e2;--hr-redo:#6a4796;--hr-redo-bg:#eee6f8}
+[data-mode=dark] .hr{--hr-late:#fbcf6a;--hr-late-bg:#4b3d1c;--hr-missing:#ffb3ad;--hr-missing-bg:#532f2e;--hr-redo:#d6bff2;--hr-redo-bg:#43364f}
+.hr button,.hr input,.hr select{font:inherit}
+.hr-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.hr .hr-back{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0;border:0;background:none;color:var(--accent);font-size:14px;font-weight:600;cursor:pointer}
+.hr-head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:4px 0 18px}
+.hr .hr-head h1{font-size:26px;line-height:1.35;overflow-wrap:anywhere}
+.hr-actions{display:flex;gap:8px;flex-wrap:wrap}
+.hr-filters{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;margin-bottom:20px}
+.hr .hr-filters .ws-class-select{margin:0}
+.hr-period{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+.hr-chips{display:flex;gap:6px;flex-wrap:wrap}
+.hr-chips button{min-height:40px;padding:6px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font-size:13px;cursor:pointer}
+.hr-chips button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-strong);font-weight:700}
+.hr-dates{display:flex;align-items:center;gap:6px}
+.hr-dates input{min-height:40px;min-width:0;padding:6px 10px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font-size:13px}
+.hr-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.hr-tile{display:flex;flex-direction:column;gap:2px;padding:16px 18px;border:1px solid var(--border);border-radius:16px;background:var(--surface);min-width:0}
+.hr-tile span{font-size:13px;color:var(--muted)}
+.hr-tile strong{font-size:27px;line-height:1.35;color:var(--text)}
+.hr-tile small{font-size:12px;color:var(--muted)}
+.hr-panel{margin:14px 0;padding:20px;border:1px solid var(--border);border-radius:18px;background:var(--surface);min-width:0}
+.hr .hr-panel h2{display:flex;align-items:center;gap:8px;font-size:17px}
+.hr-panel h2>span{padding:1px 9px;border-radius:9px;background:var(--surface-alt);font-size:13px;color:var(--muted)}
+.hr-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.hr .hr-note,.hr .hr-quiet{font-size:13px;line-height:1.7;color:var(--muted)}
+.hr .hr-note{margin:12px 2px}
+.hr .hr-quiet{margin-top:6px}
+.hr-watch{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.hr-watch button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:10px 14px;border:1px solid var(--border);border-radius:13px;background:var(--surface-alt);color:var(--text);font-size:13px;text-align:left;cursor:pointer}
+.hr-watch strong{font-size:14px}
+.hr-watch small{color:var(--muted)}
+.hr-legend{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.hr-chip{display:inline-flex;align-items:center;gap:5px;flex:none;padding:3px 9px;border-radius:9px;font-size:12px;font-weight:600;white-space:nowrap}
+.hr .hr-is-done{background:var(--accent-soft);color:var(--accent-strong)}
+.hr .hr-is-late{background:var(--hr-late-bg);color:var(--hr-late)}
+.hr .hr-is-missing{background:var(--hr-missing-bg);color:var(--hr-missing)}
+.hr .hr-is-open{background:var(--surface-alt);color:var(--muted)}
+.hr .hr-is-revision{background:var(--hr-redo-bg);color:var(--hr-redo)}
+.hr .hr-picked{min-height:44px;margin:6px 0 10px;padding:10px 14px;border-radius:12px;background:var(--surface-alt);font-size:13px;overflow-wrap:anywhere}
+.hr-picked a,.hr-list strong a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.hr-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:8px;font-size:13px;color:var(--muted)}
+.hr-pager button{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);cursor:pointer}
+.hr-pager button:disabled{opacity:.4;cursor:default}
+.hr-scroll{overflow-x:auto}
+.hr-matrix{border-collapse:separate;border-spacing:2px;font-size:13px}
+.hr-matrix th{font-weight:600;text-align:center;vertical-align:bottom}
+.hr-matrix thead th{min-width:48px;max-width:48px;padding:4px 2px;color:var(--muted);font-size:11px;line-height:1.35}
+.hr-matrix thead th time{display:block;color:var(--text)}
+.hr-matrix thead th span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-weight:400;word-break:break-all}
+.hr-matrix .hr-name,.hr-matrix thead .hr-name{position:sticky;left:0;z-index:1;min-width:108px;max-width:108px;background:var(--surface);text-align:left}
+.hr-name button{display:flex;align-items:center;gap:7px;width:100%;min-height:40px;padding:0;border:0;background:none;color:var(--text);font-weight:600;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.hr-name button:hover{color:var(--accent)}
+.hr-name small{flex:none;min-width:16px;color:var(--muted);font-weight:400}
+.hr-matrix thead .hr-num{min-width:60px;max-width:60px}
+.hr-matrix td{padding:0;text-align:center}
+.hr-matrix td.hr-num{color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hr-cell{display:block;width:48px;height:40px;padding:0;border:0;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer}
+.hr .hr-cell.is-picked{outline:2px solid var(--accent);outline-offset:-2px}
+.hr-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+.hr-charts .hr-panel{margin:0}
+.hr-chart{position:relative;margin:0}
+.hr-chart figcaption{display:flex;flex-direction:column;gap:2px;margin-bottom:12px}
+.hr-chart figcaption strong{font-size:17px}
+.hr-chart figcaption span{font-size:13px;color:var(--muted)}
+.hr-columns{display:flex;gap:2px;height:150px}
+.hr-column{display:flex;flex:1;flex-direction:column;min-width:0;cursor:pointer}
+.hr-column-plot{display:flex;flex:1;align-items:flex-end;justify-content:center;border-bottom:1px solid var(--border)}
+.hr-column-plot i{width:100%;max-width:26px;border-radius:4px 4px 0 0;background:var(--accent)}
+.hr-column:hover i,.hr-column.is-active i{background:var(--accent-strong)}
+.hr-column small{display:flex;justify-content:center;height:20px;font-size:11px;line-height:20px;color:var(--muted);white-space:nowrap}
+.hr-list{margin:8px 0 0;padding:0;list-style:none}
+.hr-list li{display:flex;align-items:center;gap:12px;padding:11px 2px;border-top:1px solid var(--border)}
+.hr-list li:first-child{border-top:0}
+.hr-list-main{display:flex;flex:1;flex-direction:column;min-width:0}
+.hr-list strong{font-size:14px;overflow-wrap:anywhere}
+.hr-list small{font-size:12px;color:var(--muted)}
+.hr-list time{flex:none;width:42px;font-size:13px;color:var(--muted)}
+.hr-tag{flex:none;padding:3px 9px;border-radius:9px;background:var(--surface-alt);font-size:12px;color:var(--muted)}
+.hr .hr-go{display:inline-flex;align-items:center;flex:none;min-height:40px;padding:6px 14px;border-radius:12px;background:var(--accent-soft);color:var(--accent-strong);font-size:13px;font-weight:700}
+.hr .hr-more{display:flex;margin:12px auto 0}
+.hr-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:4px 0 18px;padding:22px 24px;border-radius:22px;background:var(--accent-soft)}
+.hr-hero>div{flex:1;min-width:0}
+.hr .hr-hero h1{font-size:15px;color:var(--accent-strong)}
+.hr .hr-hero p{font-size:24px;font-weight:700;line-height:1.4}
+.hr-hero img{flex:none}
+.hr-progress{height:12px;margin-top:12px;border-radius:8px;background:var(--surface);overflow:hidden}
+.hr-progress i{display:block;height:100%;border-radius:8px;background:var(--accent)}
+@media(max-width:720px){
+  .hr-tiles{grid-template-columns:1fr 1fr;gap:8px}
+  .hr-tile{padding:13px 14px}
+  .hr-tile strong{font-size:22px}
+  .hr-panel{padding:16px 14px}
+  .hr-hero{padding:18px}
+  .hr .hr-hero p{font-size:20px}
+  .hr-hero img{width:64px;height:64px}
+  .hr-period,.hr-dates,.hr-filters .ws-class-select,.hr-actions{width:100%}
+  .hr-dates input{flex:1}
+  .hr-chips button{padding:6px 12px}
+  .hr-actions .ws-button{flex:1;justify-content:center}
+  .hr-matrix .hr-name,.hr-matrix thead .hr-name{min-width:84px;max-width:84px}
+}
