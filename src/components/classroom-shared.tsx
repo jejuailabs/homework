@@ -32,6 +32,9 @@ export function useClassroomSaved<T>(key: string, initial: T, valid?: (value: un
   return [record.value, value => setRecord(previous => ({ready: previous.ready, value: typeof value === 'function' ? (value as (old: T) => T)(previous.value) : value}))];
 }
 
+/** Tells the Berry Board's characters that something fun happened. Nobody listens outside the board. */
+export function cheer(text: string, mood: 'yay' | 'hush' = 'yay') {window.dispatchEvent(new CustomEvent('berry-cheer', {detail: {text, mood}}));}
+
 export function ToolField({title, children, hint}: {title: string; children: ReactNode; hint?: string}) {
   return <label className="classroom-field"><span>{title}</span>{children}{hint && <small>{hint}</small>}</label>;
 }
@@ -42,7 +45,7 @@ export function ToolButton({children, onClick, primary, disabled, title}: {child
 }
 export function Participants({value, onChange, max = 100}: {value: string; onChange: (value: string) => void; max?: number}) {
   const w = useWords(); const {roster} = useClassroom();
-  return <div><ToolField title={w('참여자 · 한 줄에 한 명', 'Participants · one per line')} hint={w(`최대 ${max}명. 번호를 함께 쓰면 같은 이름도 구분할 수 있어요.`, `Up to ${max}. Add a number to distinguish identical names.`)}><textarea value={value} onChange={event => onChange(event.target.value)} rows={5} maxLength={10000}/></ToolField>{!!roster?.length && <ToolButton onClick={() => onChange(roster.slice(0, max).map(person => `${person.number ? `${person.number}. ` : ''}${person.name}`).join('\n'))}>{w('학급 명단 가져오기', 'Use class roster')}</ToolButton>}</div>;
+  return <div className="classroom-participants"><ToolField title={w('참여자 · 한 줄에 한 명', 'Participants · one per line')} hint={w(`최대 ${max}명. 번호를 함께 쓰면 같은 이름도 구분할 수 있어요.`, `Up to ${max}. Add a number to distinguish identical names.`)}><textarea value={value} onChange={event => onChange(event.target.value)} rows={5} maxLength={10000}/></ToolField>{!!roster?.length && <ToolButton onClick={() => onChange(roster.slice(0, max).map(person => `${person.number ? `${person.number}. ` : ''}${person.name}`).join('\n'))}>{w('학급 명단 가져오기', 'Use class roster')}</ToolButton>}</div>;
 }
 export function downloadClassroomFile(contents: BlobPart, name: string, type = 'text/plain;charset=utf-8') {
   const url = URL.createObjectURL(new Blob([contents], {type}));

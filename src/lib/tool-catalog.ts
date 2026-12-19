@@ -10,6 +10,7 @@ export const toolCatalog: ToolDefinition[] = [
   {id:'canvas',ko:'함께캔버스',en:'Together Canvas',category:'materials',icon:'PanelsTopLeft',color:'mint',kind:'canvas'},
   {id:'vote',ko:'우리 반 투표',en:'Class poll',category:'class',icon:'Vote',color:'lavender',kind:'poll'},
   {id:'timer',ko:'타이머',en:'Timer',category:'focus',icon:'Timer',color:'peach',ai:true},
+  {id:'stopwatch',ko:'스톱워치',en:'Stopwatch',category:'focus',icon:'AlarmClock',color:'pink'},
   {id:'clock',ko:'시계',en:'Clock',category:'focus',icon:'Clock3',color:'sky'},
   {id:'dday',ko:'디데이',en:'Countdown',category:'focus',icon:'CalendarDays',color:'lavender'},
   {id:'sounds',ko:'효과음',en:'Sound cues',category:'focus',icon:'Volume2',color:'yellow'},
