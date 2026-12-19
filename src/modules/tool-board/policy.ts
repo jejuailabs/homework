@@ -5,7 +5,7 @@
  */
 export const STAGE = 1600;
 export const LIMITS = {pages: 8, widgets: 14, minW: 200, minH: 150, maxH: 1600} as const;
-export const SCENES = ['canola', 'sea', 'orchard', 'night', 'snow', 'chalk', 'cream'] as const;
+export const SCENES = ['canola', 'sea', 'orchard', 'night', 'snow', 'field', 'chalk', 'cream'] as const;
 export type SceneId = typeof SCENES[number];
 export type Widget = {id: string; tool: string; x: number; y: number; w: number; h: number; z: number};
 export type Buddy = {id: 'berry-blue' | 'berry-rasp'; x: number; y: number; outfit: string; show: boolean};

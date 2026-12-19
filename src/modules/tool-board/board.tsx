@@ -7,7 +7,7 @@ import {classMetadataFetch} from '@/lib/class-metadata-cache';
 import {toolCatalog, toolCategories, toolIds, type ToolCategory, type ToolDefinition, type ToolPreferences} from '@/lib/tool-catalog';
 import {berryPet, berrySetItems} from '@/modules/my-space/berry';
 import {LIMITS, SCENES, STAGE, defaultBoard, freeSpot, newId, newPage, parseBoard, place, topZ, widgetSize, type Board, type Buddy, type Page, type Widget} from './policy';
-import {buddyArt, buddyLines, sceneNames, toolArt} from './art';
+import {buddyArt, buddyLines, sceneNames, tilePicture} from './art';
 import Scene from './scene';
 import {BuddyView, WidgetView} from './widget';
 import '@/styles/tools.css';
@@ -31,7 +31,7 @@ function ToolTile({tool, draggable, add, drop, ghost}: {tool: ToolDefinition; dr
     onPointerDown={event => {grab.current = {pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false}; if (draggable && event.pointerType !== 'touch') event.currentTarget.setPointerCapture(event.pointerId);}}
     onPointerMove={event => {const g = grab.current; if (!g || !draggable || event.pointerType === 'touch' || g.pointer !== event.pointerId || !event.buttons) return; if (!g.moved && Math.hypot(event.clientX - g.x, event.clientY - g.y) < 10) return; g.moved = true; ghost({tool: tool.id, x: event.clientX, y: event.clientY});}}
     onPointerUp={event => {ghost(null); if (!grab.current?.moved) return; const box = event.currentTarget.closest('[data-shelf]')!.getBoundingClientRect(); if (event.clientY < box.top || event.clientX < box.left || event.clientX > box.right) drop(event);}}
-    onPointerCancel={() => {grab.current = null; ghost(null);}}><img src={toolArt(tool.id)} alt="" draggable={false}/><span>{tool.ko}</span></button>;
+    onPointerCancel={() => {grab.current = null; ghost(null);}}><img src={tilePicture(tool.id)} alt="" draggable={false}/><span>{tool.ko}</span></button>;
 }
 
 export default function ToolBoard() {
@@ -152,7 +152,7 @@ export default function ToolBoard() {
       <div className="tb-tiles">{shown.map(tile)}{!shown.length && <p>{words ? '찾는 도구가 없어요.' : '도구함에서 별을 누르면 여기에 모여요.'}</p>}</div></section>}
 
     {panel === 'scene' && <section className="tb-side" aria-label="배경과 보드 설정">{closeButton}
-      <h2>배경</h2><div className="tb-scenes">{SCENES.map(id => <button key={id} type="button" aria-pressed={page.scene === id} onClick={() => editPage(old => ({...old, scene: id}))}><Scene id={id}/><span>{sceneNames[id]}</span></button>)}</div>
+      <h2>배경</h2><div className="tb-scenes">{SCENES.map(id => <button key={id} type="button" aria-pressed={page.scene === id} onClick={() => editPage(old => ({...old, scene: id}))}><Scene id={id} small/><span>{sceneNames[id]}</span></button>)}</div>
       {!phone && <><h2>친구들</h2><div className="tb-switches">{page.buddies.map(buddy => <button key={buddy.id} type="button" aria-pressed={buddy.show} onClick={() => editBuddy(buddy.id, {show: !buddy.show})}><img src={buddyArt(buddy.id, buddy.outfit)} alt=""/>{berryPet(buddy.id)!.buddyName} · {buddy.show ? '나와 있어요' : '쉬고 있어요'}</button>)}</div></>}
       <h2>이 보드</h2><label>이름<input value={page.name} maxLength={12} onChange={event => {const name = event.target.value; editPage(old => ({...old, name}));}}/></label>
       <label>학급<select value={classId} onChange={event => setClassId(event.target.value)}>{!classes.length && <option value="">학급 없음</option>}{classes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -166,6 +166,6 @@ export default function ToolBoard() {
       {!phone && <button type="button" className="tb-action" aria-pressed={!!pen} onClick={() => setPen(pen ? '' : 'pen')}><Pencil/>색연필</button>}
       <button type="button" className="tb-action" aria-pressed={locked} onClick={() => update(old => ({...old, locked: !old.locked}))}>{locked ? <Lock/> : <LockOpen/>}{locked ? '고정됨' : '고정'}</button>
     </footer>
-    {ghost && <img className="tb-ghost" src={toolArt(ghost.tool)} alt="" style={{left: ghost.x, top: ghost.y}}/>}
+    {ghost && <img className="tb-ghost" src={tilePicture(ghost.tool)} alt="" style={{left: ghost.x, top: ghost.y}}/>}
   </div>;
 }
