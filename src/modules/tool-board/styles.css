@@ -3,7 +3,7 @@
 .tb-root button{font:inherit;color:inherit;cursor:pointer}
 .tb-root svg.lucide{width:20px;height:20px;flex:none}
 .tb-root :is(button,a,header[tabindex],input,select,textarea):focus-visible{outline:4px solid #f6a623;outline-offset:2px}
-.tb-scene{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.tb-scene{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%;pointer-events:none}
 .tb-stage{position:absolute;inset:0;isolation:isolate}
 .tb-page[hidden]{display:none}
 html:has(.tb-root){overflow:hidden}
@@ -81,7 +81,7 @@ html:has(.tb-root){overflow:hidden}
 .tb-action{display:grid;justify-items:center;align-content:center;gap:3px;min-width:60px;height:64px;padding:0 6px;border:0;border-radius:18px;background:none;font-size:12px;font-weight:700;white-space:nowrap}
 .tb-action:hover{background:#ecebfb}.tb-action[aria-pressed=true]{background:#fdeca9}
 .tb-root .tb-tile{position:relative;display:grid;justify-items:center;align-content:end;gap:2px;width:74px;height:70px;padding:0 2px 4px;border:0;border-radius:18px;background:none;color:var(--tb-ink);font-size:12px;font-weight:700;transition:transform .12s}
-.tb-tile img{width:48px;height:48px;object-fit:contain;pointer-events:none}
+.tb-tile img{width:50px;height:50px;border-radius:14px;object-fit:cover;pointer-events:none}
 .tb-tile:hover{transform:translateY(-5px)}
 .tb-tile span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
@@ -95,10 +95,10 @@ html:has(.tb-root){overflow:hidden}
 .tb-root .tb-close{display:grid;place-items:center;flex:none;width:42px;height:42px;padding:0;border:0;border-radius:14px;background:none}
 .tb-close:hover{background:#ecebfb}
 .tb-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px;padding:8px 18px 20px;overflow-y:auto}
-.tb-root .tb-tiles .tb-tile{width:auto;height:122px;padding-bottom:9px;background:var(--tone);font-size:14px}
-.tb-tiles .tb-tile img{width:86px;height:86px}
+.tb-root .tb-tiles .tb-tile{align-content:start;gap:7px;width:auto;height:auto;padding:0 0 4px;font-size:14px}
+.tb-tiles .tb-tile img{width:100%;height:auto;aspect-ratio:1;border-radius:22px}
 .tb-tiles p{grid-column:1/-1;padding:24px;text-align:center;color:var(--muted)}
-.tb-ghost{position:fixed;z-index:60;width:120px;height:120px;object-fit:contain;transform:translate(-50%,-50%) rotate(-6deg);pointer-events:none;filter:drop-shadow(0 16px 10px #2f2f7c4d)}
+.tb-ghost{position:fixed;z-index:60;width:130px;height:130px;border-radius:30px;transform:translate(-50%,-50%) rotate(-6deg);pointer-events:none;box-shadow:0 18px 30px #2f2f7c4d}
 
 .tb-side{position:absolute;z-index:33;right:14px;top:70px;width:min(330px,calc(100vw - 28px));max-height:calc(100dvh - 180px);overflow-y:auto;padding:18px;border-radius:28px;background:var(--tb-cream);box-shadow:0 6px 0 #2f2f7c2e,0 20px 50px #2f2f7c3d;animation:tb-up .2s ease-out}
 .tb-side>.tb-close{position:absolute;right:8px;top:8px}
@@ -122,7 +122,7 @@ html:has(.tb-root){overflow:hidden}
 .tb-root :is(.tb-empty,.tb-loading>div) button,.tb-loading>div button{padding:12px 22px;border:0;border-radius:16px;background:var(--tb-blue);color:#fff;font-weight:800}
 .tb-loading{display:grid;place-items:center}
 .tb-loading>div{position:relative;display:grid;justify-items:center;gap:10px;padding:26px 38px;border-radius:30px;background:#fffffff0}
-.tb-loading img{width:130px;animation:tb-jump .9s infinite}
+.tb-loading>div img{width:130px;animation:tb-jump .9s infinite}
 .tb-loading p{margin:0;font-weight:700}
 
 /* Phones: no free placement on a palm-sized screen; tools stack in a scrolling column. */
@@ -147,10 +147,6 @@ html:has(.tb-root){overflow:hidden}
 @keyframes tb-breathe{50%{transform:scale(1.025,.975)}}
 @keyframes tb-jump{40%{transform:translateY(-16%) rotate(-4deg)}70%{transform:scale(1.06,.93)}}
 @keyframes tb-up{from{opacity:0}}
-@keyframes tb-tw{50%{opacity:.2}}
-@keyframes tb-rise{to{transform:translateY(-60px);opacity:0}}
-.tb-twinkle{animation:tb-tw 2.8s infinite}.tb-twinkle:nth-of-type(3n){animation-delay:-1.3s}
-.tb-bubble{animation:tb-rise 6s infinite linear}.tb-bubble:nth-of-type(3n){animation-delay:-3s}
 @media(prefers-reduced-motion:reduce){.tb-root *{animation:none!important;transition:none!important}}
 @container(max-width:270px){.tb-panel>header button[title="하나 더"]{display:none}}
 .tb-widget[data-tool=clock] .classroom-time-value{font-size:112px;white-space:nowrap}
