@@ -21,6 +21,9 @@ import {handlePlayground} from '@/modules/playground/server';
 import {handleWorkspace} from '@/modules/teacher-workspace/server';
 import {seoulDate} from '@/modules/teacher-workspace/policy';
 import {assignmentSubmissionType, submissionTypes} from '@/lib/assignment-submission';
+import {handleClassNotice, noticeSuggestions, ownedNotice} from '@/modules/class-notice/server';
+import {assertNoticeOpen, noticeCall} from '@/modules/class-notice/berry-tools';
+import {KIND_LABELS, MAX_ITEMS, NOTICE_KINDS, dayLabel as noticeDay, isPublished, itemsInput, publishInput, timeLabel, type NoticeItem} from '@/modules/class-notice/policy';
 import {BerryError, alias, safeId} from './policy';
 import type {BearerContext, McpTool} from './types';
 
@@ -30,7 +33,7 @@ import type {BearerContext, McpTool} from './types';
  * as the teacher (runAsTeacher), so validation, ownership, idempotency and side effects are exactly the screen's.
  */
 type Data = Record<string, any>;
-type Route = 'api' | 'visibility' | 'exhibitions' | 'boards' | 'quiz' | 'review' | 'playground' | 'points' | 'cards' | 'links' | 'canvases' | 'workspace';
+type Route = 'api' | 'visibility' | 'exhibitions' | 'boards' | 'quiz' | 'review' | 'playground' | 'points' | 'cards' | 'links' | 'canvases' | 'workspace' | 'notices';
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** chain 'setId': this call needs the set the previous call saved (its id and version go into the body); it is skipped when that call failed. */
 export type ManageCall = {route: Route; segments: string[]; method: Method; body?: unknown; query?: string; label?: string; chain?: 'setId'};
@@ -40,7 +43,7 @@ const ROUTES: Record<Route, (request: Request, segments: string[]) => Promise<Re
   api: (request, segments) => handle(request, segments[0], segments[1], segments[2]),
   visibility: request => handleAssignmentVisibility(request),
   exhibitions: handleExhibitions, boards: handleParticipation, quiz: handlePublicQuiz, review: handleLessonReview, playground: handlePlayground,
-  points: handlePoints, cards: handleCards, links: handleLearningLinks, canvases: handleCanvases, workspace: handleWorkspace,
+  points: handlePoints, cards: handleCards, links: handleLearningLinks, canvases: handleCanvases, workspace: handleWorkspace, notices: handleClassNotice,
 };
 const ORIGIN = 'http://berry.internal';
 
@@ -111,6 +114,7 @@ const str = {type: 'string'}, boolSchema = {type: 'boolean'}, nums = {type: 'arr
 const cardDirection = {type: 'string', enum: ['front-back', 'back-front']};
 const cardMode = {type: 'object', properties: {count: {type: 'integer', minimum: 0, description: '필수 학습량. 0이면 선택 학습, 생략하면 범위 카드 수만큼'}, range_start: {type: 'integer', minimum: 1}, range_end: {type: 'integer', minimum: 1}, direction: cardDirection}, additionalProperties: false};
 const PLAN_NOTE = '저장하지 않고 확인 카드를 만듭니다. 선생님이 카드에서 [저장]을 눌러야 반영됩니다.';
+const noticeKind = {type: 'string', enum: [...NOTICE_KINDS]}, noticeItems = {type: 'array', maxItems: 20, items: {type: 'object', properties: {text: str, kind: noticeKind}, required: ['text'], additionalProperties: false}};
 export const MANAGE_TOOLS: McpTool[] = [
   {name: 'manage_homework', scope: 'classroom:write', description: `숙제 고치기·숨기기·검사. action: edit(숙제 수정 화면과 같은 항목: title·description·due_at("none"이면 마감 없앰)·submission_type(text 글·image 사진·video 동영상·audio 녹음, 제출한 학생이 아직 없을 때만 바뀜)·sync_exhibition·sync_board(전시실·참여보드 자동 연동 켜기/끄기, 글·녹음 숙제는 전시실 연동 불가). 바꿀 것만 보내면 나머지는 그대로), hide, restore, review(student_numbers의 제출을 status done|revision으로, feedback 선택), review_all(제출하고 검사 안 한 학생 모두 검사 완료, 1명당 보말 지급). assignment_id는 list_assignments에서 확인. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['edit', 'hide', 'restore', 'review', 'review_all']}, assignment_id: str, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 5000}, due_at: {type: 'string', description: 'YYYY-MM-DD HH:mm (Asia/Seoul) 또는 none'}, submission_type: {type: 'string', enum: ['text', 'image', 'video', 'audio']}, sync_exhibition: boolSchema, sync_board: boolSchema, student_numbers: nums, status: {type: 'string', enum: ['done', 'revision']}, feedback: {type: 'string', maxLength: 1000}}, required: ['action', 'assignment_id'], additionalProperties: false}},
   {name: 'manage_exhibition', scope: 'classroom:write', description: `전시실 설정·작품 관리. action: update(title, description, tags, status draft|open|closed, theme cozy(아늑한)|forest(숲)|sky(하늘)|ocean(바다)|earth(우주·지구 궤도 3D)|moon(우주·달 분화구 3D)|saturn(우주·토성 고리 3D)|coral(바다·산호 아치 3D)|kelp(바다·켈프 회랑 3D)|abyss(바다·심해 블루아이 3D)|lagoon(바다·화이트 라군 3D), comments, student_uploads, qr_public, docent, docent_public_audio, guestbook, artbook 중 바꿀 것만), edit_artwork(artwork_id와 artwork_title·artwork_description·artwork_date·artwork_status approved|revision·feedback), set_dates(date, artwork_ids 비우면 전체), delete(위험). 전시실의 "배경"은 theme입니다. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['update', 'edit_artwork', 'set_dates', 'delete']}, exhibition_id: str, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 2000}, tags: {type: 'array', items: {type: 'string', maxLength: 20}, maxItems: 10}, status: {type: 'string', enum: ['draft', 'open', 'closed']}, theme: {type: 'string', enum: ['cozy', 'forest', 'sky', 'ocean', 'earth', 'moon', 'saturn', 'coral', 'kelp', 'abyss', 'lagoon']}, comments: boolSchema, student_uploads: boolSchema, qr_public: boolSchema, docent: boolSchema, docent_public_audio: boolSchema, guestbook: boolSchema, artbook: boolSchema, artwork_id: str, artwork_title: {type: 'string', maxLength: 120}, artwork_description: {type: 'string', maxLength: 2000}, artwork_date: {type: 'string', description: 'YYYY-MM-DD'}, artwork_status: {type: 'string', enum: ['approved', 'revision']}, feedback: {type: 'string', maxLength: 1000}, date: {type: 'string', description: 'YYYY-MM-DD'}, artwork_ids: {type: 'array', items: str, maxItems: 300}}, required: ['action', 'exhibition_id'], additionalProperties: false}},
@@ -123,6 +127,7 @@ export const MANAGE_TOOLS: McpTool[] = [
   {name: 'manage_class_tools', scope: 'classroom:write', description: `투표·캔버스. action: create_poll(class_id, title, options 2~50, closes_at·hide_names·show_results live|closed 선택), close_poll·reopen_poll(poll_id), create_canvas(class_id, title, mission), freeze_canvas·open_canvas·archive_canvas(canvas_id). id는 list_class_tools에서 확인. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['create_poll', 'close_poll', 'reopen_poll', 'create_canvas', 'freeze_canvas', 'open_canvas', 'archive_canvas']}, class_id: str, title: {type: 'string', maxLength: 160}, options: {type: 'array', items: {type: 'string', maxLength: 200}, maxItems: 50}, closes_at: {type: 'string', description: 'YYYY-MM-DD HH:mm (Asia/Seoul)'}, hide_names: boolSchema, show_results: {type: 'string', enum: ['live', 'closed']}, poll_id: str, mission: {type: 'string', maxLength: 600}, canvas_id: str}, required: ['action'], additionalProperties: false}},
   {name: 'manage_class', scope: 'classroom:write', description: `학급·명단. action: create_class(name, grade, year), add_students(class_id, students [{number, name}]), reset_code(class_id, student_number, 위험: 그 학생은 새 코드로 다시 로그인). 입장 코드는 채팅에 보이지 않고 학급 명단 화면에서 확인합니다. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['create_class', 'add_students', 'reset_code']}, class_id: str, name: {type: 'string', maxLength: 80}, grade: {type: 'integer', minimum: 1, maximum: 6}, year: {type: 'integer', minimum: 2020, maximum: 2100}, students: {type: 'array', maxItems: 100, items: {type: 'object', properties: {number: {type: 'integer', minimum: 1, maximum: 999}, name: {type: 'string', maxLength: 50}}, required: ['number', 'name'], additionalProperties: false}}, student_number: {type: 'integer', minimum: 1, maximum: 999}}, required: ['action'], additionalProperties: false}},
   {name: 'manage_workspace', scope: 'workspace:write', description: `업무 공간 고치기·지우기. action: edit_event(event_id와 title·start·end·all_day 중 바꿀 것), delete_event(위험), edit_item(item_id와 title·body·due_at·tags), delete_item(위험), delete_folder(빈 폴더만, 위험), save_timetable(week_key YYYY-Www, timetable_text "월1 국어, 월2 수학(과학실)" 형식으로 그 주 전체를 바꿈. 빈 칸은 적지 않음). id는 get_calendar·search_workspace에서 확인. 민감 항목은 고칠 수 없습니다. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['edit_event', 'delete_event', 'edit_item', 'delete_item', 'delete_folder', 'save_timetable']}, event_id: str, item_id: str, folder_id: str, title: {type: 'string', maxLength: 120}, start: {type: 'string', description: 'YYYY-MM-DD 또는 YYYY-MM-DD HH:mm'}, end: {type: 'string', description: 'YYYY-MM-DD 또는 YYYY-MM-DD HH:mm, none이면 없앰'}, all_day: boolSchema, body: {type: 'string', maxLength: 8000}, due_at: {type: 'string', description: 'YYYY-MM-DD 또는 none'}, tags: {type: 'array', items: {type: 'string', maxLength: 20}, maxItems: 10}, week_key: {type: 'string', description: 'YYYY-Www (ISO 주)'}, timetable_text: {type: 'string', maxLength: 4000}}, required: ['action'], additionalProperties: false}},
+  {name: 'manage_notice', scope: 'classroom:write', description: `알림장 쓰기·고치기·지우기. action: create(class_id, items 항목을 한 줄씩 나눠서, date 알림장 날짜 기본 오늘, include_homework=true면 그날 우리 반 전체에 낸 숙제를 항목으로 함께 넣음, student_numbers를 주면 그 학생에게만, publish_at을 주면 그 시각에 예약), edit(notice_id, add_items·change_items·remove_numbers 중 바꿀 것만. 항목 번호는 list_notices의 number, recheck=true면 학생에게 다시 확인받기), delete(notice_id, 위험). 준비물은 kind supply, 숙제는 homework, 나머지는 note. 선생님이 말한 내용만 쓰고 지어내지 않습니다. 사진·파일은 화면에서 붙입니다. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['create', 'edit', 'delete']}, class_id: str, notice_id: str, date: {type: 'string', description: 'today·tomorrow 또는 YYYY-MM-DD'}, items: noticeItems, include_homework: boolSchema, student_numbers: nums, publish_at: {type: 'string', description: 'YYYY-MM-DD HH:mm (Asia/Seoul)'}, add_items: noticeItems, change_items: {type: 'array', maxItems: 20, items: {type: 'object', properties: {number: {type: 'integer', minimum: 1}, text: str, kind: noticeKind}, required: ['number'], additionalProperties: false}}, remove_numbers: nums, recheck: boolSchema}, required: ['action'], additionalProperties: false}},
 ];
 export const MANAGE_TOOL_NAMES = MANAGE_TOOLS.map(tool => tool.name);
 
@@ -141,6 +146,7 @@ export async function planManage(name: string, args: Data, ctx: BearerContext): 
     case 'manage_class_tools': return classTools(args, ctx);
     case 'manage_class': return classes(args, ctx);
     case 'manage_workspace': return workspace(args, ctx, teacher);
+    case 'manage_notice': return notice(args, ctx);
   }
   throw new BerryError(`알 수 없는 도구예요: ${name}`, 404, 'not_found');
 }
@@ -344,6 +350,42 @@ async function playground(args: Data, ctx: BearerContext, teacher: Context): Pro
     return {view: {target, action: '말놀이터 문제 추가', title: args.prompt, body: `정답: ${args.answers.join(', ')}\n풀이: ${args.reveal}`, note: STUDENT}, calls: [{route: 'playground', segments: ['teacher', 'items'], method: 'POST', query, body: {classId: cls.id, item}}], savedNote: '문제를 추가했어요.'};
   }
   throw new BerryError('action을 확인해 주세요.');
+}
+
+const noticeLines = (items: NoticeItem[]) => items.map((item, index) => `${index + 1}. ${item.kind === 'note' ? '' : `[${KIND_LABELS[item.kind]}] `}${item.text}`).join('\n');
+async function notice(args: Data, ctx: BearerContext): Promise<ManagePlan> {
+  await assertNoticeOpen(ctx);
+  if (args.action === 'create') {
+    const cls = await ownedClass(ctx.uid, args.class_id), date = args.date === undefined ? seoulDate(Date.now()) : day(args.date);
+    const homework = args.include_homework === true ? (await noticeCall(() => noticeSuggestions(ctx.uid, ctx.role, cls.id, date))).filter(row => row.group === 'homework' && !row.part).map(row => row.item) : [];
+    const typed = Array.isArray(args.items) ? args.items : [];
+    if (args.include_homework === true && !homework.length && !typed.length) throw new BerryError('그날 반 전체에 낸 숙제가 없어요. 알림장에 쓸 내용을 알려 주세요.');
+    const items = await noticeCall(() => itemsInput([...typed, ...homework])), publishAt = args.publish_at === undefined ? undefined : await noticeCall(() => publishInput(instant(args.publish_at, 'publish_at')));
+    if (publishAt && Date.parse(publishAt) <= Date.now() + 1000) throw new BerryError('예약 시각은 지금보다 뒤로 정해 주세요.');
+    const students = args.student_numbers === undefined ? null : await studentsByNumber(cls.id, args.student_numbers);
+    return {
+      view: {target: `${cls.name} · ${noticeDay(date)}`, action: publishAt ? `알림장 예약 (${timeLabel(publishAt)})` : '알림장 올리기', body: noticeLines(items), ...(students ? {students: students.map(student => student.label)} : {}), note: students ? '고른 학생에게만 보이고 학부모 링크에는 나오지 않아요.' : publishAt ? '정한 시각부터 학생과 학부모 링크에 보여요.' : '저장하면 학생과 학부모 링크에 바로 보여요.'},
+      calls: [{route: 'notices', segments: ['notices'], method: 'POST', body: {classId: cls.id, date, items, targetStudentIds: students ? students.map(student => student.id) : null, ...(publishAt ? {publishAt} : {}), requestId: randomUUID()}}],
+      savedNote: publishAt ? `알림장을 예약했어요. ${timeLabel(publishAt)}에 보여요.` : '알림장을 올렸어요.',
+    };
+  }
+  if (args.action !== 'edit' && args.action !== 'delete') throw new BerryError('action을 확인해 주세요.');
+  const row = await noticeCall(() => ownedNotice(ctx.uid, args.notice_id)), cls = await ownedClass(ctx.uid, row.classId), target = `${cls.name} · ${noticeDay(row.date)}`, out = isPublished(row);
+  if (args.action === 'delete') return {view: {target, action: '알림장 지우기', body: noticeLines(row.items), danger: out ? '학생과 학부모 화면에서도 사라져요.' : '예약한 알림장이 나가지 않아요.'}, calls: [{route: 'notices', segments: ['notices', row.id], method: 'DELETE'}], savedNote: '알림장을 지웠어요.'};
+  const changes = new Map<number, Data>((Array.isArray(args.change_items) ? args.change_items as Data[] : []).map(item => [Number(item?.number), item])), gone = new Set<number>(Array.isArray(args.remove_numbers) ? args.remove_numbers.map(Number) : []), added = Array.isArray(args.add_items) ? args.add_items : [];
+  if (!changes.size && !gone.size && !added.length) throw new BerryError('바꿀 항목(add_items·change_items·remove_numbers)을 알려 주세요.');
+  if ([...changes.keys(), ...gone].some(number => !Number.isInteger(number) || number < 1 || number > row.items.length)) throw new BerryError(`항목 번호는 1~${row.items.length} 중에서 골라 주세요.`);
+  const kept = row.items.flatMap((item, index) => {
+    if (gone.has(index + 1)) return [];
+    const next = changes.get(index + 1);
+    return [next ? {...item, ...(typeof next.text === 'string' ? {text: next.text} : {}), ...(next.kind === undefined ? {} : {kind: pick(next.kind, NOTICE_KINDS, 'kind')!})} : item];
+  });
+  if (kept.length + added.length > MAX_ITEMS) throw new BerryError(`항목은 ${MAX_ITEMS}개까지 쓸 수 있어요.`);
+  const items = await noticeCall(() => itemsInput([...kept, ...added]));
+  return {
+    view: {target, action: '알림장 고치기', body: noticeLines(items), note: out ? `이미 나간 알림장이라 저장하면 바로 바뀌고 "수정됨"이 붙어요.${args.recheck === true ? ' 학생에게 다시 확인받아요.' : ''}` : `${timeLabel(row.publishAt)} 예약은 그대로예요.`},
+    calls: [{route: 'notices', segments: ['notices', row.id], method: 'PATCH', body: {items, version: row.version, ...(args.recheck === true ? {recheck: true} : {})}}], savedNote: '알림장을 고쳤어요.',
+  };
 }
 
 async function points(args: Data, ctx: BearerContext): Promise<ManagePlan> {
