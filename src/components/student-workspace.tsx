@@ -29,6 +29,7 @@ import {submissionDeleteBlock, submissionEditBlock} from "@/lib/submission-edit"
 import "@/styles/student-assignment-sections.css";
 import "@/styles/student-news.css";
 import {badgeLabel, type StudentNewsCounts} from "@/lib/student-news";
+import {StudentNoticeCard} from "@/modules/class-notice/student";
 
 type Status = "pending" | "submitted" | "done" | "revision";
 type Upload = {id: string; fileName: string; contentType: string; path?: string; url?: string; thumbnailUrl?:string; size: number; removed?: boolean};
@@ -406,6 +407,7 @@ export default function StudentWorkspace() {
       <div className="ws-hero-copy"><span className="ws-eyebrow"><Heart size={14}/>{t("student.greeting", {name: home.profile.name})}</span><h1>{t("student.heroTitle")}</h1><p>{t("student.heroSubtitle")}</p><div className="sd-hero-actions">{nextTask && <button className="ws-button ws-button-primary sd-next-task" onClick={() => openTask(nextTask)}><PencilLine size={19}/>{t("student.taskAction")}<ArrowRight size={17}/></button>}<span className="ws-class-pill"><BookOpen size={14}/>{home.profile.className || t("student.classroom")}</span></div></div>
       <div className={`ws-hero-friends ${celebrate ? "is-celebrating" : ""}`}><div className="sd-friend-hill" aria-hidden="true"/><Cloud className="sd-cloud sd-cloud-one" aria-hidden="true"/><Cloud className="sd-cloud sd-cloud-two" aria-hidden="true"/><Sparkles className="ws-hero-sparkle" size={32} aria-hidden="true"/><Star className="sd-star" size={22} aria-hidden="true"/><img className="ws-secondary-friend" src={`/characters/${companions[0].file}.webp`} alt=""/><img className="sd-third-friend" src={`/characters/${companions[1].file}.webp`} alt=""/><CharacterAvatar imageSrc={home.profile.spaceCompanion?.art} spaceOutfit={home.profile.spaceCompanion?.outfit} pose={home.profile.spaceCompanion?.pose} className="ws-primary-friend" character={character.id} outfit={home.profile.pointSettings?.enabled ? home.profile.wardrobeOutfit : {}} alt={t("common.characterAlt", {name: t(`characters.${character.id}`)})}/><Flower2 className="ws-hero-flower" size={38} aria-hidden="true"/><span className="ws-buddy-name"><Heart size={12}/>{t("student.buddyLabel")} · {home.profile.spaceCompanion?.name||t(`characters.${character.id}`)}</span></div>
     </section>
+    <StudentNoticeCard/>
     {newsTotal > 0 && <section className="sn-news-banner" role="status" aria-live="polite">
       <span className="sn-news-bell" aria-hidden="true"><Bell size={22}/></span>
       <strong>{locale === "ko" ? "선생님이 새로 올렸어요!" : "Something new from your teacher!"}</strong>

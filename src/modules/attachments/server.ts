@@ -202,6 +202,27 @@ async function read(uid: string, id: string) {
     return done({status: 'failed', text: '', error: error instanceof AttachError || error instanceof ApiError ? error.message : '파일을 읽지 못했어요. 다른 형식으로 저장해 다시 올려 주세요.'});
   }
 }
+/**
+ * Keeps an uploaded file without reading it: no AI, no cost. For files that are only handed on (알림장 사진·가정통신문).
+ * The upload is confirmed the same way; the file then sits in the teacher's library like any other.
+ */
+async function keep(uid: string, id: string) {
+  const {ref, doc} = await owned(uid, id);
+  if (doc.status === 'read') return view(ref.id, doc);
+  if (!doc.stored) throw new ApiError(409, '파일을 다시 올려 주세요.', 'ATTACH_GONE');
+  if (!await original(doc).exists().catch(() => false)) throw new ApiError(409, '파일이 아직 다 올라가지 않았어요. 잠시 뒤 다시 눌러 주세요.', 'ATTACH_NOT_UPLOADED');
+  const next: Doc = {...doc, status: 'read', text: STORE_ONLY_NOTE, fullChars: STORE_ONLY_NOTE.length, error: null, readAt: new Date().toISOString()};
+  await ref.set(next);
+  return view(ref.id, next);
+}
+/** Name, kind and size of the teacher's own stored files, in the order asked. Unknown, unfinished or foreign ids are refused. */
+export async function attachmentInfo(uid: string, ids: string[]) {
+  return Promise.all(ids.map(async id => {
+    const {ref, doc} = await owned(uid, id);
+    if (!doc.stored || doc.status === 'uploading') throw new ApiError(409, '파일이 아직 다 올라가지 않았어요.', 'ATTACH_NOT_UPLOADED');
+    return {id: ref.id, name: doc.name, kind: doc.kind, size: doc.size};
+  }));
+}
 async function destroy(uid: string, id: string) {
   const ref = files(uid).doc(safeId(id)), snap = await ref.get();
   if (snap.exists) {if ((snap.data() as Doc).stored) await remove(snap.data() as Doc); await ref.delete();}
@@ -242,7 +263,8 @@ export async function attachmentPage(uid: string, id: unknown, offset: number, s
   return {attachment_id: ref.id, name: doc.name, total_chars: total, offset: start, text, next_offset: end < total ? end : null, original_link: doc.stored ? attachmentLink(ref.id) : null};
 }
 /** A short-lived address of the original file, for its owner only. */
-async function downloadUrl(uid: string, id: string) {
+/** A short-lived address for one original. The caller has already decided that the reader may have it. */
+export async function downloadUrl(uid: string, id: string) {
   const {doc} = await owned(uid, id);
   if (!doc.stored || doc.status === 'uploading') throw new ApiError(410, '이 파일은 원본이 남아 있지 않아요. 다시 올려 주세요.', 'ATTACH_GONE');
   return original(doc).readUrl(`attachment; filename*=UTF-8''${encodeURIComponent(doc.name)}`);
@@ -299,6 +321,7 @@ export async function handleAttachments(request: Request, segments: string[]) {
     if (method === 'POST' && head && action === 'fallback') return json(await fallback(ctx.uid, head));
     if (method === 'POST' && head === 'draft' && !action) return json(await draft(ctx.uid, await body(request)));
     if (method === 'POST' && head && action === 'read') return json(await read(ctx.uid, head));
+    if (method === 'POST' && head && action === 'keep') return json(await keep(ctx.uid, head));
     if (method === 'POST' && head && action === 'delete') return json(await destroy(ctx.uid, head));
     throw new ApiError(404, '찾을 수 없어요.');
   } catch (error) {

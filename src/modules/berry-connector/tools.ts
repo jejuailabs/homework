@@ -11,6 +11,8 @@ import {buildCatalog, flatCatalog} from './catalog';
 import {MANAGE_TOOLS} from './manage-tools';
 import {CURRICULUM_TOOLS, CURRICULUM_TOOL_NAMES, callCurriculumTool} from '@/modules/curriculum/berry-tools';
 import {curriculumAvailableFor} from '@/modules/curriculum/server';
+import {NOTICE_TOOLS, NOTICE_TOOL_NAMES, callNoticeTool} from '@/modules/class-notice/berry-tools';
+import {noticeOpenFor} from '@/modules/class-notice/access';
 import {ASSIGNMENT_KINDS, ASSIGNMENT_ORDERS, findAssignments} from '@/lib/assignment-finder';
 import type {BearerContext, McpTool} from './types';
 
@@ -34,12 +36,13 @@ export const TOOLS: McpTool[] = [
   ...WORKSPACE_TOOLS,
   ...MANAGE_TOOLS,
   ...CURRICULUM_TOOLS,
+  ...NOTICE_TOOLS,
 ];
 
-/** Tools this connection may see: its scopes, plus the curriculum menu only for teachers it is opened to (hidden pilot). */
+/** Tools this connection may see: its scopes, plus the curriculum and class notice menus only for teachers they are opened to (hidden pilots). */
 export async function visibleTools(ctx: BearerContext) {
-  const curriculum = await curriculumAvailableFor(ctx.uid, ctx.role).catch(() => false);
-  return TOOLS.filter(tool => toolAllowed(tool, ctx.scopes) && (curriculum || !CURRICULUM_TOOL_NAMES.has(tool.name)));
+  const [curriculum, notice] = await Promise.all([curriculumAvailableFor(ctx.uid, ctx.role).catch(() => false), noticeOpenFor(ctx.uid, ctx.role).catch(() => false)]);
+  return TOOLS.filter(tool => toolAllowed(tool, ctx.scopes) && (curriculum || !CURRICULUM_TOOL_NAMES.has(tool.name)) && (notice || !NOTICE_TOOL_NAMES.has(tool.name)));
 }
 
 const seoulDate = (iso: string) => new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(iso));
@@ -91,6 +94,7 @@ export async function callTool(name: string, args: Data, ctx: BearerContext) {
     return typeof args.known_version === 'string' && args.known_version === catalog.version ? {version: catalog.version, unchanged: true} : catalog;
   }
   if (CURRICULUM_TOOL_NAMES.has(name)) return callCurriculumTool(name, args, ctx);
+  if (NOTICE_TOOLS.includes(tool)) return callNoticeTool(name, args, ctx);
   if (CLASSROOM_TOOLS.includes(tool)) return callClassroomTool(name, args, ctx);
   if (WORKSPACE_TOOLS.includes(tool) || MANAGE_TOOLS.includes(tool)) return callWorkspaceTool(name, args, ctx);
   switch (name) {

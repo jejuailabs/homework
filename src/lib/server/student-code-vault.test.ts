@@ -13,7 +13,7 @@ test('teacher code vault keeps ciphertext recoverable and binds it to the class,
 });
 test('changed or malformed vault records never reveal a code', () => {
   const sealed = sealStudentCode('123456', binding, key);
-  assert.equal(openStudentCode({...sealed, data: 'x' + sealed.data.slice(1)}, binding, key), null);
+  assert.equal(openStudentCode({...sealed, data: (sealed.data[0] === 'x' ? 'y' : 'x') + sealed.data.slice(1)}, binding, key), null);
   assert.equal(openStudentCode({...sealed, tag: 'bad'}, binding, key), null);
   assert.equal(openStudentCode(undefined, binding, key), null);
 });

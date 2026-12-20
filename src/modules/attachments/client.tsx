@@ -20,8 +20,8 @@ export function draftFrom(purpose: 'timetable' | 'lesson', input: {attachmentIds
   return api<TimetableDraft | LessonDraft>('/draft', {purpose, attachment_ids: input.attachmentIds ?? [], text: input.text ?? ''});
 }
 
-/** Upload one file and wait until the server has read it. Photos are shrunk first so reading is quick. */
-export async function uploadAttachment(source: File, onStage?: (stage: 'uploading' | 'reading') => void): Promise<AttachmentView> {
+/** Upload one file and wait until the server has read it. Photos are shrunk first so reading is quick. `keepOnly`: store it without AI reading. */
+export async function uploadAttachment(source: File, onStage?: (stage: 'uploading' | 'reading') => void, options: {keepOnly?: boolean} = {}): Promise<AttachmentView> {
   const file = kindOfName(source.name) === 'image' ? (await compressImage(source).catch(() => ({file: source}))).file : source;
   try {attachmentInput({name: file.name, size: file.size});} catch (error) {throw new Error(error instanceof AttachError ? error.message : '이 파일은 올릴 수 없어요.');}
   onStage?.('uploading');
@@ -31,6 +31,7 @@ export async function uploadAttachment(source: File, onStage?: (stage: 'uploadin
   // One more try through the server's other storage (R2 → Firebase) before telling the teacher it failed.
   const sent = await send(made) || await api<Made>(`/${made.id}/fallback`, {}).then(send).catch(() => false);
   if (!sent) {void removeAttachment(made.id); throw new Error('파일을 보내지 못했어요. 인터넷 연결을 확인해 주세요.');}
+  if (options.keepOnly) return api<AttachmentView>(`/${made.id}/keep`, {});
   onStage?.('reading');
   const read = await api<AttachmentView>(`/${made.id}/read`, {});
   if (read.status !== 'read') throw new Error(read.error ?? '파일을 읽지 못했어요.');

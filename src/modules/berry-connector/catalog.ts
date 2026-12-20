@@ -34,6 +34,11 @@ export const DOMAINS: CatalogDomain[] = [
     '우주·바다는 테마 하나가 전시관 하나, 기본 테마 4색은 모두 포근한 미술실 한 관이다(색은 전시실 겉모습). 전시관 삭제는 "삭제를원함" 입력이 필요해 화면에서만 한다.',
   ], metrics: ['pending_artworks', 'artworks', 'qr_open'], tools: ['manage_exhibition', 'list_exhibitions', 'search_exhibitions', 'get_moderation_queue', 'approve_artworks', 'create_exhibition'], sensitivity: '가명. 작품 이미지·음성은 화면에서만', cost: 'light', words: ['전시', '작품', '도슨트']},
   {key: 'boards', menu: '참여보드', what: '글·사진·영상 카드 보드, 승인, 댓글·반응', guide: ['보드 상태·게시물·참여자 수, 승인 대기 게시물, 숙제 연동 여부를 읽는다.'], metrics: ['pending_posts', 'posts', 'participants'], tools: ['manage_board', 'list_boards', 'get_moderation_queue', 'approve_posts', 'create_board'], sensitivity: '가명. 위치 정보·첨부 원본 제외', cost: 'light', words: ['보드', '게시물', '게시글']},
+  {key: 'notices', menu: '알림장', what: '날짜별 알림장 쓰기·예약, 안 본 학생', guide: [
+    '"알림장 써 줘"는 manage_notice create. 말한 내용을 항목으로 나누고 준비물은 supply, 숙제는 homework로 넣는다. "내일 색연필"은 오늘 날짜 알림장에 "내일 색연필 가져오기"로 쓴다. "오늘 숙제도 넣어 줘"면 include_homework. 말하지 않은 내용은 만들지 않는다.',
+    '"내일 아침 8시에 보이게"는 publish_at 예약. 한두 명에게만이면 student_numbers로 보내며 학부모 링크에는 나오지 않는다. 학생 이름은 항목에 적지 않는다.',
+    '누가 안 봤는지, 무엇을 썼는지, 고칠 항목 번호는 list_notices로 읽고 manage_notice edit·delete로 고친다. 사진 붙이기, 교실 큰 글씨, 학부모 링크·QR·문자는 알림장 화면으로 안내한다.',
+  ], metrics: ['confirmed'], tools: ['manage_notice', 'list_notices'], sensitivity: '안 본 학생은 가명', cost: 'light', words: ['알림장', '준비물', '가정통신문', '학부모 링크']},
   {key: 'reading', menu: '독서기록장', what: '학생 독서 책장: 읽는 책·완독·기록, 가족 공개 승인, 베리 대화 알림', guide: [], metrics: ['waiting_approval', 'unseen_alerts', 'not_started'], tools: ['get_reading_status'], sensitivity: '가명. 기록 본문·학생 대화·표지 사진 제외', cost: 'medium', words: ['독서', '독서기록', '책장', '독후', '완독']},
   {key: 'quiz', menu: 'Quiz', what: '매일 영어·수학·복습 퀴즈와 주간 기록', guide: ['오늘·내일 범위 설정 여부, 학생별 오늘 완료, 이번 주 맞힌 문제 수를 읽는다. 범위·학년은 manage_quiz.'], metrics: ['quiz_today_set', 'quiz_tomorrow_set', 'completed_all_today'], tools: ['manage_quiz', 'get_quiz_status'], sensitivity: '가명, 모두의 교실 기록 그대로', cost: 'medium', words: ['퀴즈']},
   {key: 'lesson_review', menu: '복습하기', what: '수업 복습 문제 발행과 참여', guide: ['복습 목록(초안·발행·숨김)과 발행 복습별 참여 학생 수를 읽는다. AI 초안은 화면에서 수업 사진 10장·PDF 1개로 만든다. 발행은 publish_review.'], metrics: ['review_drafts', 'joined'], tools: ['manage_review', 'get_review_status', 'publish_review'], sensitivity: '가명', cost: 'medium', words: ['복습']},
@@ -85,7 +90,7 @@ export const CATALOG_RULES = [
 ];
 
 /** Where each menu opens; it travels on the menu's root line. Tools add item links (one homework, one room) on top of these. */
-export const MENU_LINKS: Partial<Record<string, string>> = {overview: '/teacher', curriculum: '/teacher/curriculum', classes: '/teacher/homework', homework: '/teacher/homework', reading: '/teacher/reading', exhibitions: '/teacher/exhibitions', boards: '/teacher/boards', quiz: '/teacher/daily-quiz', lesson_review: '/teacher/lesson-review', playground: '/teacher/playground', points: '/teacher/points', cards: '/teacher/cards', tools: '/teacher/tools', dictionary: '/teacher/tools/dictionary', neighborhood: '/teacher/tools/neighborhood', kids_daily: '/teacher/diary', storage: '/teacher', workspace: '/teacher/me/workspace', official_docs: '/teacher/me/documents', notebook: '/teacher/me/notebook'};
+export const MENU_LINKS: Partial<Record<string, string>> = {overview: '/teacher', curriculum: '/teacher/curriculum', classes: '/teacher/homework', homework: '/teacher/homework', notices: '/teacher/notices', reading: '/teacher/reading', exhibitions: '/teacher/exhibitions', boards: '/teacher/boards', quiz: '/teacher/daily-quiz', lesson_review: '/teacher/lesson-review', playground: '/teacher/playground', points: '/teacher/points', cards: '/teacher/cards', tools: '/teacher/tools', dictionary: '/teacher/tools/dictionary', neighborhood: '/teacher/tools/neighborhood', kids_daily: '/teacher/diary', storage: '/teacher', workspace: '/teacher/me/workspace', official_docs: '/teacher/me/documents', notebook: '/teacher/me/notebook'};
 
 /** Builds the tree from the domain list and the live tool registry; unknown tools land in "기타" so nothing is ever missing. */
 export function buildCatalog(tools: CatalogTool[], enabled: Record<string, unknown>) {
@@ -130,7 +135,12 @@ export function flatCatalog(tree: ReturnType<typeof buildCatalog>, tools: Catalo
       else parts.push(`${domain.menu}: ${line}`);
     }
     return parts;
-  });
+  }).reduce<string[]>((rows, rule) => {
+    // Those clients also cap the number of rules at 30, so two neighbouring one-line menus share a rule.
+    if (rows.length && rows.at(-1)!.length <= 120 && rule.length <= 120) rows[rows.length - 1] += ` ${rule}`;
+    else rows.push(rule);
+    return rows;
+  }, []);
   const menuLinks = `메뉴 바로가기: ${tree.domains.filter(domain => domain.link && domain.enabled).map(domain => `${domain.menu} ${domain.link}`).join(', ')}`;
   const body = {
     domains: tree.domains.map(({key, menu, what, metrics, tools: names, sensitivity, cost, enabled}) => ({key, menu, what, holds: [], metrics, tools: names, sensitivity, cost, questions: [], enabled})),
