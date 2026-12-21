@@ -10,7 +10,7 @@ import {auth, firebaseApp} from './firebase-client';
 
 const APP_NAME = 'google-redirect-login';
 const PENDING_KEY = 'ourclass-google-redirect-pending';
-const redirectDomain = process.env.NEXT_PUBLIC_FIREBASE_REDIRECT_AUTH_DOMAIN;
+const redirectDomain = process.env.NEXT_PUBLIC_FIREBASE_REDIRECT_AUTH_DOMAIN?.trim();
 let redirectAuth: Auth | undefined;
 let completion: Promise<void> | undefined;
 

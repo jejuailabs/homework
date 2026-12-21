@@ -65,8 +65,8 @@ test('redirect login remains inactive until requested and never initializes on a
   }
 });
 
-test('only the redirect app uses the custom auth domain and session persistence', async () => {
-  const {flow, calls, apps, storage} = await fixture();
+test('only the redirect app uses the trimmed custom auth domain and session persistence', async () => {
+  const {flow, calls, apps, storage} = await fixture({domain: 'classroom.test\r\n'});
   assert.equal(flow.googleRedirectAvailable(), true);
   assert.equal(apps.length, 1);
   await assert.rejects(flow.startGoogleRedirect(), /REDIRECT_STOPPED/);
@@ -113,7 +113,7 @@ async function routeConfig(domain) {
 }
 
 test('only the configured host can proxy Firebase helpers, and only the iframe relaxes frame protection', async () => {
-  const nextConfig = await routeConfig('classroom.test');
+  const nextConfig = await routeConfig('classroom.test\r\n');
   const response = url => unstable_getResponseFromNextConfig({url, nextConfig, headers: {host: new URL(url).host}});
   const handler = await response('https://classroom.test/__/auth/handler?eventId=one');
   assert.equal(getRewrittenUrl(handler), 'https://project.firebaseapp.com/__/auth/handler?eventId=one');
@@ -123,7 +123,7 @@ test('only the configured host can proxy Firebase helpers, and only the iframe r
   assert.equal(iframe.headers.get('x-frame-options'), 'SAMEORIGIN');
   const init = await response('https://classroom.test/__/firebase/init.json');
   assert.equal(getRewrittenUrl(init), 'https://project.firebaseapp.com/__/firebase/init.json');
-  for (const url of ['https://preview.test/__/auth/iframe', 'https://classroomXtest/__/auth/iframe', 'https://classroom.test/', 'https://classroom.test/teacher', 'https://classroom.test/api/auth/session']) {
+  for (const url of ['https://preview.test/__/auth/iframe', 'https://www.classroom.test/__/auth/iframe', 'https://classroom.test/', 'https://classroom.test/teacher', 'https://classroom.test/api/auth/session']) {
     const normal = await response(url);
     assert.equal(isRewrite(normal), false);
     assert.equal(normal.headers.get('x-frame-options'), 'DENY');

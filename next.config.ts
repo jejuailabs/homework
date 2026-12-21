@@ -1,9 +1,9 @@
 import type { NextConfig } from 'next';
 
-const redirectDomain = process.env.NEXT_PUBLIC_FIREBASE_REDIRECT_AUTH_DOMAIN;
-const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+const redirectDomain = process.env.NEXT_PUBLIC_FIREBASE_REDIRECT_AUTH_DOMAIN?.trim();
+const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim();
 const redirectHost = redirectDomain && /^[a-z0-9.-]+$/.test(redirectDomain) && projectId && /^[a-z0-9-]+$/.test(projectId)
-  ? [{type:'host' as const,value:redirectDomain.replaceAll('.', '\\.')}]
+  ? [{type:'host' as const,value:redirectDomain}]
   : undefined;
 
 const config: NextConfig = {
