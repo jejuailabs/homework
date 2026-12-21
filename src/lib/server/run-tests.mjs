@@ -1,5 +1,7 @@
 import {seahorseTestImports} from '../../../scripts/seahorse-test-imports.mjs';
 import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
 const compile = filename => ts.transpileModule(fs.readFileSync(new URL(filename, import.meta.url), 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
@@ -79,6 +81,8 @@ await import('data:text/javascript;base64,' + Buffer.from(dashboardPeriodTest).t
 const loginDestinationUrl = 'data:text/javascript;base64,' + Buffer.from(compile('../login-destination.ts')).toString('base64');
 const loginDestinationTest = compile('../login-destination.test.ts').replace("'./login-destination'", JSON.stringify(loginDestinationUrl));
 await import('data:text/javascript;base64,' + Buffer.from(loginDestinationTest).toString('base64'));
+// Next's config testing utilities need their own Node test process.
+execFileSync(process.execPath, ['--test', fileURLToPath(new URL('../google-redirect-login.test.mjs', import.meta.url))], {stdio:'inherit'});
 await import('./run-participation-tests.mjs');
 await import('./run-cards-tests.mjs');
 await import('./run-cards-import-tests.mjs');
