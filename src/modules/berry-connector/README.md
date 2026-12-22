@@ -68,3 +68,10 @@ featureAccess/berryConnector   {mode: 'off'|'allowlist'|'all', teacherUids: []}
 - Firestore TTL: `berryConfirmations.expiresAt`(firestore.indexes.json에 포함, 배포 필요)과 기존 `berryTokens`·`berryAuthCodes`.
 - 동의 시 최근 로그인 재확인. 지금은 5일 세션 쿠키만 요구한다.
 - 토큰 보관 키 회전, 운영자 화면의 연결 집계.
+
+## 숙제 코멘트 초안 (`manage_homework` `draft_comments`)
+
+- 선생님이 시키면 제출된 글·사진(학생당 4장까지)을 읽어 학생마다 코멘트 초안을 만들고 확인 카드에 보인다. [발행]을 누르면 기존 검사 경로(`review-batch`)로 코멘트 저장 + 검사 완료가 된다. 그 전에는 학생에게 보이지 않는다.
+- 영상·녹음·PDF는 읽지 않는다. 못 읽은 제출물과 어른이 직접 살펴야 할 내용(폭력·자해 등)은 코멘트를 만들지 않고 카드에 뺀 학생으로 적는다.
+- 베리 두뇌가 도구를 20초만 기다리므로 초안은 14초 안에 끊고 `submissions/{id}/commentDrafts/{attemptId}`에 하나씩 보관한다. 다시 부르면 남은 학생만 이어서 만든다. 학생이 제출물을 고치면 새 초안을 쓴다.
+- AI가 읽은 원문(`reading`)은 이 문서에만 있고 카드·두뇌로 나가지 않는다. 사용량은 학급 한 묶음에 `homework-comment` 한 건으로 남는다. 모델은 `HOMEWORK_COMMENT_MODEL`(없으면 `OPENAI_MODEL`).

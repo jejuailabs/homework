@@ -170,7 +170,7 @@ async function previewView(pending: Pending, ctx: BearerContext) {
   const mask = await masker(ctx, {});
   if (isManage(pending)) {
     // Names typed into titles or bodies leave as aliases, like every other preview.
-    const masked = (value: unknown): unknown => typeof value === 'string' ? mask(value) : Array.isArray(value) ? value.map(masked) : value;
+    const masked = (value: unknown): unknown => typeof value === 'string' ? mask(value) : Array.isArray(value) ? value.map(masked) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'link' ? item : masked(item)])) : value;
     return {...Object.fromEntries(Object.entries(pending.payload.plan.view).map(([key, value]) => [key, masked(value)])), saved_note: pending.payload.plan.savedNote};
   }
   switch (pending.tool) {

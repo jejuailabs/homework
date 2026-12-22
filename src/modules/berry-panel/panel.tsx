@@ -22,7 +22,7 @@ const TOOL_LABELS: Record<string, string> = {
   list_deadlines: '마감 확인', list_official_docs: '공문 확인', search_notebook: '교무수첩 찾기', set_reminder: '알림 예약', list_schedule: '알림 확인', remember: '기억하기', forget: '기억 지우기',
   manage_homework: '숙제 관리', manage_exhibition: '전시실 관리', manage_board: '참여보드 관리', manage_quiz: '퀴즈 관리', manage_review: '복습 관리', manage_playground: '말놀이터 관리', manage_points: '보말', manage_cards: '카드 배부', manage_class_tools: '수업 도구', manage_class: '학급 관리', manage_workspace: '업무 공간 관리', manage_notice: '알림장', list_notices: '알림장 확인',
 };
-const PREVIEW_LABELS: Record<string, string> = {title: '제목', date: '날짜', start: '시작', end: '끝', kind: '종류', subject: '과목', period: '교시', unit: '단원', note: '메모', body: '내용', type: '종류', due_at: '기한', tags: '태그', students: '학생', checklist: '체크리스트', url: '링크', class: '학급', submission: '제출 방식', sync_exhibition: '전시실 연동', sync_board: '보드 연동', exhibition: '전시실', board: '보드', count: '개수', target: '대상', action: '할 일', changes: '바꿀 내용', reason: '사유', amount: '점수'};
+const PREVIEW_LABELS: Record<string, string> = {title: '제목', date: '날짜', start: '시작', end: '끝', kind: '종류', subject: '과목', period: '교시', unit: '단원', note: '메모', body: '내용', type: '종류', due_at: '기한', tags: '태그', students: '학생', checklist: '체크리스트', url: '링크', class: '학급', submission: '제출 방식', sync_exhibition: '전시실 연동', sync_board: '보드 연동', exhibition: '전시실', board: '보드', count: '개수', target: '대상', action: '할 일', changes: '바꿀 내용', left_out: '뺀 학생', reason: '사유', amount: '점수'};
 const CONVERSATION = 'berry.conversation', GREETED = 'berry.greeted', GREETINGS = 'berry.greetings';
 type TodayBriefing = {state: 'loading'} | {state: 'ready'; item: InboxItem | null; readyAt?: string} | {state: 'hidden'};
 
@@ -83,20 +83,32 @@ const previewValue = (key: string, value: unknown, allDay: boolean) => {
   return shown(value);
 };
 
+type CommentRow = {student: string; comment: string; check?: string; link?: string};
+const commentRows = (value: unknown): CommentRow[] => Array.isArray(value) ? value.filter((row): row is CommentRow => !!row && typeof row.student === 'string' && typeof row.comment === 'string') : [];
+/** One comment per pupil, with a way to the original work: the teacher reads these before publishing. */
+function CommentList({rows}: {rows: CommentRow[]}) {
+  return <ol className="bp-comments" tabIndex={0} aria-label="학생별 코멘트">{rows.map(row => <li key={row.student} className={row.check ? 'is-check' : undefined}>
+    <div><b>{row.student}</b>{row.link?.startsWith('/teacher/') && <a href={row.link} target="_blank" rel="noopener noreferrer" aria-label={`${row.student} 제출물 보기`}>제출물 보기</a>}</div>
+    {row.comment && <p>{row.comment}</p>}{row.check && <small><TriangleAlert size={12}/>{row.check}</small>}
+  </li>)}</ol>;
+}
+
 function Preview({card, onDecide}: {card: Card; onDecide: (card: Card, decision: 'approve' | 'reject') => void}) {
   const [armed, setArmed] = useState(false);
   const rows = Object.entries(card.preview ?? {}).filter(([key, value]) => PREVIEW_LABELS[key] && shown(value) !== null);
   // Risky actions (delete, deduct, reset) say so in red and need a second press.
   const danger = typeof card.preview?.danger === 'string' ? card.preview.danger : '', savedNote = typeof card.preview?.saved_note === 'string' ? card.preview.saved_note : '';
+  const comments = commentRows(card.preview?.comments);
   const approve = () => {if (danger && !armed) {setArmed(true); return;} onDecide(card, 'approve');};
   return <div className={`bp-card is-${card.state}${danger ? ' is-danger' : ''}`}>
     <strong>{TOOL_LABELS[card.tool] ?? card.tool}</strong>
     {danger && <p className="bp-danger"><TriangleAlert size={14}/>{danger}</p>}
     <dl>{rows.map(([key, value]) => <div key={key}><dt>{PREVIEW_LABELS[key]}</dt><dd>{previewValue(key, value, card.preview?.all_day === true)}</dd></div>)}</dl>
+    {comments.length > 0 && <CommentList rows={comments}/>}
     {card.state === 'open' || card.state === 'saving' ? <div className="bp-card-actions">
       <button type="button" className="button soft" disabled={card.state === 'saving'} onClick={() => {setArmed(false); onDecide(card, 'reject');}}>취소</button>
-      <button type="button" className={`button primary${armed ? ' is-armed' : ''}`} disabled={card.state === 'saving'} onClick={approve}>{card.state === 'saving' ? <LoaderCircle className="spin" size={14}/> : danger ? <TriangleAlert size={14}/> : <Check size={14}/>}{armed ? '한 번 더 누르면 실행' : danger ? '실행' : card.tool === 'add_notebook_entry' ? '기록' : '저장'}</button>
-    </div> : <p className="bp-card-note">{card.state === 'saved' ? (savedNote || (card.tool.startsWith('create_') ? '열었어요. 학생 화면에 바로 보여요.' : card.tool === 'add_notebook_entry' ? <>교무수첩에 기록했어요. <a href="/teacher/me/notebook">교무수첩</a>에서 고치거나 지울 수 있어요.</> : '저장했어요. 업무 공간에서 "베리 제안"을 확정하면 반영돼요.')) : card.state === 'rejected' ? '저장하지 않았어요.' : card.note}</p>}
+      <button type="button" className={`button primary${armed ? ' is-armed' : ''}`} disabled={card.state === 'saving'} onClick={approve}>{card.state === 'saving' ? <LoaderCircle className="spin" size={14}/> : danger ? <TriangleAlert size={14}/> : <Check size={14}/>}{armed ? '한 번 더 누르면 실행' : danger ? '실행' : card.tool === 'add_notebook_entry' ? '기록' : comments.length ? '발행' : '저장'}</button>
+    </div> : <p className="bp-card-note">{card.state === 'saved' ? (card.note || savedNote || (card.tool.startsWith('create_') ? '열었어요. 학생 화면에 바로 보여요.' : card.tool === 'add_notebook_entry' ? <>교무수첩에 기록했어요. <a href="/teacher/me/notebook">교무수첩</a>에서 고치거나 지울 수 있어요.</> : '저장했어요. 업무 공간에서 "베리 제안"을 확정하면 반영돼요.')) : card.state === 'rejected' ? '저장하지 않았어요.' : card.note}</p>}
   </div>;
 }
 
@@ -200,7 +212,11 @@ export default function BerryPanel() {
   const patchCard = (id: string, patch: Partial<Card>) => setMessages(old => old.map(message => message.cards?.some(card => card.inbox_id === id) ? {...message, cards: message.cards.map(card => card.inbox_id === id ? {...card, ...patch} : card)} : message));
   async function decide(card: Card, decision: 'approve' | 'reject') {
     patchCard(card.inbox_id, {state: 'saving'});
-    try {await api(`inbox/${card.inbox_id}/${decision}`, {}); patchCard(card.inbox_id, {state: decision === 'approve' ? 'saved' : 'rejected'});}
+    try {
+      const result = await api<{saved?: {done?: number; failed?: unknown[]} | null}>(`inbox/${card.inbox_id}/${decision}`, {}), missed = Array.isArray(result.saved?.failed) ? result.saved.failed.length : 0;
+      // Part of a batch can be refused (a pupil changed the work meanwhile): never report it as all done.
+      patchCard(card.inbox_id, {state: decision === 'approve' ? 'saved' : 'rejected', ...(missed ? {note: `${result.saved?.done ?? 0}건은 반영했고 ${missed}건은 반영하지 못했어요. 그사이 내용이 바뀌었을 수 있으니 확인해 주세요.`} : {})});
+    }
     catch (e) {patchCard(card.inbox_id, {state: 'error', note: (e as Error).message});}
   }
   function pick(ability: Ability) {
