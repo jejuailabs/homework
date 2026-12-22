@@ -9,6 +9,7 @@ import {useVoiceInput} from './voice';
 import {pickGreeting, remember, seoul, type Greeting, type GreetingHistory} from './greetings';
 import {AttachButton, AttachChips, useAttachments} from '@/modules/attachments/client';
 import {ACCEPT_HINT, MAX_PER_MESSAGE, attachmentLink} from '@/modules/attachments/policy';
+import {lockBodyScrollWhen} from '@/lib/body-scroll-lock';
 import './styles.css';
 
 type Card = {inbox_id: string; tool: string; preview: Record<string, unknown> | null; state: 'open' | 'saving' | 'saved' | 'rejected' | 'error'; note?: string};
@@ -141,7 +142,7 @@ export default function BerryPanel() {
   const [topic, setTopic] = useState('');
   const [greeting, setGreeting] = useState<Greeting | null>(null), [brief, setBrief] = useState<TodayBriefing>({state: 'hidden'}), [briefOpen, setBriefOpen] = useState(false);
   const greeted = useRef(false);
-  const conversation = useRef<string | null>(null), list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null);
+  const conversation = useRef<string | null>(null), list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), panel = useRef<HTMLElement>(null);
   const voice = useVoiceInput(text, setText);
   // Files are read into text as soon as they are attached, so sending is as quick as a plain message.
   const files = useAttachments(MAX_PER_MESSAGE), [dropping, setDropping] = useState(false);
@@ -169,6 +170,18 @@ export default function BerryPanel() {
   }, [open, status]);
   // The list unmounts on the menu and inbox tabs, so coming back lands on the latest message too.
   useEffect(() => {list.current?.scrollTo({top: list.current.scrollHeight});}, [messages, activity, tab]);
+  // Mobile: the panel fills the visible screen. iOS keeps 100dvh underneath the keyboard, so size and place it on the visual viewport instead.
+  useEffect(() => {
+    if (!open) return;
+    const el = panel.current, releaseScroll = lockBodyScrollWhen(matchMedia('(max-width: 640px)')), viewport = window.visualViewport;
+    if (!el) {releaseScroll(); return;}
+    const update = () => {el.style.setProperty('--bp-vv-height', `${Math.round(viewport?.height ?? window.innerHeight)}px`); el.style.setProperty('--bp-vv-top', `${Math.round(viewport?.offsetTop ?? 0)}px`);};
+    update();
+    window.addEventListener('resize', update);
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
+    return () => {window.removeEventListener('resize', update); viewport?.removeEventListener('resize', update); viewport?.removeEventListener('scroll', update); releaseScroll();};
+  }, [open]);
   // Buttons on /teacher/berry (or anywhere) open the panel with a request: window.dispatchEvent(new CustomEvent('berry:ask', {detail}))
   useEffect(() => {
     const onAsk = (event: Event) => {const detail = (event as CustomEvent<Ability>).detail; if (detail?.prompt) {setOpen(true); setTab('chat'); setAsked(detail);}};
@@ -252,8 +265,8 @@ export default function BerryPanel() {
   </div>;
 
   return <>
-    <button type="button" className="bp-fab" aria-label="베리 열기" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={22}/> : <img src="/berry/raspberry-160.webp" alt="" width="46" height="46"/>}</button>
-    {open && <section className="bp-panel" aria-label="베리">
+    <button type="button" className={`bp-fab${open ? ' is-open' : ''}`} aria-label="베리 열기" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={22}/> : <img src="/berry/raspberry-160.webp" alt="" width="46" height="46"/>}</button>
+    {open && <section ref={panel} className="bp-panel" aria-label="베리">
       <header className="bp-head">
         <strong className="bp-title"><img src="/berry/raspberry-64.webp" alt="" width="28" height="28"/>베리</strong>
         {status.connected && <div className="bp-tabs" role="tablist">
