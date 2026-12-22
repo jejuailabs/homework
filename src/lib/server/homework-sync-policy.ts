@@ -1,4 +1,4 @@
-import {ApiError, requiredSubmissionType} from './policy';
+import {ApiError, id, requiredSubmissionType} from './policy';
 
 export type HomeworkSync = {exhibitionId: string | null; boardId: string | null};
 export const EXHIBITION_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
@@ -52,6 +52,25 @@ export function syncableUploads(uploads: SyncUpload[]): SyncMedia[] {
     if (type.startsWith('video/') && upload.thumbnailPath) return [{kind: 'video', upload: {...upload, path: upload.path}}];
     return [];
   });
+}
+
+/**
+ * A room holds one artwork per student. Before a teacher sends homework into a room, says what is already there:
+ * `occupied` means another work of that student hangs there and must never be replaced by this homework.
+ */
+export type ExhibitOutcome = 'created' | 'updated' | 'existing' | 'occupied' | 'nofile';
+export function exhibitOutcome(works: {uploadId?: unknown; source?: {submissionId?: unknown} | null}[], submissionId: string, uploadId: string): ExhibitOutcome {
+  if (works.some(work => work.source?.submissionId !== submissionId)) return 'occupied';
+  if (!works.length) return 'created';
+  return works.some(work => work.uploadId === uploadId) ? 'existing' : 'updated';
+}
+/** The answers one request sends, each pinned to the attempt the teacher saw. Small, because every picture is redrawn. */
+export const EXHIBIT_BATCH = 5;
+export function exhibitSelection(raw: unknown): {id: string; version: string}[] {
+  if (!Array.isArray(raw) || !raw.length || raw.length > EXHIBIT_BATCH) throw new ApiError(400, '전시실로 보낼 숙제를 다시 선택해 주세요.', 'EXHIBIT_INPUT');
+  const rows = raw.map(item => ({id: id(item?.id), version: id(item?.version)}));
+  if (new Set(rows.map(row => row.id)).size !== rows.length) throw new ApiError(400, '같은 숙제를 두 번 선택했어요.', 'EXHIBIT_INPUT');
+  return rows;
 }
 
 /** A failed sync is retried, but not forever: three tries per submission attempt. */

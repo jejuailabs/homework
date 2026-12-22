@@ -11,7 +11,7 @@ import {artworkToday} from '../exhibition-metadata';
 import {autoTags} from '../exhibition-tags';
 import {moduleOptions} from '@/modules/artwork-extensions/types';
 import {workTitle} from '../submission-edit';
-import {homeworkSyncTargets, syncDue, syncableUploads, type HomeworkSync} from './homework-sync-policy';
+import {exhibitOutcome, homeworkSyncTargets, syncDue, syncableUploads, type ExhibitOutcome, type HomeworkSync, type SyncMedia} from './homework-sync-policy';
 
 /**
  * Homework auto-sync: a homework room may own one exhibition and/or one participation board in the same class.
@@ -102,20 +102,42 @@ async function exhibitionImages(exhibitionId: string, fileId: string, sourcePath
   return {displayPath, thumbnailPath, width: swapped ? info.height! : info.width!, height: swapped ? info.width! : info.height!, storedBytes: display.length + thumbnail.length};
 }
 
-async function exhibitionArtwork(assignment: Data, submission: Data, exhibitionId: string) {
+async function exhibitionArtwork(assignment: Data, submission: Data, exhibitionId: string): Promise<unknown> {
   const media = syncableUploads(submission.uploads || [])[0];
   // Text answers are not shown in exhibitions; an edit that took the last picture away takes the artwork down too.
   if (!media) return setArtworkWithdrawn(assignment, submission.studentId, exhibitionId, true);
   const roomRef = db().doc(`exhibitions/${exhibitionId}`), room = (await roomRef.get()).data();
   if (!room || room.classId !== assignment.classId) return;
-  const fileId = `hs_${hash(`${assignment.id}:${submission.studentId}:${submission.attemptId}`).slice(0, 24)}`;
-  const video = media.kind === 'video';
+  const fileId = artworkFileId(assignment, submission);
+  return placeArtwork(assignment, submission, exhibitionId, room, media, fileId);
+}
+
+/**
+ * A teacher sends one chosen answer into a room later on. Unlike the automatic sync it never replaces another work:
+ * a room keeps one artwork per student, so a student who already has a different one there is left alone.
+ */
+export async function exhibitSubmission(assignment: Data, submission: Data, exhibitionId: string, description: string): Promise<ExhibitOutcome> {
+  const media = submission.filesRemoved ? undefined : syncableUploads(submission.uploads || [])[0];
+  if (!media) return 'nofile';
+  const roomRef = db().doc(`exhibitions/${exhibitionId}`), room = (await roomRef.get()).data();
+  if (!room || room.classId !== assignment.classId) throw new ApiError(404, '전시실을 찾을 수 없어요.');
+  const fileId = artworkFileId(assignment, submission), works = await roomRef.collection('artworks').where('studentId', '==', submission.studentId).get();
+  const outcome = exhibitOutcome(works.docs.map(doc => doc.data()), submission.id, fileId);
+  if (outcome === 'occupied' || outcome === 'existing') return outcome;
+  return await placeArtwork(assignment, submission, exhibitionId, room, media, fileId, {description}) ? outcome : 'occupied';
+}
+const artworkFileId = (assignment: Data, submission: Data) => `hs_${hash(`${assignment.id}:${submission.studentId}:${submission.attemptId}`).slice(0, 24)}`;
+
+/** Draws the copies and hangs them. With `sent` (a teacher's own choice) it returns false instead of replacing another work. */
+async function placeArtwork(assignment: Data, submission: Data, exhibitionId: string, room: Data, media: SyncMedia, fileId: string, sent?: {description: string}): Promise<boolean> {
+  const roomRef = db().doc(`exhibitions/${exhibitionId}`), video = media.kind === 'video';
   // A video artwork keeps playing the homework's processed file; only its poster is copied.
   const sources = (video ? [media.upload.thumbnailPath] : [media.upload.path, media.upload.thumbnailPath]).filter((path): path is string => !!path);
   const image = await exhibitionImages(exhibitionId, fileId, sources);
   const slot = roomRef.collection('studentWorks').doc(submission.studentId);
   const roster = (await db().doc(`classes/${assignment.classId}/students/${submission.studentId}`).get()).data();
   const cleanupJobs: string[] = [];
+  let placed = true;
   try {
     await db().runTransaction(async tx => {
       const quota = await tx.get(db().doc(`exhibitionStorage/${room.ownerUid}`));
@@ -123,7 +145,9 @@ async function exhibitionArtwork(assignment: Data, submission: Data, exhibitionI
       if (!fresh.exists) throw new ApiError(404, '전시실을 찾을 수 없어요.');
       const ref = roomRef.collection('artworks').doc(freshSlot.data()?.artworkId || `hw_${submission.studentId}`);
       const previous = await tx.get(ref);
+      placed = true;
       if (previous.data()?.uploadId === fileId) return;
+      if (sent && previous.exists && previous.data()?.source?.submissionId !== submission.id) {placed = false; return;}
       if (!previous.exists && (fresh.data()!.artworkCount ?? 0) >= EXHIBITION_ARTWORK_LIMIT) throw new ApiError(409, '전시 한 곳에는 작품 300점까지 담을 수 있어요.', 'ARTWORK_LIMIT');
       const usage = settleExhibitionBytes({usedBytes: quota.data()?.usedBytes ?? 0, reservedBytes: quota.data()?.reservedBytes ?? 0, limitBytes: exhibitionStorageLimit(process.env.EXHIBITION_STORAGE_LIMIT_BYTES)}, 0, image.storedBytes);
       const stamp = now();
@@ -131,7 +155,7 @@ async function exhibitionArtwork(assignment: Data, submission: Data, exhibitionI
         id: ref.id, uploadId: fileId, exhibitionId, classId: assignment.classId, uploaderUid: room.ownerUid,
         studentId: submission.studentId, studentName: submission.studentName || roster?.name || '', studentNumber: roster?.number || 0,
         // The day the child handed it in, not the day it reached the room.
-        title: workTitle(submission, assignment.title), description: '', artworkDate: artworkToday(new Date(Date.parse(submission.submittedAt) || Date.now())), artistName: submission.studentName || roster?.name || '', status: 'approved', feedback: '',
+        title: workTitle(submission, assignment.title), description: sent?.description ?? '', artworkDate: artworkToday(new Date(Date.parse(submission.submittedAt) || Date.now())), artistName: submission.studentName || roster?.name || '', status: 'approved', feedback: '',
         ...image, ...(video ? {mediaType: 'video', videoPath: media.upload.path, videoContentType: media.upload.contentType} : {}),
         source: {kind: 'assignment', assignmentId: assignment.id, submissionId: submission.id, attemptId: submission.attemptId},
         createdAt: previous.data()?.createdAt || stamp, reviewedAt: stamp, commentCount: previous.data()?.commentCount || 0, reactionCounts: previous.data()?.reactionCounts || {colors: 0, idea: 0, story: 0},
@@ -149,8 +173,10 @@ async function exhibitionArtwork(assignment: Data, submission: Data, exhibitionI
     await Promise.allSettled([bucket().file(image.displayPath).delete({ignoreNotFound: true}), bucket().file(image.thumbnailPath).delete({ignoreNotFound: true})]);
     throw error;
   }
+  if (!placed) await Promise.allSettled([bucket().file(image.displayPath).delete({ignoreNotFound: true}), bucket().file(image.thumbnailPath).delete({ignoreNotFound: true})]);
   // Imported here: exhibitions.ts also imports this module.
   if (cleanupJobs.length) await import('./exhibitions').then(module => module.cleanupReplacedArtworks(room.ownerUid, cleanupJobs)).catch(() => console.error('Synced artwork cleanup deferred'));
+  return placed;
 }
 
 /**
@@ -205,7 +231,7 @@ export async function syncSubmission(assignmentId: string, studentId: string) {
     // One quick retry absorbs a dropped storage connection; anything else waits for the next trigger.
     const attempt = async (label: string, work: () => Promise<void>) => {try {await work();} catch {await new Promise(resolve => setTimeout(resolve, 1000)); await work().catch(error => {errors.push(`${label}:${(error as ApiError).code || 'error'}`);});}};
     if (sync.boardId) await attempt('board', () => boardPost(assignment, submission, sync.boardId!));
-    if (sync.exhibitionId) await attempt('exhibition', () => exhibitionArtwork(assignment, submission, sync.exhibitionId!));
+    if (sync.exhibitionId) await attempt('exhibition', async () => {await exhibitionArtwork(assignment, submission, sync.exhibitionId!);});
     await stateRef(assignmentId, studentId).set({assignmentId, studentId, attemptId: submission.attemptId, status: errors.length ? 'failed' : 'synced', errors, tries: state.data()?.attemptId === submission.attemptId ? (state.data()?.tries ?? 0) + 1 : 1, updatedAt: now()});
   } catch {console.error('Homework sync failed');}
 }
