@@ -11,9 +11,9 @@ test('book settings are cleaned and wrong ones refused in Korean', () => {
   for (const bad of [null, [], {...good, kind: 'x'}, {...good, kind: 'student'}, {...good, kind: 'student', studentId: '../a'}, {...good, template: 'poster'}, {...good, from: '2027-03-01'}, {...good, from: '2026-02-30'}, {...good, to: ''}, {...good, formats: []}, {...good, title: ' '}, {...good, title: 'a'.repeat(41)}, {...good, closing: 'a'.repeat(2001)}])
     assert.throws(() => bookInput(bad), /요\.$/);
 });
-test('only administrators see the book maker until it is opened', () => {
-  assert.deepEqual(['student', 'teacher', 'admin', 'superadmin'].map(r => classBookAllowed(r, undefined)), [false, false, true, true]);
-  assert.deepEqual(['student', 'teacher', 'admin'].map(r => classBookAllowed(r, 'all')), [false, true, true]);
+test('every teacher can make books, never a student, and it can be closed again', () => {
+  assert.deepEqual(['student', 'teacher', 'admin', 'superadmin'].map(r => classBookAllowed(r, undefined)), [false, true, true, true]);
+  assert.deepEqual(['student', 'teacher', 'admin'].map(r => classBookAllowed(r, 'admin')), [false, false, true]);
   assert.equal(classBookAllowed('superadmin', 'off'), false);
 });
 test('a school year runs from March to the end of February', () => {

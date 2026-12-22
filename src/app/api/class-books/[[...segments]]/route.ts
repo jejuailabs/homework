@@ -6,7 +6,7 @@ import {bookHost, classList} from '@/modules/class-artbook/source';
 import {BookInputError, classBookAllowed} from '@/modules/class-book/policy';
 import {createJob, deleteJob, downloadLink, home, jobList, preview, retryJob} from '@/modules/class-book/server';
 
-/** 문집 만들기 (print file and e-book). Administrators only while it is being tried: CLASS_BOOK_MODE. */
+/** 문집 만들기 (print file and e-book). Teachers only; CLASS_BOOK_MODE can close it. */
 export const runtime = 'nodejs', dynamic = 'force-dynamic', maxDuration = 60;
 type Params = {params: Promise<{segments?: string[]}>};
 const headers = {'Cache-Control': 'private,no-store'}, missing = () => new ApiError(404, '문집 기능을 찾을 수 없어요.');

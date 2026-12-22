@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {BookOpen, Check, Download, Eye, LoaderCircle, Printer, RefreshCw, Smartphone, Trash2, User, Users} from 'lucide-react';
 import {durationLabel, schoolYear, secondsLeft} from './policy';
@@ -19,6 +20,9 @@ const FILES: Record<BookFileKind, string> = {print: '인쇄용 내지', cover: '
 const TITLES = {class: '우리가 자란 한 해', student: '나의 그림 이야기'};
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul'}).format(new Date());
 const active = (job: BookJobView) => ['queued', 'working'].includes(job.status) && !job.retryable;
+
+/** The earlier maker still holds books people made there, and does a few things this one does not. */
+const OLD = <p className="cbk-hint cbk-old">전에 만든 작품집을 받거나, 숙제·참여보드 사진까지 담으려면 <Link href="/teacher/artbooks">예전 작품집</Link>을 열어 주세요.</p>;
 
 export default function ClassBookScreen() {
   const [state, setState] = useState<'loading' | 'ready' | 'closed'>('loading'), [classes, setClasses] = useState<ClassRow[]>([]), [classId, setClassId] = useState('');
@@ -78,7 +82,7 @@ export default function ClassBookScreen() {
   const remove = (job: BookJobView) => {if (window.confirm(active(job) ? '만들고 있는 문집을 그만두고 지울까요?' : '이 문집을 지울까요? 전시실 작품은 그대로 남아요.')) void act(() => call(`${API}/${classId}/jobs/${job.id}`, {method: 'DELETE'}));};
 
   if (state === 'loading') return <p className="cbk-status" role="status"><LoaderCircle className="spin" size={20}/>문집을 준비하고 있어요</p>;
-  if (state === 'closed') return <p className="cbk-empty">아직 열리지 않은 메뉴예요.</p>;
+  if (state === 'closed') return <div className="cbk"><p className="cbk-empty">지금은 문집 만들기를 잠시 닫아 두었어요.</p>{OLD}</div>;
   return <div className="cbk">
     <header className="cbk-head"><div><h1 className="page-title">문집 만들기</h1><p className="page-description">한 해 동안 전시실에 걸린 작품을 책으로 엮어요. 인쇄용과 이북용 파일이 함께 나와요.</p></div>
       {classes.length > 1 && <label>학급<select value={classId} onChange={e => setClassId(e.target.value)}>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</header>
@@ -125,6 +129,7 @@ export default function ClassBookScreen() {
         {shown && <Preview preview={shown} old={shown.key !== key}/>}
       </section>
     </>}
+    {OLD}
   </div>;
 }
 
