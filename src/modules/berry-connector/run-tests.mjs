@@ -21,3 +21,6 @@ const packs = moduleUrl(compile('./neighborhood-packs.ts').replace("'@/lib/neigh
 await import(moduleUrl(compile('./neighborhood-packs.test.ts').replace("'./neighborhood-packs'", JSON.stringify(packs))));
 const draftRules = moduleUrl(compile('../../lib/cards-ai-draft.ts'));
 await import(moduleUrl(compile('./card-drafts.test.ts').replace("'./card-drafts'", JSON.stringify(moduleUrl(compile('./card-drafts.ts').replace("'@/lib/cards-ai-draft'", JSON.stringify(draftRules)).replace("'./policy'", JSON.stringify(policy)))))));
+const commentPolicy = moduleUrl(compile('../../lib/server/homework-comments-policy.ts'));
+await import(moduleUrl(compile('./homework-comments.test.ts').replace("'@/lib/server/homework-comments-policy'", JSON.stringify(commentPolicy)).replace("'./homework-comments'", JSON.stringify(moduleUrl(compile('./homework-comments.ts').replace("'./policy'", JSON.stringify(policy)))))));
+await import('./run-homework-comment-tests.mjs');
