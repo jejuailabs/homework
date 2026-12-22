@@ -1,0 +1,34 @@
+/** 문집 만들기: a print file and an e-book of a class, or of one child, made from exhibition artworks only. */
+export type BookKind = 'class' | 'student';
+export type BookFormat = 'print' | 'ebook';
+export type BookFileKind = 'print' | 'cover' | 'ebook';
+export type BookInput = {
+  kind: BookKind; studentId: string; template: string; from: string; to: string;
+  title: string; teacher: string; letter: string; closing: string; formats: BookFormat[];
+};
+export type JobStatus = 'queued' | 'working' | 'ready' | 'failed';
+export type BookJobView = {
+  id: string; title: string; kind: BookKind; studentName: string; status: JobStatus; createdAt: string; startedAt: string; finishedAt: string; expiresAt: string;
+  works: number; pages: number; percent: number; joining: boolean;
+  /** Seconds the whole job was expected to take when it was ordered. */
+  estimate: number;
+  files: {kind: BookFileKind; size: number; pages: number}[]; spine: number;
+  message: string; broken: string[]; retryable: boolean;
+};
+export type BookStudent = {id: string; name: string; number: number; works: number};
+export type BookHome = {classId: string; className: string; students: BookStudent[]; works: number; ready: boolean; jobs: BookJobView[]; keepDays: number; jobLimit: number};
+export type BookPreview = {works: number; pages: number; estimate: number; html: string};
+
+/** All ten designs. `ready` ones can be made; the rest are shown as coming. */
+export const TEMPLATES: {id: string; name: string; note: string; ready?: boolean}[] = [
+  {id: 'gallery', name: '갤러리', note: '미술관 도록처럼 넓은 여백', ready: true},
+  {id: 'scrapbook', name: '스크랩북', note: '모눈종이와 폴라로이드'},
+  {id: 'magazine', name: '매거진', note: '큰 제목과 강한 색'},
+  {id: 'jeju', name: '제주', note: '오름과 바다'},
+  {id: 'minimal', name: '미니멀', note: '격자와 흰 여백'},
+  {id: 'classic', name: '클래식', note: '남색과 금색 졸업앨범'},
+  {id: 'picturebook', name: '그림책', note: '수채 물감과 아치 창'},
+  {id: 'newspaper', name: '학급신문', note: '신문 기사처럼'},
+  {id: 'riso', name: '리소', note: '망점과 형광색'},
+  {id: 'notebook', name: '공책', note: '줄 공책과 도장'},
+];
