@@ -1,0 +1,21 @@
+.homework-exhibit{margin:16px 0}
+.hx-panel{margin:10px 0;padding:18px;border:1px solid var(--line,#e3e8e1);border-radius:18px;background:var(--surface,#fffdf8);min-width:0}
+.hx-panel h3{margin:0 0 6px}
+.hx-panel>p{margin:0 0 14px;font-size:13px;line-height:1.6;color:var(--muted)}
+.hx-panel select,.hx-panel input:not([type=checkbox]){max-width:100%}
+.hx-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 6px;font-size:13px}
+.hx-list{list-style:none;margin:0;padding:0;max-height:340px;overflow:auto;border-block:1px solid var(--line,#e3e8e1)}
+.hx-list li+li{border-top:1px solid var(--line,#eef1ec)}
+.hx-list label{display:flex;align-items:center;gap:11px;min-height:60px;padding:6px 2px;cursor:pointer}
+.hx-list label.is-off{cursor:default;opacity:.6}
+.hx-list input,.hx-check input{width:19px;height:19px;flex-shrink:0}
+.hx-list img,.hx-blank{width:48px;height:48px;flex-shrink:0;object-fit:cover;border-radius:10px;background:#eeeae3}
+.hx-who{display:grid;gap:2px;min-width:0;flex:1}
+.hx-who strong{font-size:14px}
+.hx-who small{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hx-list .is-off .hx-who small{white-space:normal}
+.hx-check{display:flex;align-items:center;gap:9px;min-height:44px;margin:8px 0;font-size:13px}
+.hx-result{margin-top:14px;padding:12px 14px;border-radius:12px;background:#eef6ea;font-size:13px;line-height:1.6}
+.hx-result p{margin:0}.hx-result p+p{margin-top:6px}
+.hx-result p:first-child svg{vertical-align:-3px;margin-right:5px}
+.hx-result a{font-weight:700;text-decoration:underline}

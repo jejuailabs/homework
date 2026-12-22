@@ -72,6 +72,7 @@ await import('./run-ai-tests.mjs');
 await import('./run-tts-tests.mjs');
 await import('./run-upload-transfer-tests.mjs');
 await import('./run-assignment-visibility-tests.mjs');
+await import('./run-homework-exhibit-tests.mjs');
 await import('./run-video-tests.mjs');
 await import('./run-exhibition-tests.mjs');
 await import('./run-teacher-dashboard-tests.mjs');
