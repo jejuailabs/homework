@@ -68,3 +68,4 @@
   .cbk-children{grid-template-columns:repeat(auto-fill,minmax(98px,1fr))}
 }
 @media(prefers-reduced-motion:reduce){.cbk-bar i{transition:none}}
+.cbk-old{text-align:center}.cbk-old a{display:inline-block;padding:10px 2px;color:var(--accent-strong);font-weight:700;text-decoration:underline;text-underline-offset:3px}

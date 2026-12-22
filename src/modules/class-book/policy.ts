@@ -6,10 +6,10 @@ const fail = (message: string): never => {throw new BookInputError(message);};
 /** One school year of about 200 works a month, with room to spare. */
 export const WORK_LIMIT = 2000, JOB_LIMIT = 10, ACTIVE_LIMIT = 2, KEEP_DAYS = 30, LETTER_LIMIT = 2000;
 
-/** off / admin (default while this is being tried) / all. */
+/** Every teacher. CLASS_BOOK_MODE=admin or off closes it again without a new build. */
 export function classBookAllowed(role: string, mode = process.env.CLASS_BOOK_MODE) {
   if (role === 'student' || mode === 'off') return false;
-  return mode === 'all' || role === 'admin' || role === 'superadmin';
+  return mode !== 'admin' || role === 'admin' || role === 'superadmin';
 }
 
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g;

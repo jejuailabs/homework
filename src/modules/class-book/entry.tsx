@@ -4,7 +4,7 @@ import {useEffect, useState} from 'react';
 import {BookOpen, ChevronRight} from 'lucide-react';
 import './styles.css';
 
-/** Way in from 우리 반 작품집. Stays hidden for anyone the book maker is not open to. */
+/** Way in from the earlier 우리 반 작품집. Hidden while the book maker is closed. */
 export default function ClassBookEntry() {
   const [open, setOpen] = useState(false);
   useEffect(() => {fetch('/api/class-books', {cache: 'no-store'}).then(r => setOpen(r.ok)).catch(() => {});}, []);
