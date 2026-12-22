@@ -1,0 +1,6 @@
+# print/ is git-ignored but must be sent to the build.
+node_modules/
+local-*.mjs
+*.test.mjs
+.gitignore
+.gcloudignore

@@ -34,7 +34,7 @@ test('progress, time left and stalled work', () => {
   assert.equal(jobView('j', job({leaseUntil: t0 + 300_000}), t0 + 21 * 60_000).retryable, true);
   assert.equal(jobView('j', job({status: 'queued', dispatchError: true}), t0).retryable, true);
   assert.match(jobView('j', job({status: 'failed', error: 'BOOK_PICTURE', broken: [{id: 'w1', title: '집'}]}), t0).message, /그 작품을 빼고/);
-  assert.equal(estimateSeconds(1600, 430, 2) > 600, true);
+  assert.equal(estimateSeconds(1600, 430, 2), 404); assert.equal(estimateSeconds(64, 38, 2), 63);
   assert.deepEqual([20, 61, 3600, 5000].map(durationLabel), ['1분 안', '약 2분', '약 1시간', '약 1시간 24분']);
 });
 test('file names are safe', () => {

@@ -24,6 +24,8 @@ export const auth = () => getAuth(app());
 export const db = () => {const firestore = getFirestore(app()); installSupabaseReads(firestore); return firestore;};
 /** Raw Firebase Storage: only for code that tracks its own store (attachments) or Firebase-only work files. */
 export const firebaseBucket = () => getStorage(app()).bucket();
+/** 문집 files live in a private bucket of their own: the worker that writes them has no access to the bucket with student files. */
+export const classBookBucket = () => getStorage(app()).bucket('book-9b8ce-class-books');
 /** Every file read/write: new files go to R2, old Firebase files keep working (lib/server/file-store.ts). */
 export const bucket = () => hybridBucket(firebaseBucket);
 export async function cloudAccessToken() {return (await app().options.credential!.getAccessToken()).access_token;}

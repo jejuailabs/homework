@@ -44,11 +44,8 @@ export function schoolYear(today: string) {
 }
 export const periodLabel = (from: string, to: string) => `${from.slice(0, 4)}. ${Number(from.slice(5, 7))}. ~ ${to.slice(0, 4)}. ${Number(to.slice(5, 7))}.`;
 
-/** Seconds to expect: start-up, each picture read and shrunk, each page printed per format. Doubled from the figures measured on a desktop PC, because the server is slower. */
-export function estimateSeconds(works: number, pages: number, formats: number) {
-  return Math.round(40 + works * SECONDS.work * 2 + pages * formats * SECONDS.page * 2);
-}
-export const SECONDS = {work: .15, page: .25};
+/** Seconds to expect: start-up, each picture, each page per format. The server took 244s for 1,600 works on 430 pages and 36s for 64 on 38 (2026-12-22); this promises about half as much again. */
+export const estimateSeconds = (works: number, pages: number, formats: number) => Math.round(40 + works * .12 + pages * formats * .2);
 
 export type StoredJob = {
   ownerUid: string; classId: string; title: string; kind: 'class' | 'student'; studentId: string; studentName: string; status: JobStatus; version: number; requestHash: string;
