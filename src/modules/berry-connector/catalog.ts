@@ -29,10 +29,10 @@ export const DOMAINS: CatalogDomain[] = [
     '전시실·보드 연동을 켜면 같은 이름의 방이 열리고 제출물이 자동으로 올라간다. 글·녹음 숙제는 전시실 연동이 안 된다. 첨부 자료 파일은 숙제 화면에서 올린다.',
   ], metrics: ['submitted', 'missing', 'waiting_review', 'overdue'], tools: ['manage_homework', 'list_assignments', 'get_missing_submissions', 'get_submission_times', 'get_student_homework', 'get_homework_report', 'get_review_queue', 'list_deadlines', 'create_assignment'], sensitivity: '가명. 제출물 글·사진·영상 본문은 읽지 않음', cost: 'medium', words: ['숙제', '과제', '제출', '검사', '안 낸', '늦게 낸', '피드백']},
   {key: 'exhibitions', menu: '작품전시', what: '3D 전시실, 작품 승인, QR 공개, 보관함', guide: [
-    '전시실 상태(준비·열림·마감), 작품 수·승인 대기, QR 공개 여부, 주제 해시태그·연 날짜·직접 올림/숙제 연동을 읽는다. 지난 전시는 보관함에서 태그·기간으로 찾는다(search_exhibitions).',
+    '전시실 상태(준비·열림·마감), 작품 수·승인 대기, QR 공개 여부, 주제 해시태그·연 날짜·직접 올림/숙제 연동을 읽는다. 지난 전시는 보관함에서 태그·기간으로 찾는다(search_exhibitions). 작품에 남긴 선생님 한마디는 get_artwork_feedback으로 읽고, 숙제와 연동된 작품은 숙제 검사 피드백(get_student_homework)도 따로 있을 수 있다.',
     '도슨트 녹음, 작품과 함께 올리는 소리 파일(mp3·m4a·wav·ogg), 작품 이미지·음성 감상은 화면에서 한다.',
     '우주·바다는 테마 하나가 전시관 하나, 기본 테마 4색은 모두 포근한 미술실 한 관이다(색은 전시실 겉모습). 전시관 삭제는 "삭제를원함" 입력이 필요해 화면에서만 한다.',
-  ], metrics: ['pending_artworks', 'artworks', 'qr_open'], tools: ['manage_exhibition', 'list_exhibitions', 'search_exhibitions', 'get_moderation_queue', 'approve_artworks', 'create_exhibition'], sensitivity: '가명. 작품 이미지·음성은 화면에서만', cost: 'light', words: ['전시', '작품', '도슨트']},
+  ], metrics: ['pending_artworks', 'artworks', 'qr_open'], tools: ['manage_exhibition', 'list_exhibitions', 'search_exhibitions', 'get_artwork_feedback', 'get_moderation_queue', 'approve_artworks', 'create_exhibition'], sensitivity: '가명. 작품 이미지·음성은 화면에서만', cost: 'light', words: ['전시', '작품', '도슨트']},
   {key: 'boards', menu: '참여보드', what: '글·사진·영상 카드 보드, 승인, 댓글·반응', guide: ['보드 상태·게시물·참여자 수, 승인 대기 게시물, 숙제 연동 여부를 읽는다.'], metrics: ['pending_posts', 'posts', 'participants'], tools: ['manage_board', 'list_boards', 'get_moderation_queue', 'approve_posts', 'create_board'], sensitivity: '가명. 위치 정보·첨부 원본 제외', cost: 'light', words: ['보드', '게시물', '게시글']},
   {key: 'notices', menu: '알림장', what: '날짜별 알림장 쓰기·예약, 안 본 학생', guide: [
     '"알림장 써 줘"는 manage_notice create. 말한 내용을 항목으로 나누고 준비물은 supply, 숙제는 homework로 넣는다. "내일 색연필"은 오늘 날짜 알림장에 "내일 색연필 가져오기"로 쓴다. "오늘 숙제도 넣어 줘"면 include_homework. 말하지 않은 내용은 만들지 않는다.',

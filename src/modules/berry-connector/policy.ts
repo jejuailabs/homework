@@ -188,6 +188,26 @@ export function studentHomework(
     .sort((a, b) => a.number - b.number);
 }
 
+export const ARTWORK_FEEDBACK_FILTERS = ['with', 'without', 'all'] as const;
+export type ArtworkFeedbackFilter = typeof ARTWORK_FEEDBACK_FILTERS[number];
+export type ArtworkFeedbackRow = {artworkId: string; studentId: string | null; number: number | null; title: string; status: string; artworkDate: string | null; reviewedAt: string | null; feedback: string | null};
+/** The teacher's private word (선생님 한마디) on each work in one room: exact counts and filtering on the server, blank text is no feedback. */
+export function artworkFeedback(
+  students: readonly {id: string; number: number}[], works: readonly Record<string, any>[],
+  filter: {feedback?: ArtworkFeedbackFilter; number?: number | null} = {},
+): {artworks: number; withFeedback: number; rows: ArtworkFeedbackRow[]} {
+  const numberOf = new Map(students.map(student => [student.id, student.number])), want = filter.feedback ?? 'with';
+  const rows = works.map((work): ArtworkFeedbackRow => ({
+    artworkId: String(work.id), studentId: typeof work.studentId === 'string' && work.studentId ? work.studentId : null, number: numberOf.get(String(work.studentId)) ?? null,
+    title: String(work.title ?? ''), status: String(work.status ?? ''), artworkDate: typeof work.artworkDate === 'string' ? work.artworkDate : null, reviewedAt: typeof work.reviewedAt === 'string' ? work.reviewedAt : null,
+    feedback: typeof work.feedback === 'string' && work.feedback.trim() ? work.feedback.trim() : null,
+  })).filter(row => filter.number === undefined || filter.number === null || row.number === filter.number);
+  return {
+    artworks: rows.length, withFeedback: rows.filter(row => row.feedback !== null).length,
+    rows: rows.filter(row => want === 'all' || (want === 'with') === (row.feedback !== null)).sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity) || a.title.localeCompare(b.title, 'ko')),
+  };
+}
+
 export type AssignmentSummary ={id: string; classId: string; title: string; dueAt: string | null; createdAt: string; targetCount: number; submittedCount: number; reviewedCount: number; visibility?: string};
 /** Derive a teacher's event feed from assignment summaries. Deterministic ids let a consumer de-duplicate across polls. */
 export function deriveEvents(assignments: AssignmentSummary[], since: string | null, now: string, soonHours = 48): BerryDerivedEvent[] {

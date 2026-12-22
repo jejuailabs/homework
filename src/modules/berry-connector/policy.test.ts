@@ -38,7 +38,7 @@ import assert from 'node:assert/strict';
   assert.deepEqual(studentHomework(students, [{id: 'x', title: 'x', targetStudentIds: ['s1']}], new Map()).map(row => row.items.length), [1, 0], 'untargeted homework is not missing');
 }
 import {createHash} from 'node:crypto';
-import {deriveCalendarDeadlines, trustedRedirectHost, accessConfig, accessDays, alias, authorizationServerMetadata, authorizeRequest, canonicalJson, checkedByDefault, clientRegistration, confirmationProblem, connectorAllowed, deriveEvents, givenName, maskNames, mergeEvents, parseScopes, payloadHash, toolAllowed, CONFIRM_SECONDS, protectedResourceMetadata, redirectWith, scopesWithin, seoulTime, studentHomework, studentLabel, submissionTimes, validRedirectUri, verifyPkce} from './policy';
+import {artworkFeedback, deriveCalendarDeadlines, trustedRedirectHost, accessConfig, accessDays, alias, authorizationServerMetadata, authorizeRequest, canonicalJson, checkedByDefault, clientRegistration, confirmationProblem, connectorAllowed, deriveEvents, givenName, maskNames, mergeEvents, parseScopes, payloadHash, toolAllowed, CONFIRM_SECONDS, protectedResourceMetadata, redirectWith, scopesWithin, seoulTime, studentHomework, studentLabel, submissionTimes, validRedirectUri, verifyPkce} from './policy';
 
 assert.deepEqual(accessConfig(undefined), {mode: 'off', teacherUids: []});
 assert.deepEqual(accessConfig({mode: 'allowlist', teacherUids: ['t1', 'bad/uid', 7]}), {mode: 'allowlist', teacherUids: ['t1']});
@@ -174,3 +174,18 @@ const cal = [{id: 'c1', title: '[공문] 신청서 제출', start: '2026-11-04T1
 const soonCal = deriveCalendarDeadlines(cal, null, '2026-11-04T00:00:00.000Z');
 assert.deepEqual(soonCal.map(e => [e.id, e.type, e.assignmentId, e.at]), [['soon:calendar:c1', 'deadline.soon', 'calendar:c1', '2026-11-03T15:00:00.000Z']]);
 assert.equal(deriveCalendarDeadlines(cal, '2026-11-03T16:00:00.000Z', '2026-11-04T00:00:00.000Z').length, 0, 'the cursor does not repeat it');
+
+{
+  const students = [{id: 's1', number: 1}, {id: 's2', number: 2}], works = [
+    {id: 'w3', studentId: 's2', title: '나무', status: 'approved', feedback: ' 색이 살아 있어요 ', reviewedAt: '2026-12-01T01:00:00.000Z'},
+    {id: 'w1', studentId: 's1', title: '바다', status: 'pending', feedback: ''},
+    {id: 'w2', studentId: 's1', title: '하늘', status: 'revision', feedback: '제목을 더 적어 봐요'},
+    {id: 'w4', title: '선생님 작품', status: 'approved', feedback: '  '},
+  ];
+  const withWord = artworkFeedback(students, works);
+  assert.deepEqual([withWord.artworks, withWord.withFeedback], [4, 2], 'blank text is no feedback');
+  assert.deepEqual(withWord.rows.map(row => [row.artworkId, row.feedback]), [['w2', '제목을 더 적어 봐요'], ['w3', '색이 살아 있어요']], 'trimmed, by student number');
+  assert.deepEqual(artworkFeedback(students, works, {feedback: 'without'}).rows.map(row => row.artworkId), ['w1', 'w4'], 'a work without a student comes last');
+  const one = artworkFeedback(students, works, {feedback: 'all', number: 1});
+  assert.deepEqual([one.artworks, one.withFeedback, one.rows.length], [2, 1, 2], 'counts follow the chosen student');
+}

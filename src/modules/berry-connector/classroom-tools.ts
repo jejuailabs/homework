@@ -25,7 +25,7 @@ import {cardShareCounts} from '@/lib/server/cards-shares';
 import {cardSharingCounts} from '@/lib/server/cards-sharing';
 import {cardNoteCounts} from '@/lib/server/cards-notes';
 import {cardsMenuVisible} from '@/lib/menu-visibility';
-import {BerryError, alias, maskNames, safeId} from './policy';
+import {ARTWORK_FEEDBACK_FILTERS, BerryError, alias, artworkFeedback, maskNames, safeId, seoulTime} from './policy';
 import {classCardProgress} from './card-progress';
 import {PACK_LINK, filterPacks, packDetail, packSummary} from './neighborhood-packs';
 import {dictionaryInfo} from './dictionary-info';
@@ -48,6 +48,7 @@ export const CLASSROOM_TOOLS: McpTool[] = [
   {name: 'get_storage', scope: 'classroom:read', description: '선생님 저장 공간: 전체 용량·사용량·남은 양, 항목별 사용량(숙제 영상·사진·전시·참고 자료·보드·업무 공간), 경고 단계, 이번 이용 기간 종료일.', inputSchema: {type: 'object', properties: {}, additionalProperties: false}},
   {name: 'list_exhibitions', scope: 'classroom:read', description: '작품전시 전시실 목록: 상태(준비·열림·마감), 작품 수, 승인 대기 작품 수, QR 관람 허용, 숙제 연동 여부.', inputSchema: {type: 'object', properties: {class_id: cls}, additionalProperties: false}},
   {name: 'search_exhibitions', scope: 'classroom:read', description: '전시 보관함 검색: 선생님의 모든 전시실을 주제 해시태그·기간·학급·들어온 길(직접 올림/숙제 연동)로 찾습니다. 작품전시 > 보관함 메뉴와 같은 조건입니다. "4월쯤"처럼 흐린 기간은 앞뒤 한 달을 넓혀 from·to로 줍니다. query는 제목·소개·태그의 낱말, tags는 꼭 붙어 있어야 할 태그입니다. 답할 때 전시마다 [전시 이름](link)을 그대로 넣으면 채팅창에 배너로 보이고, 결과가 많으면 [보관함에서 모두 보기](archive_link)도 넣습니다.', inputSchema: {type: 'object', properties: {query: {type: 'string', description: '제목·소개·태그 낱말(띄어쓰기로 여러 개)'}, tags: {type: 'array', items: {type: 'string'}, maxItems: 5}, from: {type: 'string', description: 'YYYY-MM 또는 YYYY-MM-DD'}, to: {type: 'string', description: 'YYYY-MM 또는 YYYY-MM-DD'}, class_id: cls, source: {type: 'string', enum: ['direct', 'homework']}}, additionalProperties: false}},
+  {name: 'get_artwork_feedback', scope: 'classroom:read', description: '전시 작품마다 선생님이 남긴 한마디(피드백 글)를 읽습니다. 전시실 하나(exhibition_id)나 학급 전체(class_id) 중 하나는 꼭 줍니다. student_number로 한 학생만, feedback으로 한마디가 있는 작품(with, 기본)·없는 작품(without)·모두(all)를 고릅니다. 작품마다 전시실·제목·학생 가명·상태(pending 승인 대기·approved 승인·revision 다시 하기)·작품 날짜·검토 시각과 artwork_id를 줍니다. 한마디를 새로 쓰거나 고칠 때는 여기서 찾은 exhibition_id·artwork_id로 manage_exhibition edit_artwork를 씁니다. 개수는 counts 값을 그대로 말합니다. 숙제 검사에 남긴 피드백은 get_student_homework로 읽습니다. 작품 사진·영상·소리는 읽지 않습니다.', inputSchema: {type: 'object', properties: {exhibition_id: {type: 'string', description: 'list_exhibitions·search_exhibitions의 전시실 id'}, class_id: cls, student_number: {type: 'integer', minimum: 1, maximum: 999}, feedback: {type: 'string', enum: [...ARTWORK_FEEDBACK_FILTERS]}}, additionalProperties: false}},
   {name: 'list_boards', scope: 'classroom:read', description: '참여보드 목록: 상태(열림·마감·보관), 게시물·참여자 수, 승인 대기 게시물 수, 숙제 연동 여부.', inputSchema: {type: 'object', properties: {class_id: cls}, additionalProperties: false}},
   {name: 'get_moderation_queue', scope: 'classroom:read', description: '선생님 승인을 기다리는 전시 작품과 보드 게시물 목록(제목·학생 가명·올린 시각).', inputSchema: {type: 'object', properties: {class_id: cls}, additionalProperties: false}},
   {name: 'get_reading_status', scope: 'classroom:read', description: '독서기록장: 켜기 설정(책장·베리 대화·가족 QR), 학생별 읽는 중·완독 권수·기록 수·마지막 기록일, 가족 공개 승인 대기, 확인 안 한 대화 알림 수. 학생은 가명. 아이의 기록 본문·학생용 독서 베리 대화는 주지 않는다(선생님이 독서기록장 화면에서 본다). 켜기·공개 승인도 화면에서 한다. 독서기록 숙제는 create_assignment의 submission_type reading.', inputSchema: {type: 'object', properties: {class_id: cls}, required: ['class_id'], additionalProperties: false}},
@@ -338,6 +339,39 @@ async function moderationQueue(ctx: BearerContext, classId?: unknown) {
   return {artworks: artworks.flat(), posts: posts.flat(), note: '사진·영상 원본은 모두의 교실 화면에서 확인해 주세요.'};
 }
 
+/** The teacher's word on each work, from one room or the class's newest rooms. Only text leaves, with classmates' names masked. */
+const FEEDBACK_ROOMS = 40, FEEDBACK_WORKS = 100;
+async function artworkFeedbackView(ctx: BearerContext, args: Data) {
+  const number = args.student_number === undefined ? null : Number(args.student_number), feedback = ARTWORK_FEEDBACK_FILTERS.find(value => value === args.feedback) ?? 'with';
+  if (number !== null && (!Number.isInteger(number) || number < 1)) throw new BerryError('학생 번호를 확인해 주세요.');
+  let classId: string, rooms: Data[], total = 1;
+  if (args.exhibition_id !== undefined) {
+    const doc = await db().doc(`exhibitions/${safeId(args.exhibition_id, '전시실')}`).get();
+    if (!doc.exists || doc.data()!.ownerUid !== ctx.uid) throw new BerryError('이 전시실을 찾을 수 없어요.', 404, 'not_found');
+    classId = String(doc.data()!.classId); rooms = [{id: doc.id, ...doc.data()}];
+    if (args.class_id !== undefined && args.class_id !== classId) throw new BerryError('이 전시실은 그 학급의 전시실이 아니에요.');
+  } else if (args.class_id !== undefined) {
+    classId = (await ownedClass(ctx.uid, args.class_id)).id;
+    const all = (await exhibitionsOf(ctx.uid, classId)).sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')));
+    total = all.length; rooms = all.slice(0, FEEDBACK_ROOMS);
+  } else throw new BerryError('exhibition_id나 class_id 중 하나를 알려 주세요.');
+  const students = await roster(classId), masked = (text: string) => maskNames(text, students);
+  if (number !== null && !students.some(student => student.number === number)) throw new BerryError(`${number}번 학생을 찾을 수 없어요.`, 404, 'not_found');
+  const found = await Promise.all(rooms.map(async room => {
+    const snap = await db().collection(`exhibitions/${room.id}/artworks`).select('studentId', 'title', 'status', 'artworkDate', 'reviewedAt', 'feedback').get();
+    return {room, ...artworkFeedback(students, snap.docs.map(doc => ({id: doc.id, ...doc.data()})), {feedback, number})};
+  }));
+  const rows = found.flatMap(({room, rows: works}) => works.map(work => ({
+    exhibition: masked(String(room.title ?? '')), exhibition_id: room.id, link: `/teacher/exhibitions?exhibition=${room.id}`, artwork_id: work.artworkId, title: masked(work.title), student: label(students, work.studentId),
+    status: work.status, artwork_date: work.artworkDate, reviewed_at: seoulTime(work.reviewedAt), feedback: work.feedback === null ? null : masked(work.feedback),
+  })));
+  return {
+    counts: {artworks: found.reduce((sum, row) => sum + row.artworks, 0), with_feedback: found.reduce((sum, row) => sum + row.withFeedback, 0), matched: rows.length},
+    rooms_read: rooms.length, rooms_total: total, artworks: rows.slice(0, FEEDBACK_WORKS),
+    ...(rows.length > FEEDBACK_WORKS || total > rooms.length ? {note: '양이 많아 일부만 보여 줘요. 전시실이나 학생을 하나 골라 다시 읽어 주세요.'} : {}),
+  };
+}
+
 /** Packs live under the teacher's own path; free text is masked with the linked class's roster. */
 async function neighborhoodPacks(ctx: BearerContext, args: Data) {
   const classId = args.class_id === undefined ? '' : (await ownedClass(ctx.uid, args.class_id)).id;
@@ -369,6 +403,7 @@ export async function callClassroomTool(name: string, args: Data, ctx: BearerCon
     case 'get_storage': return storageView(ctx);
     case 'list_exhibitions': return {exhibitions: (await exhibitionsOf(ctx.uid, args.class_id === undefined ? undefined : (await ownedClass(ctx.uid, args.class_id)).id)).slice(0, LIST * 2)};
     case 'search_exhibitions': return searchExhibitions(ctx, args);
+    case 'get_artwork_feedback': return artworkFeedbackView(ctx, args);
     case 'list_boards': return {boards: (await boardsOf(ctx.uid, args.class_id === undefined ? undefined : (await ownedClass(ctx.uid, args.class_id)).id)).slice(0, LIST * 2)};
     case 'get_moderation_queue': return moderationQueue(ctx, args.class_id);
     case 'get_quiz_status': return quizStatus(ctx, args.class_id);

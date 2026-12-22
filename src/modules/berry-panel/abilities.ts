@@ -41,6 +41,7 @@ const GROUPS: GroupSource[] = [
     {label: '작품 날짜 일괄 변경', prompt: '[전시실 이름] 작품 날짜를 모두 [날짜]로 바꿔 줘', write: true},
     {label: '도슨트·방명록 켜기', prompt: '[전시실 이름] 도슨트 녹음이랑 방명록 켜 줘', write: true},
     {label: '전시 마감', prompt: '[전시실 이름] 전시 마감해 줘', write: true},
+    {label: '작품 피드백 보기', prompt: '[전시실 이름] 작품에 내가 남긴 피드백 보여 줘'},
     {label: '지난 전시 찾기', prompt: '[4월쯤] 했던 [주제] 전시 찾아 줘'},
   ]},
   {key: 'board', label: '참여보드', emoji: '📌', read: CLASS_READ, change: CLASS_WRITE, abilities: [
