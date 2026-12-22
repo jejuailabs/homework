@@ -27,7 +27,8 @@ export const DOMAINS: CatalogDomain[] = [
     '숙제 고치기(제목·설명·마감·제출 방식·전시실/보드 연동)는 manage_homework edit로 하고 화면으로 돌려보내지 않는다. 제출이 있어 제출 방식을 못 바꾸면 같은 내용의 새 숙제방을 제안한다.',
     '기간별 완료율, 내기까지 걸린 시간, 주로 내는 시각, 숙제를 덜 내는 학생은 get_homework_report. 화면은 숙제 > 숙제 리포트이고 인쇄·PDF는 거기서 한다.',
     '전시실·보드 연동을 켜면 같은 이름의 방이 열리고 제출물이 자동으로 올라간다. 글·녹음 숙제는 전시실 연동이 안 된다. 첨부 자료 파일은 숙제 화면에서 올린다.',
-  ], metrics: ['submitted', 'missing', 'waiting_review', 'overdue'], tools: ['manage_homework', 'list_assignments', 'get_missing_submissions', 'get_submission_times', 'get_student_homework', 'get_homework_report', 'get_review_queue', 'list_deadlines', 'create_assignment'], sensitivity: '가명. 제출물 글·사진·영상 본문은 읽지 않음', cost: 'medium', words: ['숙제', '과제', '제출', '검사', '안 낸', '늦게 낸', '피드백']},
+    '"숙제 코멘트 써 줘"는 manage_homework draft_comments. 글·사진만 읽고 영상·녹음·PDF는 못 읽는다. "남음" 오류가 오면 같은 입력으로 바로 다시 부른다. 카드가 뜨면 코멘트를 답에 되풀이하지 말고 직접 볼 학생만 말한다.',
+  ], metrics: ['submitted', 'missing', 'waiting_review', 'overdue'], tools: ['manage_homework', 'list_assignments', 'get_missing_submissions', 'get_submission_times', 'get_student_homework', 'get_homework_report', 'get_review_queue', 'list_deadlines', 'create_assignment'], sensitivity: '가명. 제출물 본문은 주지 않음(코멘트 초안만)', cost: 'medium', words: ['숙제', '과제', '제출', '검사', '안 낸', '늦게 낸', '피드백', '코멘트']},
   {key: 'exhibitions', menu: '작품전시', what: '3D 전시실, 작품 승인, QR 공개, 보관함', guide: [
     '전시실 상태(준비·열림·마감), 작품 수·승인 대기, QR 공개 여부, 주제 해시태그·연 날짜·직접 올림/숙제 연동을 읽는다. 지난 전시는 보관함에서 태그·기간으로 찾는다(search_exhibitions).',
     '도슨트 녹음, 작품과 함께 올리는 소리 파일(mp3·m4a·wav·ogg), 작품 이미지·음성 감상은 화면에서 한다.',
