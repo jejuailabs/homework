@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import ts from 'typescript';
 import {readFileSync} from 'node:fs';
 import {planPages, splitText, pageWorks} from './print/layout.mjs';
-import {coverHtml, pagesHtml, previewHtml} from './print/book-html.mjs';
+import {RENDERERS, coverHtml, pagesHtml, previewHtml} from './print/book-html.mjs';
+import {sampleCover} from './print/sample-cover.mjs';
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const compile = path => ts.transpileModule(read(path), {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}}).outputText;
 const url = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
-const policy = url(compile('./policy.ts').replace("'./types'", JSON.stringify(url(compile('./types.ts')))));
+const types = url(compile('./types.ts')), {TEMPLATES} = await import(types);
+const policy = url(compile('./policy.ts').replace("'./types'", JSON.stringify(types)));
 await import(url(compile('./policy.test.ts').replace("'./policy'", JSON.stringify(policy))));
 
 let n = 0;
@@ -48,8 +50,20 @@ test('drawn pages escape text, carry their number, and keep the binding side fre
   assert.match(print, /216mm 303mm/); assert.match(print, /\.odd>\.trim\{left:6mm\}\.even>\.trim\{left:0mm\}/); assert.match(ebook, /210mm 297mm/);
   assert.equal(coverHtml(b, {spine: 20, image, fonts: ''}).width, 446);
   const preview = previewHtml(b, image);
-  assert.match(preview, /__ZOOM__/); assert.equal(preview.includes('BookSerif'), false);
+  assert.match(preview, /__ZOOM__/); assert.match(preview, /fonts\.googleapis\.com/); assert.equal(preview.includes('<script>'), false);
   assert.ok(pages.flatMap(pageWorks).every(w => w.id));
+});
+test('every design on the screen can draw every kind of page, with names and titles escaped', () => {
+  assert.deepEqual(TEMPLATES.map(t => t.id).sort(), Object.keys(RENDERERS).sort());
+  const works = Array.from({length: 11}, (_, i) => ({id: 'w' + i, title: '<b>집</b>', date: '2026-04-01', room: '봄', text: i % 2 ? '<script>' : '', maker: '', wide: i % 3 > 0}));
+  for (const {id} of TEMPLATES) for (const kind of ['class', 'student']) {
+    const book = {kind, template: id, title: '<i>제목</i>', className: '1반', year: '2026', period: '2026', teacher: '&선생님', letter: '여는 글', closing: '맺음말', sections: [{name: '<u>이름</u>', number: 1, works}, ...(kind === 'class' ? [{name: '함께', number: 0, shared: true, works: works.slice(0, 3)}] : [])]};
+    const pages = planPages(book), html = pagesHtml(book, pages, {format: 'print', image: w => `/${w.id}.jpg`, fonts: '', cover: true}) + coverHtml(book, {spine: 8, image: () => '/c.jpg', fonts: ''}).html;
+    assert.doesNotMatch(html, /<script>|<b>집|<i>제목|<u>이름|undefined|NaN|\[object/, `${id} ${kind}`);
+    for (const w of works) assert.ok(html.includes(`/${w.id}.jpg`), `${id} ${kind} shows ${w.id}`);
+    assert.doesNotMatch(sampleCover(id, kind, '<b>집</b>', '2026', '제목'), /<b>집|undefined|NaN/);
+    assert.equal(html.match(/<section /g).length, pages.length + 1);
+  }
 });
 test('isolation: exhibitions are only read; everything written is classBooks/* and class-artbooks/books/*', () => {
   const server = read('./server.ts');

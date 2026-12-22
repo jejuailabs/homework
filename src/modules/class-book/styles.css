@@ -26,11 +26,9 @@
 .cbk-children button:disabled{opacity:.45}
 .cbk-designs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
 .cbk-designs button{display:grid;gap:4px;align-content:start;text-align:left;border:0;background:none;padding:0}
-.cbk-designs button:disabled{opacity:.5}
 .cbk-designs strong{display:flex;align-items:center;gap:5px;font-size:14px;margin-top:5px}.cbk-designs strong svg{color:var(--accent-strong)}
-.cbk-cover{position:relative;display:block;aspect-ratio:210/297;border-radius:6px;overflow:hidden;border:1px solid var(--border);background:var(--c1,#f6f3ed);color:var(--c3,#1c1b19)}
-.cbk-cover b{position:absolute;left:16%;right:16%;top:14%;height:50%;background:var(--c2,#fff)}
-.cbk-cover em{position:absolute;left:16%;bottom:13%;font-style:normal;font-size:13px;font-weight:600}
+.cbk-cover{position:relative;display:block;aspect-ratio:210/297;border-radius:6px;overflow:hidden;border:1px solid var(--border);background:#f6f3ed}
+.cbk-cover iframe{position:absolute;left:0;top:0;width:794px;height:1123px;border:0;transform-origin:0 0;transform:scale(var(--shrink,.2));pointer-events:none}
 .cbk-designs button[aria-pressed=true] .cbk-cover{outline:3px solid var(--accent);outline-offset:2px}
 .is-gallery b{border:9px solid #fff;background:linear-gradient(#9fd0ee 55%,#63bf7c 55%)}
 .is-scrapbook{--c1:#f3ead7;--c2:#fff;--c3:#7a4b2e}.is-scrapbook b{transform:rotate(-4deg);box-shadow:0 2px 6px #0002}

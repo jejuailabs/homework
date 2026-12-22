@@ -2,6 +2,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {BookOpen, Check, Download, Eye, LoaderCircle, Printer, RefreshCw, Smartphone, Trash2, User, Users} from 'lucide-react';
 import {durationLabel, schoolYear, secondsLeft} from './policy';
+import {sampleCover} from './print/sample-cover.mjs';
 import {TEMPLATES, type BookFileKind, type BookFormat, type BookHome, type BookInput, type BookJobView, type BookPreview} from './types';
 import './styles.css';
 
@@ -98,7 +99,7 @@ export default function ClassBookScreen() {
       </section>
 
       <section className="cbk-step"><h2><i>2</i>디자인을 골라요</h2>
-        <div className="cbk-designs">{TEMPLATES.map(t => <button type="button" key={t.id} disabled={!t.ready} aria-pressed={input.template === t.id} onClick={() => set('template', t.id)}><span className={`cbk-cover is-${t.id}`} aria-hidden="true"><b/><em>{t.name}</em></span><strong>{t.name}{input.template === t.id && <Check size={15}/>}</strong><small>{t.ready ? t.note : '준비 중'}</small></button>)}</div>
+        <Designs className={home.className} year={input.from.slice(0, 4)} kind={input.kind} chosen={input.template} onChoose={id => set('template', id)}/>
       </section>
 
       <section className="cbk-step"><h2><i>3</i>책에 넣을 내용</h2>
@@ -125,6 +126,21 @@ export default function ClassBookScreen() {
       </section>
     </>}
   </div>;
+}
+
+/** Every design as its real cover, drawn small with a made-up picture. */
+function Designs({className, year, kind, chosen, onChoose}: {className: string; year: string; kind: BookInput['kind']; chosen: string; onChoose: (id: string) => void}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const cover = box.current?.querySelector<HTMLElement>('.cbk-cover');
+    if (!cover) return;
+    // The iframe is an A4 page, 794px wide.
+    const watch = new ResizeObserver(([entry]) => box.current?.style.setProperty('--shrink', String(entry.contentRect.width / 794)));
+    watch.observe(cover);
+    return () => watch.disconnect();
+  }, []);
+  const covers = useMemo(() => Object.fromEntries(TEMPLATES.map(t => [t.id, sampleCover(t.id, kind, className, year, TITLES[kind])])), [kind, className, year]);
+  return <div className="cbk-designs" ref={box}>{TEMPLATES.map(t => <button type="button" key={t.id} aria-pressed={chosen === t.id} onClick={() => onChoose(t.id)}><span className="cbk-cover" aria-hidden="true"><iframe title="" tabIndex={-1} loading="lazy" sandbox="" srcDoc={covers[t.id]}/></span><strong>{t.name}{chosen === t.id && <Check size={15}/>}</strong><small>{t.note}</small></button>)}</div>;
 }
 
 function Job({job, now, onDownload, onRetry, onRemove}: {job: BookJobView; now: number; onDownload: (file: BookFileKind) => void; onRetry: () => void; onRemove: () => void}) {

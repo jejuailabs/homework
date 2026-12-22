@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 import puppeteer from 'puppeteer-core';
 import sharp from 'sharp';
 import {PDFDocument, PDFName} from 'pdf-lib';
-import {BLEED, coverHtml, coverWork, pagesHtml, pageWorks} from './print.mjs';
+import {BLEED, coverHtml, coverWorks, fontFiles, pagesHtml, pageWorks} from './print.mjs';
 
 export class BookError extends Error {constructor(code, retryable = false, detail) {super(code); this.code = code; this.retryable = retryable; this.detail = detail;}}
 /** Longest edge of a picture: about 370dpi in a quarter page for print, light enough to send for the e-book. */
@@ -15,10 +15,7 @@ export const PAGES_PER_PART = 30;
 /** Default paper guess (0.11mm a sheet) until the printer's own figure is known; the teacher is told to check it. */
 export const spineWidth = pages => Math.max(3, Math.round(pages / 2 * .11 * 2) / 2);
 
-export function fontFaces(folder) {
-  const url = file => pathToFileURL(join(folder, file)).href;
-  return `@font-face{font-family:BookSerif;src:url('${url('NotoSerifKR.ttf')}');font-weight:200 900}` + [['Light', 300], ['Regular', 400], ['Bold', 700]].map(([name, weight]) => `@font-face{font-family:BookSans;src:url('${url(`IBMPlexSansKR-${name}.ttf`)}');font-weight:${weight}}`).join('');
-}
+export const fontFaces = folder => fontFiles.map(f => `@font-face{font-family:'${f.name}';src:url('${pathToFileURL(join(folder, f.file)).href}');font-weight:${f.weight}}`).join('');
 
 export const launch = executablePath => puppeteer.launch({executablePath, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--allow-file-access-from-files'], protocolTimeout: 10 * 60_000});
 
@@ -28,8 +25,8 @@ async function pool(list, size, run) {
 }
 
 /** Downloads and shrinks the pictures of some pages. Returns the works whose picture cannot be used. */
-export async function preparePictures(works, folder, formats, load) {
-  const broken = [];
+export async function preparePictures(works, folder, formats, load, large = '') {
+  const broken = [], edge = (f, work) => {const px = f === 'print' && work.id === large ? 2000 : EDGE[f]; return {width: px, height: px};};
   await Promise.all(formats.map(f => mkdir(join(folder, f), {recursive: true})));
   await pool(works, 6, async work => {
     let bytes;
@@ -43,7 +40,7 @@ export async function preparePictures(works, folder, formats, load) {
     }
     try {
       if (!bytes) throw Error('missing');
-      await Promise.all(formats.map(f => sharp(bytes, {limitInputPixels: 60_000_000}).rotate().flatten({background: '#ffffff'}).resize({width: EDGE[f], height: EDGE[f], fit: 'inside', withoutEnlargement: true}).jpeg({quality: QUALITY[f], mozjpeg: false}).toFile(join(folder, f, work.id + '.jpg'))));
+      await Promise.all(formats.map(f => sharp(bytes, {limitInputPixels: 60_000_000}).rotate().flatten({background: '#ffffff'}).resize({...edge(f, work), fit: 'inside', withoutEnlargement: true}).jpeg({quality: QUALITY[f], mozjpeg: false}).toFile(join(folder, f, work.id + '.jpg'))));
     } catch {broken.push({id: work.id, title: work.title});}
   });
   return broken;
@@ -76,8 +73,8 @@ export async function printHtml(browser, html, file, size) {
 
 /** One part of the inner pages, in every requested format. */
 export async function renderPart({browser, book, pages, part, folder, formats, fonts, load}) {
-  const works = [...new Map([...pages.flatMap(pageWorks), ...(part === 0 ? [coverWork(book)] : [])].map(w => [w.id, w])).values()];
-  const pictures = join(folder, 'pictures-' + part), broken = await preparePictures(works, pictures, formats, load);
+  const covers = coverWorks(book), works = [...new Map([...pages.flatMap(pageWorks), ...(part === 0 ? covers : [])].map(w => [w.id, w])).values()];
+  const pictures = join(folder, 'pictures-' + part), broken = await preparePictures(works, pictures, formats, load, covers[0].id);
   if (broken.length) throw new BookError('BOOK_PICTURE', false, broken);
   const files = {};
   let links = [];

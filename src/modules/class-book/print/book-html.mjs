@@ -1,12 +1,22 @@
+import {fontVars, webFonts} from './fonts.mjs';
+import {coverWorks, planPages} from './layout.mjs';
 import {gallery} from './gallery.mjs';
-import {coverWork, planPages} from './layout.mjs';
+import {scrapbook} from './scrapbook.mjs';
+import {magazine} from './magazine.mjs';
+import {jeju} from './jeju.mjs';
+import {minimal} from './minimal.mjs';
+import {classic} from './classic.mjs';
+import {picturebook} from './picturebook.mjs';
+import {newspaper} from './newspaper.mjs';
+import {riso} from './riso.mjs';
+import {notebook} from './notebook.mjs';
 
-/** Templates that can be printed. The other nine designs join here one file each. */
-export const RENDERERS = {gallery};
+/** The ten designs, one file each. */
+export const RENDERERS = {gallery, scrapbook, magazine, jeju, minimal, classic, picturebook, newspaper, riso, notebook};
 
 /** Print: A4 plus 3mm to be trimmed on every side, content moved 3mm away from the binding. E-book: plain A4. */
 export const BLEED = 3, GUTTER = 3;
-const base = format => `
+const base = format => `${fontVars}
 @page{size:${format === 'print' ? '216mm 303mm' : '210mm 297mm'};margin:0}
 *{box-sizing:border-box;margin:0;padding:0}
 body{-webkit-print-color-adjust:exact;print-color-adjust:exact;text-rendering:geometricPrecision;font-kerning:normal;word-break:keep-all;overflow-wrap:anywhere}
@@ -31,7 +41,7 @@ export function pagesHtml(book, pages, o) {
   if (!design) throw Error('BOOK_TEMPLATE');
   const wrap = (inner, no, cls) => `<section class="page ${cls}${no ? no % 2 ? ' odd' : ' even' : ''}"${no ? ` data-no="${no}"` : ''}><div class="trim">${inner}</div></section>`;
   const body = [
-    ...(o.cover ? [wrap(design.cover(book, coverWork(book), o.image), 0, 'cover')] : []),
+    ...(o.cover ? [wrap(design.cover(book, coverWorks(book), o.image), 0, 'cover')] : []),
     ...pages.map(page => page.type === 'blank' ? wrap('', page.no, 'blank') : wrap(design[page.type](book, page, o.image), page.no, page.type)),
   ].join('');
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>${o.fonts}${base(o.format)}${design.css}</style></head><body>${body}</body></html>`;
@@ -47,16 +57,13 @@ export function coverHtml(book, {spine, image, fonts}) {
 .sheet>.back{left:0;width:213mm}.sheet>.back>.trim{left:3mm}
 .sheet>.spine{left:213mm;width:${spine}mm}
 .sheet>.front{left:${213 + spine}mm;width:213mm}.sheet>.front>.trim{left:0}
-</style></head><body><div class="sheet cover"><div class="side back cover"><div class="trim">${design.back(book)}</div></div><div class="side spine cover">${spine >= 5 ? design.spine(book, spine) : ''}</div><div class="side front cover"><div class="trim">${design.cover(book, coverWork(book), image)}</div></div></div></body></html>`};
+</style></head><body><div class="sheet cover"><div class="side back cover"><div class="trim">${design.back(book)}</div></div><div class="side spine cover">${spine >= 5 ? design.spine(book, spine) : ''}</div><div class="side front cover"><div class="trim">${design.cover(book, coverWorks(book), image)}</div></div></div></body></html>`};
 }
 
-/** Families the browser loads for the on-screen preview; the worker prints with the same fonts from files. */
-const WEB_FONTS = "@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@300;400;700&family=Noto+Serif+KR:wght@200..900&display=swap');";
 export const previewPages = (book, limit = 9) => {
   const all = planPages(book).filter(p => p.type !== 'blank');
   return all.length <= limit + 2 ? all : [...all.slice(0, limit), ...all.slice(-2)];
 };
 /** Cover, first pages and last pages. The screen replaces __ZOOM__ with its own scale. */
-export const previewHtml = (book, image) => pagesHtml(book, previewPages(book), {format: 'ebook', image, fonts: WEB_FONTS, cover: true})
-  .replaceAll('font-family:BookSerif', "font-family:'Noto Serif KR'").replaceAll('font-family:BookSans', "font-family:'IBM Plex Sans KR'")
+export const previewHtml = (book, image) => pagesHtml(book, previewPages(book), {format: 'ebook', image, fonts: webFonts(RENDERERS[book.template].fonts), cover: true})
   .replace('</style>', '@media screen{html{background:#e7e4de}body{zoom:__ZOOM__;padding:6mm 0}.page{margin:0 auto 7mm;box-shadow:0 1mm 5mm rgba(0,0,0,.16)}}</style>');
