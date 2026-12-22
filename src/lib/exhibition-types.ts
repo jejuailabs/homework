@@ -20,6 +20,8 @@ export type Exhibition = {
   artworkModules?: ArtworkModuleOptions;
   /** Set when a homework room created this exhibition and feeds it students' photos and videos. */
   linkedAssignmentId?: string;
+  /** Homework rooms the teacher pointed at this existing room later on. */
+  linkedAssignmentIds?: string[];
   /** Topic hashtags (no '#'): made automatically from the title, editable by the teacher. */
   tags?: string[]; tagsEdited?: boolean;
   artworkCount: number; approvedCount: number; createdAt: string; updatedAt: string;
@@ -38,6 +40,8 @@ export type ExhibitionArtwork = {
   videoUrl?: string;
   /** A sound file uploaded with the photo (separate from the docent recording). */
   audioUrl?: string; audioFileName?: string;
+  /** A copy of handed-in homework: it follows the homework, so an upload here never replaces it. */
+  fromHomework?: boolean;
   createdAt: string; reviewedAt: string | null; ownReaction?: ArtReaction;
   /** Only the author and owning teacher receive this private encouragement summary. */
   reactionCounts?: ArtReactionCounts;

@@ -84,10 +84,10 @@ const seoulToday = () => seoulQuizDate();
 
 async function exhibitionsOf(uid: string, classId?: string) {
   const base = db().collection('exhibitions').where(classId ? 'classId' : 'ownerUid', '==', classId ?? uid);
-  const docs = (await base.select('classId', 'className', 'title', 'status', 'artworkCount', 'approvedCount', 'publicSharingEnabled', 'linkedAssignmentId', 'updatedAt', 'ownerUid').get()).docs.filter(doc => doc.data().ownerUid === uid);
+  const docs = (await base.select('classId', 'className', 'title', 'status', 'artworkCount', 'approvedCount', 'publicSharingEnabled', 'linkedAssignmentId', 'linkedAssignmentIds', 'updatedAt', 'ownerUid').get()).docs.filter(doc => doc.data().ownerUid === uid);
   return Promise.all(docs.map(async doc => {
     const value = doc.data(), pending = value.status === 'open' || value.status === 'draft' ? await count(doc.ref.collection('artworks').where('status', '==', 'pending')) : 0;
-    return {id: doc.id, class: value.className, title: value.title, status: value.status, artworks: value.artworkCount ?? 0, approved: value.approvedCount ?? 0, pending_artworks: pending, qr_open: value.publicSharingEnabled === true, homework_linked: !!value.linkedAssignmentId, updated_at: value.updatedAt, link: `/teacher/exhibitions?exhibition=${doc.id}`};
+    return {id: doc.id, class: value.className, title: value.title, status: value.status, artworks: value.artworkCount ?? 0, approved: value.approvedCount ?? 0, pending_artworks: pending, qr_open: value.publicSharingEnabled === true, homework_linked: !!(value.linkedAssignmentId || value.linkedAssignmentIds?.length), updated_at: value.updatedAt, link: `/teacher/exhibitions?exhibition=${doc.id}`};
   }));
 }
 /** Same rows and filter as the 보관함 menu; links open the room or the archive with the same filter. */

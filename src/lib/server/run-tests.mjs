@@ -66,7 +66,7 @@ await import('data:text/javascript;base64,' + Buffer.from(testCode).toString('ba
 await import(moduleUrl(compile('../activity.test.ts').replace("'./activity'", JSON.stringify(moduleUrl(compile('../activity.ts'))))));
 await import(moduleUrl(compile('../assignment-finder.test.ts').replace("'./assignment-finder'", JSON.stringify(moduleUrl(compile('../assignment-finder.ts'))))));
 await import(moduleUrl(compile('../photo-taken-date.test.ts').replace("'./photo-taken-date'", JSON.stringify(moduleUrl(compile('../photo-taken-date.ts'))))));
-const homeworkSyncPolicyUrl = moduleUrl(compile('./homework-sync-policy.ts').replace("'./policy'", JSON.stringify(policyUrl)));
+const homeworkSyncPolicyUrl = moduleUrl(compile('./homework-sync-policy.ts').replace("'./policy'", JSON.stringify(policyUrl)).replace("'./exhibition-policy'", JSON.stringify(moduleUrl(compile('./exhibition-policy.ts').replace("'./policy'", JSON.stringify(policyUrl))))));
 await import(moduleUrl(compile('./homework-sync-policy.test.ts').replace("'./homework-sync-policy'", JSON.stringify(homeworkSyncPolicyUrl))));
 await import('./run-ai-tests.mjs');
 await import('./run-tts-tests.mjs');

@@ -21,6 +21,22 @@ test('turning a room off keeps it remembered and adds nothing', () => {
   assert.deepEqual(editedHomeworkSync({exhibitionId: 'e1', boardId: null}, null, {exhibition: true, board: false}).create, {exhibition: false, board: false});
 });
 
+test('choosing an exhibition: another room, a new one, or the one it has', () => {
+  const now = {exhibitionId: 'e1', boardId: null}, on = {exhibition: true, board: false};
+  const moved = editedHomeworkSync(now, null, {...on, room: 'e2'});
+  assert.deepEqual([moved.sync.exhibitionId, moved.link, moved.left, moved.create.exhibition, moved.added], ['e2', 'e2', 'e1', false, true]);
+  const fresh = editedHomeworkSync(now, null, {...on, room: 'new'});
+  assert.deepEqual([fresh.sync.exhibitionId, fresh.link, fresh.left, fresh.create.exhibition, fresh.added], [null, null, 'e1', true, true]);
+  const same = editedHomeworkSync(now, null, {...on, room: 'e1'});
+  assert.deepEqual([same.sync.exhibitionId, same.link, same.left, same.create.exhibition, same.added], ['e1', null, null, false, false]);
+  const back = editedHomeworkSync(null, {exhibitionId: 'e1'}, {...on, room: 'e1'});
+  assert.deepEqual([back.sync.exhibitionId, back.link, back.left, back.added], ['e1', null, null, true]);
+  assert.deepEqual(homeworkSyncTargets({exhibition: true, room: 'new', theme: 'moon'}, 'image'), {exhibition: true, board: false, room: 'new', theme: 'moon'});
+  assert.deepEqual(homeworkSyncTargets({exhibition: false, room: 'e1', theme: 'moon'}, 'image'), {exhibition: false, board: false});
+  assert.throws(() => homeworkSyncTargets({exhibition: true, theme: 'mars'}, 'image'), /테마/);
+  assert.throws(() => homeworkSyncTargets({exhibition: true, room: '../x'}, 'image'), /전시실/);
+});
+
 test('homework auto-sync is off unless the teacher ticks it', () => {
   assert.deepEqual(homeworkSyncTargets(undefined, 'image'), {exhibition: false, board: false});
   assert.deepEqual(homeworkSyncTargets({}, 'video'), {exhibition: false, board: false});
@@ -73,9 +89,9 @@ test('homework sent to a room never replaces another work of the same student', 
   assert.equal(exhibitOutcome([], 's1', 'f1'), 'created');
   assert.equal(exhibitOutcome([mine], 's1', 'f1'), 'existing');
   assert.equal(exhibitOutcome([mine], 's1', 'f2'), 'updated');
-  assert.equal(exhibitOutcome([{uploadId: 'drawn'}], 's1', 'f1'), 'occupied');
-  assert.equal(exhibitOutcome([{uploadId: 'x', source: {submissionId: 's9'}}], 's1', 'f1'), 'occupied');
-  assert.equal(exhibitOutcome([mine, {uploadId: 'drawn'}], 's1', 'f1'), 'occupied');
+  assert.equal(exhibitOutcome([{uploadId: 'drawn'}], 's1', 'f1'), 'created');
+  assert.equal(exhibitOutcome([{uploadId: 'x', source: {submissionId: 's9'}}], 's1', 'f1'), 'created');
+  assert.equal(exhibitOutcome([mine, {uploadId: 'drawn'}], 's1', 'f1'), 'existing');
 });
 
 test('a send request names one to five different answers with their versions', () => {

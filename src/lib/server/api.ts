@@ -30,7 +30,7 @@ import {personalExhibition} from '@/modules/personal-exhibition/identity';
 import {assignmentVisibility, assertAssignmentVisible} from './assignment-visibility-policy';
 import {logServerFailure} from '@/modules/failure-log/server';
 import {normalizeCode} from '@/modules/failure-log/policy';
-import {createLinkedRooms, resyncHomeworkRooms, setSyncedWithdrawn, syncSubmission} from './homework-sync';
+import {createLinkedRooms, homeworkExhibitionRoom, linkExhibition, resyncHomeworkRooms, setSyncedWithdrawn, syncSubmission} from './homework-sync';
 import {studentNews, studentSeen} from './student-news';
 import {newAssignmentIds} from '../student-news';
 import {editedHomeworkSync, homeworkSyncTargets, submissionTypeChange} from './homework-sync-policy';
@@ -292,7 +292,8 @@ export async function createAssignment(ctx: Context, input: Data) {
   const targetStudentIds = roster.docs.filter(doc => !doc.data().disabled).map(doc => doc.id);
   if (!targetStudentIds.length) throw new ApiError(400, '학생을 먼저 추가해 주세요.');
   const dueAt = input.dueAt ? new Date(input.dueAt).toISOString() : null;
-  homeworkSyncTargets(input.sync, submissionType);
+  const {room} = homeworkSyncTargets(input.sync, submissionType);
+  if (room && room !== 'new') await homeworkExhibitionRoom(room, classId, cls.ownerUid);
   const value = { ...(input.videoStorageTest === true && canMarkVideoStorageTest(ctx.role, submissionType) ? {videoStorageTest: true} : {}), classId, className: cls.name, ownerUid: cls.ownerUid, title: text(input.title, '과제 제목', 120), description: text(input.description, '과제 설명', 5000, true), submissionType, dueAt, targetStudentIds, targetCount: targetStudentIds.length, submittedCount: 0, reviewedCount: 0, createdAt: now(), ...assignmentVisibility() };
   const ref = db().collection('assignments').doc();
   let sync = {exhibitionId: null as string | null, boardId: null as string | null};
@@ -318,6 +319,8 @@ async function assignmentDetail(request: Request, assignmentId: string) {
     const submissionType = submissionTypeChange(assignment.submissionType, input.submissionType, false) ?? assignment.submissionType, typeChanged = submissionType !== assignment.submissionType;
     const targets = input.sync === undefined ? null : homeworkSyncTargets(input.sync, submissionType);
     if (typeChanged && !targets) homeworkSyncTargets({exhibition: !!assignment.sync?.exhibitionId, board: !!assignment.sync?.boardId}, submissionType);
+    // The room it already has is left unchecked: that one may have been deleted since.
+    if (targets?.room && targets.room !== 'new' && targets.room !== (assignment.sync?.exhibitionId ?? assignment.syncPaused?.exhibitionId)) await homeworkExhibitionRoom(targets.room, assignment.classId, cls.ownerUid);
     let roomAdded = false, sync = assignment.sync;
     const materials = await db().runTransaction(async tx => {
       const fresh = await tx.get(snap.ref); if (!fresh.exists) throw new ApiError(404, '과제를 찾을 수 없어요.');
@@ -329,11 +332,12 @@ async function assignmentDetail(request: Request, assignmentId: string) {
       const materials = await bindAssignmentMaterials(tx, ctx, assignment.classId, assignmentId, input.materialIds ?? (fresh.data()?.materials ?? []).map((material: Data) => material.id), fresh.data()?.materials ?? []);
       const rooms = targets ? editedHomeworkSync(fresh.data()?.sync, fresh.data()?.syncPaused, targets) : null;
       if (rooms) {
-        const made = createLinkedRooms(tx, {assignmentId, title: changes.title, description: changes.description, submissionType, classId: assignment.classId, cls, ownerUid: cls.ownerUid, sync: rooms.create});
+        const made = createLinkedRooms(tx, {assignmentId, title: changes.title, description: changes.description, submissionType, classId: assignment.classId, cls, ownerUid: cls.ownerUid, sync: {...rooms.create, theme: targets?.theme}});
+        if (rooms.link) linkExhibition(tx, rooms.link, assignmentId);
         sync = {exhibitionId: rooms.sync.exhibitionId ?? made.exhibitionId, boardId: rooms.sync.boardId ?? made.boardId};
         roomAdded = rooms.added;
       }
-      tx.update(snap.ref, {...changes, ...(typeChanged ? {submissionType} : {}), materials, ...(rooms ? {sync, syncPaused: rooms.paused} : {}), updatedAt: now()}); return materials;
+      tx.update(snap.ref, {...changes, ...(typeChanged ? {submissionType} : {}), materials, ...(rooms ? {sync, syncPaused: rooms.paused, ...(rooms.left ? {pastExhibitionIds: FieldValue.arrayUnion(rooms.left)} : {})} : {}), updatedAt: now()}); return materials;
     });
     if (roomAdded) after(() => resyncHomeworkRooms(assignmentId));
     return json({assignment: {...assignment, ...changes, submissionType, sync, materials: await signedAssignmentMaterials(materials)}});

@@ -79,6 +79,8 @@ function studentValue(snapshot: FirebaseFirestore.DocumentSnapshot): ExhibitionS
   const value = snapshot.data()!;
   return { id: snapshot.id, name: value.name, number: value.number, character: value.character ?? 'cat', xp: value.xp ?? 0 };
 }
+/** Homework copies hang beside a student's own upload; only the upload takes the one-per-student place (`studentWorks`). */
+const isHomeworkCopy = (value: Data | undefined) => value?.source?.kind === 'assignment';
 async function signedArtwork(ctx: Context, exhibition: Exhibition, value: Data, ownReaction?: string): Promise<ExhibitionArtwork> {
   // Saved as 학생이름_전시이름(10자); artworks a teacher made without a student use the artist name, then 선생님.
   const saveAs = downloadDisposition(friendlyFileName(value.studentName || value.artistName || '선생님', exhibition.title, 'webp', 1, '전시'));
@@ -90,6 +92,7 @@ async function signedArtwork(ctx: Context, exhibition: Exhibition, value: Data, 
     title: value.title, description: value.description, status: value.status,
     feedback: canViewArtworkFeedback(ctx, exhibition, value.studentId) ? value.feedback : '',
     width: value.width, height: value.height, url, thumbnailUrl, ...(videoUrl ? {videoUrl} : {}), ...(audioUrl ? {audioUrl, audioFileName: String(value.audioFileName || '')} : {}),
+    ...(isHomeworkCopy(value) ? {fromHomework: true} : {}),
     createdAt: value.createdAt, reviewedAt: value.reviewedAt,
     ...(ownReaction ? { ownReaction: artReaction(ownReaction) } : {}),
     ...(canViewArtworkFeedback(ctx, exhibition, value.studentId) ? { reactionCounts: { music: value.reactionCounts?.music ?? 0, colors: value.reactionCounts?.colors ?? 0, idea: value.reactionCounts?.idea ?? 0, story: value.reactionCounts?.story ?? 0 } } : {}),
@@ -210,7 +213,9 @@ async function roomCovers(ctx: Context, request: Request) {
 }
 async function detail(ctx: Context, exhibition: Exhibition, request: Request) {
   // A room fed by a homework room catches up on submissions finished while nobody watched (throttled per minute).
-  if (exhibition.linkedAssignmentId) after(() => reconcileHomeworkSync(exhibition.linkedAssignmentId!));
+  // Several homework rooms may feed it; the latest few are enough, older ones settled long ago.
+  const feeds = [...new Set([exhibition.linkedAssignmentId, ...(exhibition.linkedAssignmentIds ?? [])].filter((value): value is string => !!value))].slice(-5);
+  if (feeds.length) after(async () => {for (const assignmentId of feeds) await reconcileHomeworkSync(assignmentId);});
   // Cheap check used by the live refresh of linked rooms: one document read when nothing changed.
   if (new URL(request.url).searchParams.get('since') === exhibition.updatedAt) return json({exhibition, unchanged: true});
   const isOwner = ownsExhibition(ctx, exhibition);
@@ -564,10 +569,13 @@ async function finalize(ctx: Context, exhibition: Exhibition, request: Request) 
   const audio = audioUploadId ? await prepareAudio(ctx, exhibition, audioUploadId) : null;
   const audioRef = audio ? db().doc(`exhibitionUploads/${audio.id}`) : null;
   const slot = studentId ? exhibitionRef(exhibition.id).collection('studentWorks').doc(studentId) : null;
-  const legacy = studentId ? await exhibitionRef(exhibition.id).collection('artworks').where('studentId', '==', studentId).get() : null;
-  const targetId = legacy?.docs.sort((a,b) => String(b.data().createdAt).localeCompare(String(a.data().createdAt)))[0]?.id || uploadId;
+  const works = studentId ? (await exhibitionRef(exhibition.id).collection('artworks').where('studentId', '==', studentId).get()).docs : [];
+  const legacy = works.filter(doc => !isHomeworkCopy(doc.data())), homeworkIds = new Set(works.filter(doc => isHomeworkCopy(doc.data())).map(doc => doc.id));
+  // Rooms filled before homework copies stood apart may still name one here.
+  const placed = (snap: FirebaseFirestore.DocumentSnapshot | null): string | undefined => {const held = snap?.data()?.artworkId; return held && !homeworkIds.has(held) ? held : undefined;};
+  const targetId = legacy.sort((a,b) => String(b.data().createdAt).localeCompare(String(a.data().createdAt)))[0]?.id || uploadId;
   const slotDoc = slot ? await slot.get() : null;
-  const ref = artRef(exhibition.id, slotDoc?.data()?.artworkId || targetId);
+  const ref = artRef(exhibition.id, placed(slotDoc) || targetId);
   const passport = studentId ? passportRef(exhibition.id, studentId) : null;
   const cleanupJobs=new Set<string>();
   const result = await uploadTransaction(async tx => {
@@ -579,9 +587,9 @@ async function finalize(ctx: Context, exhibition: Exhibition, request: Request) 
       tx.get(uploadRef), tx.get(ref), studentDoc ? tx.get(studentDoc.ref) : null, passport ? tx.get(passport) : null, audioRef ? tx.get(audioRef) : null,
     ]);
     const freshSlot = slot ? await tx.get(slot) : null;
-    const extraRefs = legacy?.docs.filter(doc=>doc.id!==ref.id).map(doc=>doc.ref) || [];
+    const extraRefs = legacy.filter(doc=>doc.id!==ref.id).map(doc=>doc.ref);
     const extras = extraRefs.length ? (await tx.getAll(...extraRefs)).filter(doc=>doc.exists && doc.data()?.studentId===studentId) : [];
-    if (freshSlot?.exists && freshSlot.data()?.artworkId !== ref.id) throw new ApiError(409, '작품 저장이 겹쳤어요. 다시 시도해 주세요.', 'UPLOAD_PROCESSING');
+    if (placed(freshSlot) && placed(freshSlot) !== ref.id) throw new ApiError(409, '작품 저장이 겹쳤어요. 다시 시도해 주세요.', 'UPLOAD_PROCESSING');
     if (!freshExhibition.exists) throw new ApiError(404, '전시회를 찾을 수 없어요.');
     submissionAccess(ctx, asExhibition(freshExhibition));
     if (previous.exists && freshUpload.data()?.fingerprint === fingerprint && freshUpload.data()?.userUid === ctx.uid) return mapped(previous);
@@ -706,7 +714,8 @@ async function reviewArtwork(ctx: Context, exhibition: Exhibition, artworkId: st
     const oldSlot = value.studentId ? exhibitionRef(exhibition.id).collection('studentWorks').doc(value.studentId) : null;
     const newSlot = studentId ? exhibitionRef(exhibition.id).collection('studentWorks').doc(studentId) : null;
     const [oldSlotDoc, newSlotDoc] = await Promise.all([oldSlot ? tx.get(oldSlot) : null, newSlot ? tx.get(newSlot) : null]);
-    if ('studentId' in changes && studentId !== value.studentId && newSlotDoc?.exists && newSlotDoc.data()?.artworkId !== ref.id) throw new ApiError(409, '이 학생의 작품이 이미 있어요. 해당 작품을 교체해 주세요.', 'STUDENT_WORK_EXISTS');
+    const heldId = newSlotDoc?.data()?.artworkId, held = heldId && heldId !== ref.id ? await tx.get(artRef(exhibition.id, heldId)) : null;
+    if ('studentId' in changes && studentId !== value.studentId && !isHomeworkCopy(value) && held?.exists && !isHomeworkCopy(held.data())) throw new ApiError(409, '이 학생의 작품이 이미 있어요. 해당 작품을 교체해 주세요.', 'STUDENT_WORK_EXISTS');
     const stampRef = studentId ? passportRef(exhibition.id, studentId) : null;
     const [stamp, student] = await Promise.all([
       stampRef ? tx.get(stampRef) : null,
@@ -723,7 +732,7 @@ async function reviewArtwork(ctx: Context, exhibition: Exhibition, artworkId: st
     tx.update(ref, edited);
     if ('studentId' in changes) {
       if (oldSlot && value.studentId !== studentId && oldSlotDoc?.data()?.artworkId === ref.id) tx.delete(oldSlot);
-      if (newSlot) tx.set(newSlot, {artworkId: ref.id});
+      if (newSlot && !isHomeworkCopy(value)) tx.set(newSlot, {artworkId: ref.id});
     }
     tx.update(exhibitionRef(exhibition.id), { approvedCount: FieldValue.increment(approvalCountDelta(value.status, updated.status)), updatedAt: now() });
     if (updated.status === 'approved' && stampRef) tx.set(stampRef, { ...nextPassport(stamp?.data(), 'artist'), updatedAt: now() });

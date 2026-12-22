@@ -26,7 +26,7 @@ export const DOMAINS: CatalogDomain[] = [
     '숙제 목록·제출 방식(글·사진·영상·녹음·독서기록)·마감·연동, 제출·검사·다시 하기 집계, 미제출 학생, 검사 대기를 읽는다. 학생별 제출·고친·검사 시각과 마감 뒤 제출은 get_submission_times. 학생 기준 질문, 조건이 겹치는 질문(안 냈으면서 검사 대기도 있는 학생 등), 선생님 피드백은 get_student_homework의 all·none 거름으로 답하고 결과를 줄이지 않는다. 학생은 검사 전까지 제출을 고치거나 지울 수 있고, 지운 제출은 미제출로 집계된다.',
     '숙제 고치기(제목·설명·마감·제출 방식·전시실/보드 연동)는 manage_homework edit로 하고 화면으로 돌려보내지 않는다. 제출이 있어 제출 방식을 못 바꾸면 같은 내용의 새 숙제방을 제안한다.',
     '기간별 완료율, 내기까지 걸린 시간, 주로 내는 시각, 숙제를 덜 내는 학생은 get_homework_report. 화면은 숙제 > 숙제 리포트이고 인쇄·PDF는 거기서 한다.',
-    '전시실·보드 연동을 켜면 같은 이름의 방이 열리고 제출물이 자동으로 올라간다. 글·녹음 숙제는 전시실 연동이 안 된다. 첨부 자료 파일은 숙제 화면에서 올린다.',
+    '전시실 연동은 새 전시실(전시관 고름)이나 이미 있는 우리 반 전시실에 이어 걸고, 보드 연동은 같은 이름의 보드를 연다. 글·녹음 숙제는 전시실 연동이 안 된다. 첨부 자료 파일은 숙제 화면에서 올린다.',
     '"숙제 코멘트 써 줘"는 manage_homework draft_comments. 글·사진만 읽고 영상·녹음·PDF는 못 읽는다. "남음" 오류가 오면 같은 입력으로 바로 다시 부른다. 카드가 뜨면 코멘트를 답에 되풀이하지 말고 직접 볼 학생만 말한다.',
   ], metrics: ['submitted', 'missing', 'waiting_review', 'overdue'], tools: ['manage_homework', 'list_assignments', 'get_missing_submissions', 'get_submission_times', 'get_student_homework', 'get_homework_report', 'get_review_queue', 'list_deadlines', 'create_assignment'], sensitivity: '가명. 제출물 본문은 주지 않음(코멘트 초안만)', cost: 'medium', words: ['숙제', '과제', '제출', '검사', '안 낸', '늦게 낸', '피드백', '코멘트']},
   {key: 'exhibitions', menu: '작품전시', what: '3D 전시실, 작품 승인, QR 공개, 보관함', guide: [

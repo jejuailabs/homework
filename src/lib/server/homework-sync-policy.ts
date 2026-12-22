@@ -1,10 +1,18 @@
 import {ApiError, id, requiredSubmissionType} from './policy';
+import {exhibitionTheme} from './exhibition-policy';
+import type {ExhibitionTheme} from '../exhibition-types';
 
 export type HomeworkSync = {exhibitionId: string | null; boardId: string | null};
 export const EXHIBITION_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 
-/** Which rooms a new homework room creates. Both default to off; text homework never feeds an exhibition. */
-export function homeworkSyncTargets(raw: unknown, submissionType: string) {
+export type SyncTargets = {exhibition: boolean; board: boolean; room?: string; theme?: ExhibitionTheme};
+
+/**
+ * Which rooms a homework room feeds. Both default to off; text homework never feeds an exhibition.
+ * `room` picks the exhibition: an existing room's id, or 'new' for a fresh one in the 전시관 named by `theme`.
+ * Without it a new homework opens a new room, and an edited one keeps the room it has.
+ */
+export function homeworkSyncTargets(raw: unknown, submissionType: string): SyncTargets {
   if (raw === undefined || raw === null) return {exhibition: false, board: false};
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new ApiError(400, '자동 연동 설정을 확인해 주세요.', 'SYNC_INPUT');
   const value = raw as Record<string, unknown>;
@@ -12,7 +20,12 @@ export function homeworkSyncTargets(raw: unknown, submissionType: string) {
   if ((value.exhibition === true || value.board === true) && submissionType === 'reading') throw new ApiError(400, '독서기록 숙제는 전시실·게시판에 연동되지 않아요. 가족 공개는 독서기록장에서 따로 정해요.', 'SYNC_READING');
   if (value.exhibition === true && submissionType === 'text') throw new ApiError(400, '텍스트 숙제는 전시실에 연동되지 않아요.', 'SYNC_TEXT_EXHIBITION');
   if (value.exhibition === true && submissionType === 'audio') throw new ApiError(400, '녹음 숙제는 전시실에 연동되지 않아요. 게시판 연동을 써 주세요.', 'SYNC_AUDIO_EXHIBITION');
-  return {exhibition: value.exhibition === true, board: value.board === true};
+  const on = value.exhibition === true;
+  return {
+    exhibition: on, board: value.board === true,
+    ...(on && value.room !== undefined ? {room: id(value.room, '전시실')} : {}),
+    ...(on && value.theme !== undefined ? {theme: exhibitionTheme(value.theme)} : {}),
+  };
 }
 
 /**
@@ -29,14 +42,18 @@ export function submissionTypeChange(current: unknown, requested: unknown, hasSu
 /**
  * Applies edited options. A room switched off stays in place and is remembered, so switching it on again reuses it;
  * `create` names the rooms that do not exist yet and `added` says some room just came on.
+ * Choosing another exhibition leaves the earlier one, with its works, in place: `left` is that room and `link` the chosen one.
  */
-export function editedHomeworkSync(current: Partial<HomeworkSync> | null | undefined, paused: Partial<HomeworkSync> | null | undefined, targets: {exhibition: boolean; board: boolean}) {
+export function editedHomeworkSync(current: Partial<HomeworkSync> | null | undefined, paused: Partial<HomeworkSync> | null | undefined, targets: SyncTargets) {
   const exhibitionId = current?.exhibitionId ?? null, boardId = current?.boardId ?? null, oldExhibition = paused?.exhibitionId ?? null, oldBoard = paused?.boardId ?? null;
+  const held = exhibitionId ?? oldExhibition, room = targets.exhibition ? targets.room : undefined, next = !targets.exhibition || room === 'new' ? null : room ?? held;
   return {
-    sync: {exhibitionId: targets.exhibition ? exhibitionId ?? oldExhibition : null, boardId: targets.board ? boardId ?? oldBoard : null},
-    paused: {exhibitionId: targets.exhibition ? null : exhibitionId ?? oldExhibition, boardId: targets.board ? null : boardId ?? oldBoard},
-    create: {exhibition: targets.exhibition && !exhibitionId && !oldExhibition, board: targets.board && !boardId && !oldBoard},
-    added: (targets.exhibition && !exhibitionId) || (targets.board && !boardId),
+    sync: {exhibitionId: next, boardId: targets.board ? boardId ?? oldBoard : null},
+    paused: {exhibitionId: targets.exhibition ? null : held, boardId: targets.board ? null : boardId ?? oldBoard},
+    create: {exhibition: targets.exhibition && !next, board: targets.board && !boardId && !oldBoard},
+    added: (targets.exhibition && (!next || next !== exhibitionId)) || (targets.board && !boardId),
+    link: next && next !== held ? next : null,
+    left: targets.exhibition && held && next !== held ? held : null,
   };
 }
 
@@ -55,14 +72,14 @@ export function syncableUploads(uploads: SyncUpload[]): SyncMedia[] {
 }
 
 /**
- * A room holds one artwork per student. Before a teacher sends homework into a room, says what is already there:
- * `occupied` means another work of that student hangs there and must never be replaced by this homework.
+ * A room holds one artwork per student and homework. Before a teacher sends homework into a room, says whether this
+ * homework is there already. The student's other works are never touched.
  */
-export type ExhibitOutcome = 'created' | 'updated' | 'existing' | 'occupied' | 'nofile';
+export type ExhibitOutcome = 'created' | 'updated' | 'existing' | 'nofile';
 export function exhibitOutcome(works: {uploadId?: unknown; source?: {submissionId?: unknown} | null}[], submissionId: string, uploadId: string): ExhibitOutcome {
-  if (works.some(work => work.source?.submissionId !== submissionId)) return 'occupied';
-  if (!works.length) return 'created';
-  return works.some(work => work.uploadId === uploadId) ? 'existing' : 'updated';
+  const own = works.filter(work => work.source?.submissionId === submissionId);
+  if (!own.length) return 'created';
+  return own.some(work => work.uploadId === uploadId) ? 'existing' : 'updated';
 }
 /** The answers one request sends, each pinned to the attempt the teacher saw. Small, because every picture is redrawn. */
 export const EXHIBIT_BATCH = 5;

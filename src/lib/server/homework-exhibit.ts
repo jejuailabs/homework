@@ -4,7 +4,8 @@ import {NextResponse} from 'next/server';
 import {db} from './admin';
 import {assertOrigin, requireTeacher} from './auth';
 import {ApiError, canManageClass, id, text} from './policy';
-import {exhibitionRoomValue, exhibitSubmission} from './homework-sync';
+import {exhibitionTheme} from './exhibition-policy';
+import {exhibitionRoomValue, exhibitSubmission, homeworkExhibitionRoom} from './homework-sync';
 import {exhibitSelection, type ExhibitOutcome} from './homework-sync-policy';
 
 /**
@@ -25,18 +26,13 @@ async function input(request: Request): Promise<Data> {
 
 /** An existing room of this class, or a new one. The id comes from the request, so a retry never makes a second room. */
 async function destination(assignment: Data, cls: Data, value: Data) {
-  if (value.exhibitionId) {
-    const room = await db().doc(`exhibitions/${id(value.exhibitionId)}`).get(), data = room.data();
-    if (!data || data.classId !== assignment.classId || data.ownerUid !== cls.ownerUid) throw new ApiError(404, '같은 학급의 전시실을 선택해 주세요.', 'ROOM_NOT_FOUND');
-    // Another homework fills this room by itself and would replace what is sent here.
-    if (data.linkedAssignmentId && data.linkedAssignmentId !== assignment.id) throw new ApiError(409, '다른 숙제와 자동으로 이어진 전시실이에요. 다른 전시실을 골라 주세요.', 'ROOM_LINKED');
-    return {id: room.id, title: String(data.title || '전시')};
-  }
+  if (value.exhibitionId) return homeworkExhibitionRoom(id(value.exhibitionId), assignment.classId, cls.ownerUid);
+  const theme = value.newRoom?.theme === undefined ? undefined : exhibitionTheme(value.newRoom.theme);
   const title = text(value.newRoom?.title, '전시 이름', 120).trim(), key = id(value.newRoom?.requestId);
   const ref = db().doc(`exhibitions/hx_${createHash('sha256').update(`${cls.ownerUid}:${assignment.id}:${key}`).digest('hex').slice(0, 32)}`);
   await db().runTransaction(async tx => {
     if ((await tx.get(ref)).exists) return;
-    tx.create(ref, exhibitionRoomValue({title, description: '', classId: assignment.classId, cls, ownerUid: cls.ownerUid}));
+    tx.create(ref, exhibitionRoomValue({title, description: '', classId: assignment.classId, cls, ownerUid: cls.ownerUid, theme}));
   });
   return {id: ref.id, title};
 }
