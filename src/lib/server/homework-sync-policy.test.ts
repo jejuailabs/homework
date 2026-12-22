@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {editedHomeworkSync, homeworkSyncTargets, submissionTypeChange, syncDue, syncableUploads} from './homework-sync-policy';
+import {editedHomeworkSync, exhibitOutcome, exhibitSelection, homeworkSyncTargets, submissionTypeChange, syncDue, syncableUploads} from './homework-sync-policy';
 
 test('turning a room on creates it only when there is none to reuse', () => {
   const on = editedHomeworkSync(null, null, {exhibition: true, board: false});
@@ -66,4 +66,19 @@ test('a homework room changes its submission type only before anyone hands in', 
   assert.equal(submissionTypeChange('legacy', 'audio', false), 'audio');
   assert.throws(() => submissionTypeChange('text', 'image', true), (error: unknown) => (error as {code?: string; status?: number}).code === 'SUBMISSION_TYPE_LOCKED' && (error as {status?: number}).status === 409);
   assert.throws(() => submissionTypeChange('text', 'drawing', false), (error: unknown) => (error as {code?: string}).code === 'SUBMISSION_TYPE');
+});
+
+test('homework sent to a room never replaces another work of the same student', () => {
+  const mine = {uploadId: 'f1', source: {submissionId: 's1'}};
+  assert.equal(exhibitOutcome([], 's1', 'f1'), 'created');
+  assert.equal(exhibitOutcome([mine], 's1', 'f1'), 'existing');
+  assert.equal(exhibitOutcome([mine], 's1', 'f2'), 'updated');
+  assert.equal(exhibitOutcome([{uploadId: 'drawn'}], 's1', 'f1'), 'occupied');
+  assert.equal(exhibitOutcome([{uploadId: 'x', source: {submissionId: 's9'}}], 's1', 'f1'), 'occupied');
+  assert.equal(exhibitOutcome([mine, {uploadId: 'drawn'}], 's1', 'f1'), 'occupied');
+});
+
+test('a send request names one to five different answers with their versions', () => {
+  assert.deepEqual(exhibitSelection([{id: 's1', version: 'a1'}]), [{id: 's1', version: 'a1'}]);
+  for (const bad of [undefined, [], 'x', [{id: 's1'}], [null], [{id: 's1', version: 'a1'}, {id: 's1', version: 'a2'}], Array.from({length: 6}, (_, n) => ({id: `s${n}`, version: 'a'}))]) assert.throws(() => exhibitSelection(bad));
 });
