@@ -14,12 +14,14 @@ import {listOfficialDocs} from '@/modules/official-docs/server';
 import {contextForUid} from '@/lib/server/auth';
 import {createAssignment} from '@/lib/server/api';
 import {boardRoomValue, exhibitionRoomValue} from '@/lib/server/homework-sync';
-import {homeworkSyncTargets} from '@/lib/server/homework-sync-policy';
+import {homeworkSyncTargets, type SyncTargets} from '@/lib/server/homework-sync-policy';
+import {exhibitionTheme} from '@/lib/server/exhibition-policy';
 import {requiredSubmissionType, text} from '@/lib/server/policy';
 import {approvePendingArtworks} from '@/lib/server/exhibitions';
 import {publishPendingPosts} from '@/lib/server/participation';
 import {assertLessonPublishable, publishLessonReview} from '@/modules/lesson-review/server';
-import {executeManage, planManage, type ManagePlan} from './manage-tools';
+import {THEMES, executeManage, planManage, roomChoice, roomSchema, type ManagePlan} from './manage-tools';
+import type {ExhibitionTheme} from '@/lib/exhibition-types';
 import {attachmentPage, recentAttachments} from '@/modules/attachments/server';
 import {BERRY_PAGE_CHARS} from '@/modules/attachments/policy';
 
@@ -45,8 +47,8 @@ export const WORKSPACE_TOOLS: McpTool[] = [
   {name: 'add_lesson_log', scope: 'workspace:write', description: `수업 일지에 한 줄을 추가합니다. ${WRITE_NOTE}`, inputSchema: {type: 'object', properties: {date, subject: {type: 'string', maxLength: 40}, note: {type: 'string', maxLength: 500}, period: {type: 'integer', minimum: 1, maximum: 10}, unit: {type: 'string', maxLength: 80}}, required: ['date', 'subject'], additionalProperties: false}},
   {name: 'add_work_item', scope: 'workspace:write', description: `업무 폴더에 메모·체크리스트·링크를 추가합니다. folder_id는 search_workspace 결과나 선생님 안내에서 가져옵니다. ${WRITE_NOTE}`, inputSchema: {type: 'object', properties: {folder_id: {type: 'string'}, title: {type: 'string', maxLength: 120}, type: {type: 'string', enum: ['note', 'checklist', 'link']}, body: {type: 'string', maxLength: 8000}, url: {type: 'string'}, checklist: {type: 'array', items: {type: 'string', maxLength: 200}, maxItems: 50}, due_at: date, tags: {type: 'array', items: {type: 'string', maxLength: 20}, maxItems: 10}}, required: ['folder_id', 'title'], additionalProperties: false}},
   {name: 'add_notebook_entry', scope: 'notebook:write', description: `교무수첩에 관찰 기록을 추가합니다. 선생님이 하루의 특이사항이나 학생 이야기(다툼, 결석, 칭찬, 학부모 연락 등)를 말하거나 적으면, 따로 부탁하지 않아도 이 도구로 기록을 제안하세요. 선생님이 카드에서 [기록]을 눌러야 저장되고, 누르면 바로 교무수첩에 올라갑니다. 언제(date: '오늘·어제' 같은 말은 Asia/Seoul 날짜로), 누구(class_id + student_numbers, 학급 전체 이야기면 비움), 어떤 분류(tags), 무엇(body: 선생님 말을 사실 위주로 짧게 정리, 추측·평가를 덧붙이지 않음)을 채웁니다. 학생이 여러 반에 걸치면 반마다 따로 제안합니다. 상담·건강·가정 분류는 민감 기록으로 저장되고 응답에 본문을 돌려주지 않습니다. ${WRITE_NOTE}`, inputSchema: {type: 'object', properties: {date, body: {type: 'string', maxLength: 4000}, class_id: {type: 'string'}, student_numbers: {type: 'array', items: {type: 'integer', minimum: 1, maximum: 999}, maxItems: 40}, tags: {type: 'array', items: {type: 'string', enum: [...NOTEBOOK_TAGS]}}}, required: ['date', 'body'], additionalProperties: false}},
-  {name: 'create_assignment', scope: 'classroom:write', description: `우리 반 전체에게 숙제방을 엽니다. submission_type은 text(글)·image(사진)·video(동영상)·audio(녹음)·reading(독서기록: 학생이 독서기록장에서 기록을 골라 제출, 연동 불가) 중 하나입니다. 녹음(audio) 숙제는 전시실 연동을 켤 수 없고 참여보드 연동만 됩니다. sync_exhibition을 켜면 같은 이름의 전시실이, sync_board를 켜면 같은 이름의 참여보드가 함께 열리고 학생 제출물이 자동으로 올라갑니다(글 숙제는 전시실 연동 불가). 둘 다 기본은 꺼짐입니다. ${CLASSROOM_NOTE}`, inputSchema: {type: 'object', properties: {class_id: {type: 'string'}, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 5000}, submission_type: {type: 'string', enum: ['text', 'image', 'video', 'audio']}, due_at: {type: 'string', description: 'YYYY-MM-DD HH:mm (Asia/Seoul), 없으면 마감 없음'}, sync_exhibition: {type: 'boolean'}, sync_board: {type: 'boolean'}}, required: ['class_id', 'title', 'submission_type'], additionalProperties: false}},
-  {name: 'create_exhibition', scope: 'classroom:write', description: `우리 반 전시실을 바로 열어 둡니다(학생 업로드는 꺼짐, 선생님이 작품을 올림). ${CLASSROOM_NOTE}`, inputSchema: {type: 'object', properties: {class_id: {type: 'string'}, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 2000}}, required: ['class_id', 'title'], additionalProperties: false}},
+  {name: 'create_assignment', scope: 'classroom:write', description: `우리 반 전체에게 숙제방을 엽니다. submission_type은 text(글)·image(사진)·video(동영상)·audio(녹음)·reading(독서기록: 학생이 독서기록장에서 기록을 골라 제출, 연동 불가) 중 하나입니다. 녹음(audio) 숙제는 전시실 연동을 켤 수 없고 참여보드 연동만 됩니다. sync_exhibition을 켜면 새 전시실(exhibition_theme으로 전시관을 고름)이 같은 이름으로 열리고, exhibition_id를 주면 이미 있는 우리 반 전시실에 이어 겁니다. 선생님이 전시관이나 전시실을 말하지 않았으면 어디에 걸지 먼저 물어보세요. sync_board를 켜면 같은 이름의 참여보드가 함께 열리고 학생 제출물이 자동으로 올라갑니다(글 숙제는 전시실 연동 불가). 둘 다 기본은 꺼짐입니다. ${CLASSROOM_NOTE}`, inputSchema: {type: 'object', properties: {class_id: {type: 'string'}, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 5000}, submission_type: {type: 'string', enum: ['text', 'image', 'video', 'audio']}, due_at: {type: 'string', description: 'YYYY-MM-DD HH:mm (Asia/Seoul), 없으면 마감 없음'}, sync_exhibition: {type: 'boolean'}, ...roomSchema, sync_board: {type: 'boolean'}}, required: ['class_id', 'title', 'submission_type'], additionalProperties: false}},
+  {name: 'create_exhibition', scope: 'classroom:write', description: `우리 반 전시실을 바로 열어 둡니다(학생 업로드는 꺼짐, 선생님이 작품을 올림). ${CLASSROOM_NOTE}`, inputSchema: {type: 'object', properties: {class_id: {type: 'string'}, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 2000}, exhibition_theme: roomSchema.exhibition_theme}, required: ['class_id', 'title'], additionalProperties: false}},
   {name: 'create_board', scope: 'classroom:write', description: `우리 반 참여보드를 엽니다. 학생들이 글·사진·영상을 카드로 올릴 수 있습니다. ${CLASSROOM_NOTE}`, inputSchema: {type: 'object', properties: {class_id: {type: 'string'}, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 2000}}, required: ['class_id', 'title'], additionalProperties: false}},
   {name: 'approve_artworks', scope: 'classroom:write', description: `전시실의 승인 대기 작품을 승인합니다. artwork_ids를 비우면 그 전시실의 대기 작품 전체(최대 50점)입니다. get_moderation_queue로 먼저 확인하세요. ${CLASSROOM_NOTE}`, inputSchema: {type: 'object', properties: {exhibition_id: {type: 'string'}, artwork_ids: {type: 'array', items: {type: 'string'}, maxItems: 50}}, required: ['exhibition_id'], additionalProperties: false}},
   {name: 'approve_posts', scope: 'classroom:write', description: `참여보드의 승인 대기 게시물을 공개합니다. post_ids를 비우면 그 보드의 대기 게시물 전체(최대 50개)입니다. ${CLASSROOM_NOTE}`, inputSchema: {type: 'object', properties: {board_id: {type: 'string'}, post_ids: {type: 'array', items: {type: 'string'}, maxItems: 50}}, required: ['board_id'], additionalProperties: false}},
@@ -82,8 +84,8 @@ type Pending = {tool: 'add_calendar_event'; payload: {event: CalendarInput}} | {
   | {tool: `manage_${string}`; payload: {plan: ManagePlan}};
 const isManage = (pending: Pending): pending is Extract<Pending, {payload: {plan: ManagePlan}}> => pending.tool.startsWith('manage_');
 const idList = (value: unknown) => Array.isArray(value) && value.length ? [...new Set(value.slice(0, 50).map(item => safeId(item, '항목')))] : null;
-type AssignmentInput = {classId: string; title: string; description: string; submissionType: string; dueAt: string | null; sync: {exhibition: boolean; board: boolean}};
-type RoomInput = {classId: string; title: string; description: string};
+type AssignmentInput = {classId: string; title: string; description: string; submissionType: string; dueAt: string | null; sync: SyncTargets; roomLabel: string};
+type RoomInput = {classId: string; title: string; description: string; theme?: ExhibitionTheme};
 
 /** "YYYY-MM-DD HH:mm" in Seoul → ISO instant; must be in the future. A bare date means 23:59 that day. */
 function dueInstant(value: unknown) {
@@ -135,9 +137,12 @@ async function prepare(name: string, args: Data, ctx: BearerContext): Promise<Pe
   }
   if (name === 'create_assignment') {
     const submissionType = requiredSubmissionType(args.submission_type);
-    const sync = homeworkSyncTargets({exhibition: args.sync_exhibition === true, board: args.sync_board === true}, submissionType);
-    const assignment = {classId: safeId(args.class_id, '학급'), title: text(args.title, '숙제 제목', 120), description: text(args.description ?? '', '숙제 설명', 5000, true), submissionType, dueAt: dueInstant(args.due_at), sync};
-    await assertOwnClass(ctx.uid, assignment.classId);
+    const classId = safeId(args.class_id, '학급'), on = args.sync_exhibition === true, picked = args.exhibition_id !== undefined || args.exhibition_theme !== undefined;
+    if (picked && !on) throw new BerryError('전시실을 고르려면 sync_exhibition을 켜 주세요.');
+    await assertOwnClass(ctx.uid, classId);
+    const {label, ...where} = on ? await roomChoice(args, classId, ctx.uid) : {label: ''};
+    const sync = homeworkSyncTargets({exhibition: on, board: args.sync_board === true, ...where}, submissionType);
+    const assignment = {classId, roomLabel: label, title: text(args.title, '숙제 제목', 120), description: text(args.description ?? '', '숙제 설명', 5000, true), submissionType, dueAt: dueInstant(args.due_at), sync};
     return {tool: name, payload: {assignment}};
   }
   if (name === 'approve_artworks') {
@@ -160,7 +165,7 @@ async function prepare(name: string, args: Data, ctx: BearerContext): Promise<Pe
     return {tool: name, payload: {classId, lessonId}};
   }
   if (name === 'create_exhibition' || name === 'create_board') {
-    const room = roomInput(args);
+    const room: RoomInput = {...roomInput(args), ...(name === 'create_exhibition' && args.exhibition_theme !== undefined ? {theme: exhibitionTheme(args.exhibition_theme)} : {})};
     await assertOwnClass(ctx.uid, room.classId);
     return {tool: name, payload: {room}};
   }
@@ -185,7 +190,7 @@ async function previewView(pending: Pending, ctx: BearerContext) {
     }
     case 'create_assignment': {
       const a = pending.payload.assignment, cls = (await db().doc(`classes/${a.classId}`).get()).data();
-      return {class: cls?.name ?? a.classId, title: mask(a.title), body: mask(a.description), submission: SUBMISSION_LABELS[a.submissionType], due_at: a.dueAt, sync_exhibition: a.sync.exhibition, sync_board: a.sync.board, note: '저장하면 학생 화면에 바로 열려요.'};
+      return {class: cls?.name ?? a.classId, title: mask(a.title), body: mask(a.description), submission: SUBMISSION_LABELS[a.submissionType], due_at: a.dueAt, sync_exhibition: a.sync.exhibition && a.roomLabel ? a.sync.room && a.sync.room !== 'new' ? mask(a.roomLabel) : a.roomLabel : a.sync.exhibition, sync_board: a.sync.board, note: '저장하면 학생 화면에 바로 열려요.'};
     }
     case 'approve_artworks': {
       const {exhibitionId, ids} = pending.payload, room = (await db().doc(`exhibitions/${exhibitionId}`).get()).data();
@@ -204,7 +209,7 @@ async function previewView(pending: Pending, ctx: BearerContext) {
     }
     case 'create_exhibition': case 'create_board': {
       const r = pending.payload.room, cls = (await db().doc(`classes/${r.classId}`).get()).data();
-      return {class: cls?.name ?? r.classId, title: mask(r.title), body: mask(r.description), note: '저장하면 학생 화면에 바로 열려요.'};
+      return {class: cls?.name ?? r.classId, title: mask(r.title), body: mask(r.description), ...(pending.tool === 'create_exhibition' ? {theme: `${THEMES[r.theme ?? 'cozy']} 전시관`} : {}), note: '저장하면 학생 화면에 바로 열려요.'};
     }
   }
 }
