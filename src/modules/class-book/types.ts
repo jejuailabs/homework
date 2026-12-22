@@ -19,9 +19,9 @@ export type BookStudent = {id: string; name: string; number: number; works: numb
 export type BookHome = {classId: string; className: string; students: BookStudent[]; works: number; ready: boolean; jobs: BookJobView[]; keepDays: number; jobLimit: number};
 export type BookPreview = {works: number; pages: number; estimate: number; html: string};
 
-/** All ten designs. `ready` ones can be made; the rest are shown as coming. */
-export const TEMPLATES: {id: string; name: string; note: string; ready?: boolean}[] = [
-  {id: 'gallery', name: '갤러리', note: '미술관 도록처럼 넓은 여백', ready: true},
+/** The ten designs; each has a file of the same name in print/. */
+export const TEMPLATES: {id: string; name: string; note: string}[] = [
+  {id: 'gallery', name: '갤러리', note: '미술관 도록처럼 넓은 여백'},
   {id: 'scrapbook', name: '스크랩북', note: '모눈종이와 폴라로이드'},
   {id: 'magazine', name: '매거진', note: '큰 제목과 강한 색'},
   {id: 'jeju', name: '제주', note: '오름과 바다'},
@@ -30,5 +30,5 @@ export const TEMPLATES: {id: string; name: string; note: string; ready?: boolean
   {id: 'picturebook', name: '그림책', note: '수채 물감과 아치 창'},
   {id: 'newspaper', name: '학급신문', note: '신문 기사처럼'},
   {id: 'riso', name: '리소', note: '망점과 형광색'},
-  {id: 'notebook', name: '공책', note: '줄 공책과 도장'},
+  {id: 'notebook', name: '공책', note: '줄 공책과 손글씨'},
 ];

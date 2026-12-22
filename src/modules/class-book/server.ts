@@ -4,7 +4,7 @@ import {ApiError, id} from '@/lib/server/policy';
 import {stableReadUrl} from '@/lib/server/signed-urls';
 import type {BookItem} from '../class-artbook/types';
 import {gather, hash, overview, staleReasons, type BookHost} from '../class-artbook/source';
-import {planPages, pageWorks, coverWork} from './print/layout.mjs';
+import {planPages, pageWorks, coverWorks} from './print/layout.mjs';
 import {previewHtml, previewPages} from './print/book-html.mjs';
 import {ACTIVE_LIMIT, JOB_LIMIT, KEEP_DAYS, WORK_LIMIT, bookInput, estimateSeconds, fileName, jobView, periodLabel, type StoredJob} from './policy';
 import type {BookFormat, BookHome, BookInput, BookJobView, BookPreview} from './types';
@@ -65,7 +65,7 @@ async function compose(host: BookHost, input: BookInput) {
 
 export async function preview(host: BookHost, raw: unknown): Promise<BookPreview> {
   const input = bookInput(raw), {book, thumbs, pages, sources} = await compose(host, input);
-  const shown = new Set<string>([coverWork(book).id, ...previewPages(book).flatMap((p: any) => pageWorks(p).map((w: any) => w.id as string))]);
+  const shown = new Set<string>([...coverWorks(book).map((w: any) => w.id as string), ...previewPages(book).flatMap((p: any) => pageWorks(p).map((w: any) => w.id as string))]);
   const urls = new Map(await Promise.all([...shown].map(async key => [key, await stableReadUrl(thumbs.get(key)!).catch(() => '')] as const)));
   return {works: sources.length, pages, estimate: estimateSeconds(sources.length, pages, input.formats.length), html: previewHtml(book, (w: Work) => urls.get(w.id) || '')};
 }

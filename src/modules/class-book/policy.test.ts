@@ -8,7 +8,7 @@ test('book settings are cleaned and wrong ones refused in Korean', () => {
   assert.equal(input.title, '우리가 자란 한 해'); assert.equal(input.closing, '끝\n인사'); assert.deepEqual(input.formats, ['print', 'ebook']);
   assert.equal(bookInput({...good, kind: 'class', studentId: 's1'}).studentId, '', 'a class book never carries one child');
   assert.equal(bookInput({...good, kind: 'student', studentId: 's1'}).studentId, 's1');
-  for (const bad of [null, [], {...good, kind: 'x'}, {...good, kind: 'student'}, {...good, kind: 'student', studentId: '../a'}, {...good, template: 'magazine'}, {...good, from: '2027-03-01'}, {...good, from: '2026-02-30'}, {...good, to: ''}, {...good, formats: []}, {...good, title: ' '}, {...good, title: 'a'.repeat(41)}, {...good, closing: 'a'.repeat(2001)}])
+  for (const bad of [null, [], {...good, kind: 'x'}, {...good, kind: 'student'}, {...good, kind: 'student', studentId: '../a'}, {...good, template: 'poster'}, {...good, from: '2027-03-01'}, {...good, from: '2026-02-30'}, {...good, to: ''}, {...good, formats: []}, {...good, title: ' '}, {...good, title: 'a'.repeat(41)}, {...good, closing: 'a'.repeat(2001)}])
     assert.throws(() => bookInput(bad), /요\.$/);
 });
 test('only administrators see the book maker until it is opened', () => {

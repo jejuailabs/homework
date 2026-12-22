@@ -27,7 +27,7 @@ export function bookInput(value: unknown): BookInput {
   const v = value as Record<string, unknown>;
   if (v.kind !== 'class' && v.kind !== 'student') return fail('반 문집인지 아이 작품집인지 골라 주세요.');
   const studentId = v.kind === 'student' ? typeof v.studentId === 'string' && /^[\w-]{1,128}$/.test(v.studentId) ? v.studentId : fail('아이를 골라 주세요.') : '';
-  if (!TEMPLATES.some(t => t.id === v.template && t.ready)) return fail('디자인을 골라 주세요.');
+  if (!TEMPLATES.some(t => t.id === v.template)) return fail('디자인을 골라 주세요.');
   const from = day(v.from), to = day(v.to);
   if (from > to) return fail('시작일이 종료일보다 늦어요.');
   const formats = (['print', 'ebook'] as BookFormat[]).filter(f => Array.isArray(v.formats) && v.formats.includes(f));

@@ -61,7 +61,10 @@ export function splitText(value, lines = 20, width = 34) {
 export const workCount = book => book.sections.reduce((n, s) => n + s.works.length, 0);
 /** Every picture an inner page shows, once each. */
 export const pageWorks = page => [...new Map([...(page.works ?? []), page.work, page.first, page.last].filter(w => w?.id).map(w => [w.id, w])).values()];
-export function coverWork(book) {
-  const works = book.sections.flatMap(s => s.works);
-  return works.find(w => w.id === book.coverId) ?? works.find(w => w.wide) ?? works[0];
+/** Pictures on the front cover, the main one first. The magazine fills the page with it, so an upright one is preferred there. */
+export function coverWorks(book) {
+  const works = book.sections.flatMap(s => s.works), tall = book.template === 'magazine';
+  const main = works.find(w => w.id === book.coverId) ?? works.find(w => !!w.wide !== tall) ?? works[0];
+  const others = book.sections.length > 1 ? book.sections.map(s => s.works[0]) : works;
+  return [main, ...others.filter(w => w !== main)].slice(0, book.template === 'scrapbook' ? 3 : 1);
 }
