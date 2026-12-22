@@ -1,5 +1,5 @@
 import 'server-only';
-import {bucket, cloudAccessToken, db} from '@/lib/server/admin';
+import {bucket, classBookBucket, cloudAccessToken, db} from '@/lib/server/admin';
 import {ApiError, id} from '@/lib/server/policy';
 import {stableReadUrl} from '@/lib/server/signed-urls';
 import type {BookItem} from '../class-artbook/types';
@@ -12,7 +12,7 @@ import type {BookFormat, BookHome, BookInput, BookJobView, BookPreview} from './
 /**
  * 문집 만들기. The web server checks ownership, freezes what goes in the book and puts one job in a queue; the private
  * worker (workers/book) draws the PDFs, so nobody has to keep a screen open. Own data: classBooks/{id} and
- * class-artbooks/books/{uid}/{id}/ in Storage. Exhibitions are only read, with the readers of 우리 반 작품집.
+ * class-artbooks/books/{uid}/{id}/ in the books bucket. Exhibitions are only read, with the readers of 우리 반 작품집.
  */
 type Work = {id: string; title: string; date: string; room: string; text: string; maker: string; wide: boolean; src: string};
 type Section = {name: string; number: number; shared?: boolean; works: Work[]};
@@ -75,9 +75,9 @@ async function signPictures(book: Book, sources: Source[]) {
   const paths = new Map(sources.map(s => [s.id, s.sourcePath])), works = book.sections.flatMap(s => s.works), expires = Date.now() + 6.5 * 86_400_000;
   for (let i = 0; i < works.length; i += 50) await Promise.all(works.slice(i, i + 50).map(async w => {[w.src] = await bucket().file(paths.get(w.id)!).getSignedUrl({version: 'v4', action: 'read', expires});}));
 }
-const writeSnapshot = (uid: string, job: string, snapshot: Snapshot) => bucket().file(folder(uid, job) + 'snapshot.json').save(JSON.stringify(snapshot), {resumable: false, metadata: {contentType: 'application/json', cacheControl: 'private,no-store'}});
-const readSnapshot = async (uid: string, job: string): Promise<Snapshot> => JSON.parse((await bucket().file(folder(uid, job) + 'snapshot.json').download())[0].toString('utf8'));
-const removeFiles = (uid: string, job: string) => bucket().deleteFiles({prefix: folder(uid, job), force: true});
+const writeSnapshot = (uid: string, job: string, snapshot: Snapshot) => classBookBucket().file(folder(uid, job) + 'snapshot.json').save(JSON.stringify(snapshot), {resumable: false, metadata: {contentType: 'application/json', cacheControl: 'private,no-store'}});
+const readSnapshot = async (uid: string, job: string): Promise<Snapshot> => JSON.parse((await classBookBucket().file(folder(uid, job) + 'snapshot.json').download())[0].toString('utf8'));
+const removeFiles = (uid: string, job: string) => classBookBucket().deleteFiles({prefix: folder(uid, job), force: true});
 
 const owned = async (host: BookHost) => (await jobs().where('ownerUid', '==', host.ctx.uid).get()).docs;
 export async function createJob(host: BookHost, body: Record<string, unknown>): Promise<{job: BookJobView}> {
@@ -157,7 +157,7 @@ export async function downloadLink(host: BookHost, job: string, kind: unknown) {
   for (let i = 0; i < sources.length; i += 200)
     if ((await staleReasons(host, sources.slice(i, i + 200) as unknown as BookItem[])).some(Boolean)) throw new ApiError(409, '책에 담긴 작품 중에 승인이 취소되거나 지워진 것이 있어요. 문집을 새로 만들어 주세요.');
   const name = fileName(j.title, j.studentName, String(kind));
-  const [url] = await bucket().file(folder(host.ctx.uid, job) + FILES[kind as keyof typeof FILES]).getSignedUrl({version: 'v4', action: 'read', expires: Date.now() + 10 * 60_000, responseDisposition: `attachment; filename="book.pdf"; filename*=UTF-8''${encodeURIComponent(name)}`});
+  const [url] = await classBookBucket().file(folder(host.ctx.uid, job) + FILES[kind as keyof typeof FILES]).getSignedUrl({version: 'v4', action: 'read', expires: Date.now() + 10 * 60_000, responseDisposition: `attachment; filename="book.pdf"; filename*=UTF-8''${encodeURIComponent(name)}`});
   return {url};
 }
 export async function deleteJob(host: BookHost, job: string) {

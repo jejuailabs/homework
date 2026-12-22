@@ -56,5 +56,5 @@ test('isolation: exhibitions are only read; everything written is classBooks/* a
   assert.deepEqual([...server.matchAll(/collection\('([^']+)'\)/g)].map(m => m[1]).sort(), ['classBooks', 'exhibitions']);
   assert.match(server, /const folder = \(uid: string, job: string\) => `class-artbooks\/books\//);
   assert.equal(/collection\('exhibitions'\)[^;]*\.(set|update|delete|create)\(/.test(server), false);
-  assert.equal([...server.matchAll(/\.(save|deleteFiles)\(/g)].length, 2);
+  assert.deepEqual([...server.matchAll(/(\w+)\(\)(?:\.file\([^;]*?\))?\.(save|deleteFiles)\(/g)].map(m => m[1]), ['classBookBucket', 'classBookBucket']);
 });
