@@ -6,7 +6,7 @@ import {bucket, db} from './admin';
 import {ApiError} from './policy';
 import {FILE_CACHE_CONTROL} from '../storage-cache';
 import {BOARD_POST_LIMIT, changedReaction} from './participation-policy';
-import {EXHIBITION_ARTWORK_LIMIT, EXHIBITION_PIXEL_LIMIT, exhibitionStorageLimit, settleExhibitionBytes} from './exhibition-policy';
+import {EXHIBITION_ARTWORK_LIMIT, EXHIBITION_PIXEL_LIMIT, exhibitionStorageLimit, settleExhibitionBytes, artworkPictures} from './exhibition-policy';
 import {artworkToday} from '../exhibition-metadata';
 import {autoTags} from '../exhibition-tags';
 import type {ExhibitionTheme} from '../exhibition-types';
@@ -178,7 +178,7 @@ async function placeArtwork(assignment: Data, submission: Data, exhibitionId: st
       });
       if (previous.exists && previous.data()?.displayPath) {
         const old = previous.data()!, oldFile = old.uploadId || old.displayPath.split('/')[2], jobId = hash(`${exhibitionId}:${oldFile}`);
-        tx.set(db().doc(`exhibitionAssetCleanup/${jobId}`), {ownerUid: room.ownerUid, paths: [old.displayPath, old.thumbnailPath], bytes: old.storedBytes || 0, originalManifest: oldFile});
+        tx.set(db().doc(`exhibitionAssetCleanup/${jobId}`), {ownerUid: room.ownerUid, paths: artworkPictures(old), bytes: old.storedBytes || 0, originalManifest: oldFile});
         cleanupJobs.push(jobId);
       }
       tx.set(quota.ref, {...usage, updatedAt: stamp});
