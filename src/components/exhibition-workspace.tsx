@@ -5,7 +5,7 @@ import {lockBodyScroll, lockBodyScrollWhen} from '@/lib/body-scroll-lock';
 import {useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode} from "react";
 import ArtworkVideo, {VideoPlayContext} from "@/components/artwork-video";
 import dynamic from "next/dynamic";
-import {usePathname, useRouter} from "next/navigation";
+import {usePathname, useRouter, useSearchParams} from "next/navigation";
 
 import {useLocale, useTranslations} from "next-intl";
 import {exhibitionDateLabel} from "@/lib/exhibition-date";
@@ -17,6 +17,8 @@ import ExhibitionDelete, {HallDelete} from './exhibition-delete';
 import {ExhibitionEntry, TeacherHallList, ThemedHallLobby} from './exhibition-halls';
 import {DEFAULT_HALL, hallFamily, hallName, hallOf, latestHall, summarizeHalls, type HallKind} from '@/lib/exhibition-halls';
 import ExhibitionShare from './exhibition-share';
+import StoneHallMain from './stone-hall-main';
+import {hallScreen} from '@/lib/hall-index';
 import ExhibitionArchive, {TagField, archiveFilterFromUrl} from './exhibition-archive';
 import {autoTags, type ArchiveFilter} from '@/lib/exhibition-tags';
 import ArtworkExtensions from '@/modules/artwork-extensions/slot';
@@ -128,7 +130,14 @@ export default function ExhibitionWorkspace({role}: {role: Role}) {
   // Teacher: the 전시관 building they walked into, and whether the open room shows as the 3D room (not the manage page).
   const [hallVisit, setHallVisit] = useState<HallKind | null>(null), [visitRoom, setVisitRoom] = useState(false);
   const hallRoomsRef = useRef<HTMLDivElement>(null);
+  // Teacher's 작품전시: one card -> the monthly drawers of every hall; the hall management page is one button away.
+  // The address says which one is open, so the menu, links and the browser's back button all agree.
+  const address = useSearchParams(), screen = hallScreen(new URLSearchParams(address?.toString())), drawerMain = teacher && locale !== 'en';
+  const [lastRoom, setLastRoom] = useState<string | null>(null);
   const [lobbyMenu, setLobbyMenu] = useState(false);
+  const board = drawerMain && screen === 'drawers' && !selectedId, cover = drawerMain && screen === 'cover' && manage && !selectedId;
+  const showScreen = (query: string) => {setHallVisit(null); setManage(true); window.history.pushState({}, "", `${window.location.pathname}${query}`); window.scrollTo({top: 0});};
+  const enterDrawers = () => {const classId = address?.get('classId'); setLastRoom(null); showScreen(`?view=drawers${classId ? `&classId=${encodeURIComponent(classId)}` : ''}`);};
   const village = !teacher && !KIDS_ENTRY && !manage;
   const visitRoot = useRef<HTMLDivElement>(null);
   useExhibitionViewport(visitRoot, !loading && authorized && village);
@@ -279,7 +288,10 @@ export default function ExhibitionWorkspace({role}: {role: Role}) {
     if (!teacher || loading || !authorized || archiveLinkRead.current) return;
     archiveLinkRead.current = true;
     const linked = archiveFilterFromUrl(new URL(window.location.href));
-    if (linked) {setArchiveFilter(linked); setModal("archive");}
+    // The drawers read the same conditions from the address themselves.
+    if (linked && !board) {setArchiveFilter(linked); setModal("archive");}
+    // Read once when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teacher, loading, authorized]);
   const openArchive = (filter: ArchiveFilter | null = null) => {setArchiveFilter(filter); setModal("archive");};
   const closeArchive = () => {
@@ -294,7 +306,7 @@ export default function ExhibitionWorkspace({role}: {role: Role}) {
     if (!id) {setVisitRoom(false); if (!teacher && KIDS_ENTRY) setManage(false); void loadRooms(activeBuilding.current);}
   };
   /** Opens a room straight into its 3D room; the manage page stays one tap away in the room menu. */
-  const openRoom = (id: string) => {setVisitRoom(true); selectShow(id);};
+  const openRoom = (id: string) => {setLastRoom(id); setVisitRoom(true); selectShow(id);};
   const enterHall = (kind: HallKind) => {setHall(kind); setHallVisit(kind);};
   const showHallRooms = (kind: HallKind) => {setHall(kind); window.setTimeout(() => hallRoomsRef.current?.scrollIntoView({behavior: "smooth", block: "start"}), 60);};
   const refreshShow = useCallback(async () => {await Promise.all([loadDetail(activeId.current), loadRooms(activeBuilding.current)]);}, [loadDetail, loadRooms]);
@@ -339,7 +351,8 @@ export default function ExhibitionWorkspace({role}: {role: Role}) {
     </header>}
     {error && <div className="ex-alert" role="alert"><span>{error}</span><button onClick={() => void (selectedId ? loadDetail(selectedId, true) : loadHome())}>{t("retry")}</button></div>}
     {notice && <div className="ex-notice" role="status"><CheckCircle2 size={18}/><span>{notice}</span><button className="ex-icon-btn" onClick={() => setNotice("")} aria-label={t("close")}><X size={16}/></button></div>}
-    <div className="ex-experience-heading"><div><span className="ex-eyebrow"><Flower2 size={15}/>{t("eyebrow")}</span><h1>{t(manage ? "visit.manageTitle" : "title")}</h1></div><div className="ex-experience-actions">{(teacher || manage || !KIDS_ENTRY) && <button className="ex-button" aria-pressed={!manage} onClick={() => setManage(value => !value)}>{manage ? <DoorOpen size={18}/> : <LayoutGrid size={18}/>} {t(manage ? teacher ? "halls.studentView" : "visit.returnVisit" : teacher ? "visit.manage" : "visit.list")}</button>}{teacher && <button className="ex-button" onClick={() => openArchive()}><Archive size={18}/> {locale === "en" ? "Archive" : "보관함"}</button>}{teacher && <a className="ex-button" href="/teacher/books" style={{textDecoration: "none"}}><BookOpen size={18}/> {locale === "en" ? "Make a class book" : "문집 만들기"}</a>}{teacher && <button className="ex-button ex-primary" onClick={() => setModal(selectedId && detail ? "upload" : home.classes?.length ? "create" : "building")}>{selectedId && detail ? <ImagePlus size={18}/> : <Plus size={18}/>} {t(selectedId && detail ? "upload" : home.classes?.length ? "create" : "createBuilding")}</button>}</div></div>
+    {!board && <div className="ex-experience-heading"><div><span className="ex-eyebrow"><Flower2 size={15}/>{t("eyebrow")}</span><h1>{t(manage && !cover ? "visit.manageTitle" : "title")}</h1></div><div className="ex-experience-actions">{(teacher || manage || !KIDS_ENTRY) && <button className="ex-button" aria-pressed={!manage} onClick={() => setManage(value => !value)}>{manage ? <DoorOpen size={18}/> : <LayoutGrid size={18}/>} {t(manage ? teacher ? "halls.studentView" : "visit.returnVisit" : teacher ? "visit.manage" : "visit.list")}</button>}{drawerMain && !cover && !selectedId && <button className="ex-button" onClick={enterDrawers}><CalendarDays size={18}/> 서랍장</button>}{teacher && <button className="ex-button" onClick={() => openArchive()}><Archive size={18}/> {locale === "en" ? "Archive" : "보관함"}</button>}{teacher && <a className="ex-button" href="/teacher/books" style={{textDecoration: "none"}}><BookOpen size={18}/> {locale === "en" ? "Make a class book" : "문집 만들기"}</a>}{teacher && <button className="ex-button ex-primary" onClick={() => setModal(selectedId && detail ? "upload" : home.classes?.length ? "create" : "building")}>{selectedId && detail ? <ImagePlus size={18}/> : <Plus size={18}/>} {t(selectedId && detail ? "upload" : home.classes?.length ? "create" : "createBuilding")}</button>}</div></div>}
+    {teacher && <StoneHallMain screen={board ? 'drawers' : cover ? 'cover' : null} onEnter={enterDrawers} onLeave={() => showScreen('')} classes={home.classes || []} startRoom={lastRoom} onOpen={openRoom} onHome={() => router.push('/teacher')} onManage={() => showScreen('?manage=1')} onCreate={() => setModal(home.classes?.length ? 'create' : 'building')}/>}
     {village && <>
       <div className="ex-visit-breadcrumb"><button onClick={() => setPlace("campus")} aria-current={place === "campus" ? "page" : undefined}>{t("visit.campus")}</button>{place === "classroom" && <><ChevronDown size={13}/><span>{worldBuildingName}</span></>}<span className="ex-private"><LockKeyhole size={13}/>{t("private")}</span></div>
       <ExhibitionWorld companion={home.profile?.companion} stage={place} buildings={worldBuildings} buildingName={worldBuildingName} rooms={worldRooms} artworks={[]} locale={locale} paused={!!selectedId || !!modal} onEnterBuilding={enterBuilding} onEnterRoom={selectShow} onSelectArtwork={setArtworkId} onExit={() => setPlace("campus")}/>
@@ -348,12 +361,12 @@ export default function ExhibitionWorkspace({role}: {role: Role}) {
       {place === "classroom" && !roomsLoading && !visibleShows.length && <div className="ex-visit-empty"><p>{t(teacher ? "emptyTeacher" : "emptyStudent")}</p>{teacher && <button className="ex-button ex-primary" onClick={() => setModal("create")}><Plus size={17}/>{t("create")}</button>}</div>}
       {place === "classroom" && hasMoreRooms && <div className="ex-more-rooms"><button className="ex-button" disabled={roomsLoading || moreLoading} onClick={() => void loadRooms(activeBuilding.current, true)}><ChevronDown size={17}/>{t(moreLoading ? "loadingMore" : "loadMoreRooms")}</button></div>}
     </>}
-    {!manage && !village && <>
+    {!board && !manage && !village && <>
       {teacher && <p className="ex-form-hint ex-preview-note"><Users size={14}/>{t("halls.previewNote")}</p>}
       {roomsLoading && !rooms.length ? <div className="ex-list-loading" role="status"><LoaderCircle size={22} className="spin"/><p>{t("loadingRooms")}</p></div> : <ExhibitionEntry rooms={rooms} visited={home.visited || []} mine={home.mine || []} locale={locale} onOpen={selectShow}/>}
       {hasMoreRooms && <div className="ex-more-rooms"><button className="ex-button" disabled={roomsLoading || moreLoading} onClick={() => void loadRooms(activeBuilding.current, true)}><ChevronDown size={17}/>{t(moreLoading ? "loadingMore" : "loadMoreRooms")}</button></div>}
     </>}
-    {manage && (!selectedId || visitRoom ? <>
+    {!board && !cover && manage && (!selectedId || visitRoom ? <>
       {teacher && !!hallList.length && <section className="ex-buildings ex-halls"><div className="ex-buildings-heading"><h2>{t("halls.title")}</h2><span className="ex-form-hint">{t("halls.hint")}</span></div><TeacherHallList halls={hallList} selected={activeHall} latest={newestHall} locale={locale} onSelect={enterHall} onPreview={showHallRooms}/></section>}
       <div ref={hallRoomsRef} className="ex-section-heading ex-hall-rooms-anchor"><div><span className="ex-eyebrow">{teacher && activeHall ? hallName(activeHall, locale) : t("exhibitionCount", {count: visibleShows.length})}</span><h2>{t(teacher ? "halls.rooms" : "exhibitions")}</h2></div><div className="ex-heading-actions">{teacher && !!home.classes?.length && <button className="ex-button" onClick={() => setModal("create")}><Plus size={16}/>{t("create")}</button>}{teacher && activeHall && <button className="ex-button ex-danger-outline" onClick={() => setModal("deleteHall")}><Trash2 size={16}/>{t("deleteHall")}</button>}<button className="ex-icon-btn" onClick={() => void loadHome()} aria-label={t("refresh")}><RefreshCw size={19}/></button></div></div>
       {roomsLoading ? <div className="ex-list-loading" role="status"><LoaderCircle size={22} className="spin"/><p>{t("loadingRooms")}</p></div> : !visibleShows.length ? <section className="ex-empty ex-home-empty"><div className="ex-empty-frame"><Images size={36}/><Flower2 size={20}/></div><h3>{t(teacher && activeHall ? "halls.emptyHallTitle" : "emptyTitle")}</h3><p>{t(teacher ? home.classes?.length ? activeHall ? "halls.emptyHall" : "halls.firstRoom" : "noClasses" : "emptyStudent")}</p>{teacher && home.classes?.length ? <button className="ex-button" onClick={() => setModal("create")}><Plus size={18}/>{t("create")}</button> : null}</section> : <div className="ex-show-grid">{visibleShows.map((show, index) => <button className={`ex-show-card ex-show-theme-${show.theme || "cozy"}`} key={show.id} onClick={() => teacher ? openRoom(show.id) : selectShow(show.id)}><div className="ex-show-cover"><div className="ex-card-mini-frame"><RoomThemeIcon theme={show.theme} size={31}/><span/><span/></div><Flower2 className="ex-cover-flower" size={30}/><span className={`ex-status ex-status-${show.status}`}>{t(show.status)}</span><img src={`/characters/${index % 3 === 0 ? "otter-moa" : index % 3 === 1 ? "cat-mochi" : "hamster-kong"}.webp`} alt=""/></div><div className="ex-show-copy"><div className="ex-show-labels"><span className="ex-show-class"><Users size={13}/>{show.className}</span><span className="ex-show-theme-label"><RoomThemeIcon theme={show.theme} size={12}/>{t(`themes.${show.theme || "cozy"}`)}</span></div><h3>{show.title}</h3>{teacher && !!show.tags?.length && <div className="ex-show-tags">{show.tags.slice(0, 4).map(tag => <span key={tag} className="ex-tag">#{tag}</span>)}</div>}<p>{show.description || t("subtitle")}</p><div className="ex-show-bottom"><span>{t("artworkCount", {count: show.approvedCount})}</span><strong>{t(teacher && show.status === "draft" ? "prepare" : "view")}<ArrowRight size={16}/></strong></div></div></button>)}</div>}
@@ -371,7 +384,7 @@ export default function ExhibitionWorkspace({role}: {role: Role}) {
         </section><div className="ex-footer-note"><Heart size={15}/>{t("noRanking")}</div>
       </>}
     </>)}
-    {teacher && manage && hallVisit && !selectedId && <VisitDialog title={hallName(hallVisit, locale)} className={t("halls.title")} count={rooms.filter(show => hallOf(show.theme) === hallVisit).length} countLabel={t("halls.roomCount", {count: rooms.filter(show => hallOf(show.theme) === hallVisit).length})} onClose={() => setHallVisit(null)} actions={<><button className="ex-button ex-primary" onClick={() => {setHall(hallVisit); setModal("create");}}><Plus size={17}/>{t("create")}</button><button className="ex-button" onClick={() => {const kind = hallVisit; setHallVisit(null); showHallRooms(kind);}}><LayoutGrid size={17}/>{t("halls.preview")}</button></>}>
+    {!board && teacher && manage && hallVisit && !selectedId && <VisitDialog title={hallName(hallVisit, locale)} className={t("halls.title")} count={rooms.filter(show => hallOf(show.theme) === hallVisit).length} countLabel={t("halls.roomCount", {count: rooms.filter(show => hallOf(show.theme) === hallVisit).length})} onClose={() => setHallVisit(null)} actions={<><button className="ex-button ex-primary" onClick={() => {setHall(hallVisit); setModal("create");}}><Plus size={17}/>{t("create")}</button><button className="ex-button" onClick={() => {const kind = hallVisit; setHallVisit(null); showHallRooms(kind);}}><LayoutGrid size={17}/>{t("halls.preview")}</button></>}>
       {rooms.some(show => hallOf(show.theme) === hallVisit) ? hallFamily(hallVisit) !== "classic" ? <ThemedHallLobby kind={hallVisit} rooms={rooms.filter(show => hallOf(show.theme) === hallVisit).sort((a, b) => b.createdAt.localeCompare(a.createdAt))} locale={locale} onOpen={openRoom}/> : <ExhibitionWorld companion={home.profile?.companion} stage="classroom" theme={hallFamily(hallVisit) === "classic" ? hallVisit as "cozy" | "forest" | "sky" | "ocean" : "cozy"} buildings={[]} buildingName={hallName(hallVisit, locale)} rooms={classroomOrder(rooms.filter(show => hallOf(show.theme) === hallVisit)).map(show => ({...show, artworkCount: show.approvedCount}))} artworks={[]} locale={locale} paused={!!modal} onEnterBuilding={() => {}} onEnterRoom={openRoom} onSelectArtwork={() => {}} onExit={() => setHallVisit(null)}/> : <div className="ex-visit-empty"><p>{t("halls.emptyHall")}</p></div>}
     </VisitDialog>}
     {(!manage || visitRoom) && selectedId && <VisitDialog title={detail?.exhibition.title || t("loading")} opened={exhibitionDateLabel(detail?.exhibition.createdAt, locale, true)} className={detail?.exhibition.className || worldBuildingName} count={approved.length} onClose={() => selectShow("")} actions={detail ? <>{teacher ? <><span className={`ex-status ex-status-${detail.exhibition.status}`}>{t(detail.exhibition.status)}</span>{manage && <button className="ex-button" onClick={() => setVisitRoom(false)}><LayoutGrid size={17}/>{t("halls.manageRoom")}</button>}<button className="ex-button ex-primary" onClick={() => setModal("upload")} disabled={busy}><ImagePlus size={17}/>{t("upload")}</button><button className="ex-button" onClick={() => setModal("settings")}><Settings2 size={17}/>{t("settings")}</button>{detail.exhibition.status !== "open" && <button className="ex-button" onClick={() => void changeStatus("open")} disabled={busy}><Sparkles size={16}/>{t("openAction")}</button>}</> : detail.exhibition.allowStudentUploads && detail.exhibition.status === "open" ? <button className="ex-button ex-primary" onClick={()=>setModal("upload")}><ImagePlus size={17}/>{t(ownArtwork ? "replacePhoto" : "upload")}</button> : null}{teacher && <><button className="ex-button" onClick={()=>setModal("share")}>{t("shareQr")}</button>{teacher&&detail?.exhibition.artworkModules?.artbook.enabled&&<button type="button" className="ex-button" onClick={()=>setModal('artbook')}>{locale==='en'?'Student artbooks':'학생별 아트북'}</button>}{teacher&&<button type="button" className="ex-button" onClick={()=>setModal('review')}>{locale==='en'?'Review voices & guestbook':'음성·방명록 검토'}</button>}</>}</> : undefined}>
