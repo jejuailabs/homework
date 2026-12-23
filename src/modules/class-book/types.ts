@@ -1,11 +1,22 @@
-/** 문집 만들기: a print file and an e-book of a class, or of one child, made from exhibition artworks only. */
+/** 문집 만들기: a print file and an e-book of a class, or of one child, made from exhibition artworks and the pictures a teacher adds for the book. */
 export type BookKind = 'class' | 'student';
 export type BookFormat = 'print' | 'ebook';
 export type BookFileKind = 'print' | 'cover' | 'ebook';
 export type BookInput = {
   kind: BookKind; studentId: string; template: string; from: string; to: string;
   title: string; teacher: string; letter: string; closing: string; formats: BookFormat[];
+  skip: Skip;
 };
+/** What the teacher left out: whole topics (later works of the topic stay out too) and single works. */
+export type Skip = {topics: string[]; works: string[]};
+export type Made = 'homework' | 'exhibition' | 'added';
+/** One homework or one exhibition, or pictures added together. Works carry short names: there can be 2,000. */
+export type TopicWork = {key: string; title: string; who: string; studentId: string; date: string; video?: true; text?: true; sound?: true};
+export type Topic = {key: string; title: string; room: string; made: Made; date: string; works: TopicWork[]};
+export type TopicList = {topics: Topic[]; skip: Skip};
+export type WorkView = {key: string; thumb: string; full: string; video: string; text: string};
+export type AddFile = {type: string; size: number; studentId: string};
+export type AddSlot = {id: string; uploadUrl: string; uploadHeaders: Record<string, string>};
 export type JobStatus = 'queued' | 'working' | 'ready' | 'failed';
 export type BookJobView = {
   id: string; title: string; kind: BookKind; studentName: string; status: JobStatus; createdAt: string; startedAt: string; finishedAt: string; expiresAt: string;

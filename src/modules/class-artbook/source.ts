@@ -76,7 +76,8 @@ export async function overview(host: BookHost): Promise<Overview> {
   };
 }
 
-type Gathered = BookItem & {thumbnailPath: string};
+/** `pick` is what 문집 만들기 shows beside a work while the teacher chooses; exhibition works only. */
+export type Gathered = BookItem & {thumbnailPath: string; pick?: {assignmentId: string; video: boolean; sound: boolean}};
 /**
  * The works a request covers, with fresh student names from the roster. Exhibition works come first;
  * a homework photo or board photo is added only when its submission is not already among them.
@@ -112,6 +113,7 @@ export async function gather(host: BookHost, selection: Selection, options: Pick
         feedback: String(a.feedback || ''), date: workDate(a), sourcePath: String(a.displayPath), thumbnailPath: String(a.thumbnailPath || a.displayPath),
         version: hash(JSON.stringify({path: a.displayPath, updatedAt: a.updatedAt || a.createdAt, title: a.title, description: a.description})),
         width: Number(a.width) || 0, height: Number(a.height) || 0, origin: 'exhibition', ref: `exhibitions/${doc.id}/artworks/${s.id}`,
+        pick: {assignmentId: String(a.source?.assignmentId || ''), video: a.mediaType === 'video' || !!a.videoPath, sound: !!a.audioPath},
       });
     }
   });
