@@ -6,6 +6,7 @@ import {CLASSIC_STICKER, hallFamily, hallName, hallOf, summarizeHalls, type Hall
 import {isSpaceTheme, spaceThemePreview} from '@/lib/space-exhibition/themes';
 import {isOceanTheme, oceanThemePreview} from '@/lib/ocean-exhibition/themes';
 import {isStoneTheme, stoneThemePreview} from '@/lib/stone-exhibition/themes';
+import {isWallTheme, wallThemePreview} from '@/lib/wall-exhibition/themes';
 import type {Exhibition} from '@/lib/exhibition-types';
 import {exhibitionDateLabel} from '@/lib/exhibition-date';
 
@@ -32,6 +33,7 @@ export function useRoomCovers(ids: string[]) {
 export function RoomThumb({theme, cover}: {theme?: Exhibition['theme']; cover?: string | null}) {
   if (cover) return <span className="ex-room-thumb is-cover"><img src={cover} alt="" loading="lazy"/></span>;
   if (isStoneTheme(theme)) return <span className="ex-room-thumb is-space is-stone"><img src={stoneThemePreview()} alt="" loading="lazy"/></span>;
+  if (isWallTheme(theme)) return <span className="ex-room-thumb is-space is-stone"><img src={wallThemePreview(theme)} alt="" loading="lazy"/></span>;
   if (isSpaceTheme(theme)) return <span className="ex-room-thumb is-space"><img src={spaceThemePreview(theme)} alt="" loading="lazy"/></span>;
   if (isOceanTheme(theme)) return <span className="ex-room-thumb is-space is-ocean"><img src={oceanThemePreview(theme)} alt="" loading="lazy"/></span>;
   return <span className={`ex-room-thumb ex-thumb-${theme || 'cozy'}`}><img src={CLASSIC_STICKER[theme || 'cozy'] || CLASSIC_STICKER.cozy} alt="" loading="lazy"/></span>;
