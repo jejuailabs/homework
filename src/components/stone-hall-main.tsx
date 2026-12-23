@@ -6,7 +6,6 @@ import {artworkToday} from '@/lib/exhibition-metadata';
 import type {ArchiveFilter, ArchiveRow} from '@/lib/exhibition-tags';
 import {coverBatches, writeHallQuery} from '@/lib/hall-index';
 import {hallName} from '@/lib/exhibition-halls';
-import HallCover from './hall-cover';
 import {hallAssetUrl} from '@/lib/stone-hall/assets';
 
 const StoneHall = dynamic(() => import('./stone-hall'), {ssr: false});
@@ -47,10 +46,10 @@ function useHallRooms(active: boolean) {
   return {rooms, need, error, load};
 }
 
-type Props = {screen: 'cover' | 'drawers' | null; onEnter: () => void; onLeave: () => void; classes: {id: string; name: string}[]; startRoom: string | null; onOpen: (id: string) => void; onHome: () => void; onManage: () => void; onCreate: () => void};
-/** The teacher's 작품전시: one card for all their halls, and behind it the monthly drawers over every room they own. */
-export default function StoneHallMain({screen, onEnter, onLeave, classes, startRoom, onOpen, onHome, onManage, onCreate}: Props) {
-  const {rooms, need, error, load} = useHallRooms(!!screen);
+type Props = {active: boolean; address: string; classes: {id: string; name: string}[]; startRoom: string | null; onOpen: (id: string) => void; onHome: () => void; onManage: () => void; onCreate: () => void};
+/** The teacher's 작품전시: the monthly drawers over every room they own, right on the page. */
+export default function StoneHallMain({active, address, classes, startRoom, onOpen, onHome, onManage, onCreate}: Props) {
+  const {rooms, need, error, load} = useHallRooms(active);
   const askBerry = useCallback((text: string, conditions: ArchiveFilter) => {
     const {q, tags, from, to, classId, source, hall} = conditions, params = new URLSearchParams(writeHallQuery({q, tags, from, to, classId, source}));
     params.delete('view');
@@ -58,11 +57,7 @@ export default function StoneHallMain({screen, onEnter, onLeave, classes, startR
     const detail = ask ? {label: '전시실 찾기', prompt: text ? `전시 보관함에서 찾아줘: ${text}` : `전시 보관함에서 이 조건으로 찾아줘: ${decodeURIComponent(ask)}`, needs: ['classroom:read']} : null;
     window.dispatchEvent(detail ? new CustomEvent('berry:ask', {detail}) : new CustomEvent('berry:open', {detail: {topic: '작품전시'}}));
   }, []);
-  // The card shows the newest rooms' pictures; a few more are asked for because some rooms are still empty.
-  const newest = screen === 'cover' ? rooms?.slice(0, 12).map(room => room.id).join(',') : '';
-  useEffect(() => {if (newest) need(newest.split(','));}, [newest, need]);
-  if (!screen) return null;
+  if (!active) return null;
   if (!rooms) return <div className="ex-loading" role="status">{error ? <><p role="alert">전시실을 불러오지 못했어요.</p><button type="button" className="ex-button" onClick={() => void load()}><RefreshCw size={16}/>다시 불러오기</button><button type="button" className="ex-button" onClick={onManage}>관리 화면으로</button></> : <><LoaderCircle className="spin" size={24}/><p>전시실을 정리하고 있어요</p></>}</div>;
-  if (screen === 'cover') return <HallCover rooms={rooms} today={artworkToday()} onEnter={onEnter}/>;
-  return <StoneHall onLeave={onLeave} rooms={rooms} classes={classes} today={artworkToday()} assetUrl={hallAssetUrl} startRoom={startRoom} onNeed={need} onOpen={onOpen} onHome={onHome} onManage={onManage} onCreate={onCreate} onBerry={askBerry}/>;
+  return <StoneHall address={address} rooms={rooms} classes={classes} today={artworkToday()} assetUrl={hallAssetUrl} startRoom={startRoom} onNeed={need} onOpen={onOpen} onHome={onHome} onManage={onManage} onCreate={onCreate} onBerry={askBerry}/>;
 }
