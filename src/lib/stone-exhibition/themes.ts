@@ -20,6 +20,6 @@ export function stoneAssetUrl(path: string) {
 }
 export const stonePhotoUrls = () => Object.fromEntries(PHOTOS.map(name => [name, stoneAssetUrl(`${name}.webp`)]));
 /** Exterior picture used on the hall and theme cards. */
-export const stoneThemePreview = () => stoneAssetUrl('preview-3.webp');
+export const stoneThemePreview = () => stoneAssetUrl('preview-4.webp');
 /** The same picture at full size, for the hall screen that fills the window (the card picture is only 960 px wide). */
-export const stoneLobbyPicture = () => ({src: stoneAssetUrl('lobby-1672.webp'), srcSet: `${stoneAssetUrl('lobby-1672.webp')} 1672w, ${stoneAssetUrl('lobby-2560.webp')} 2560w`, sizes: 'max(100vw, 150vh)'});
+export const stoneLobbyPicture = () => ({src: stoneAssetUrl('lobby-front-1920.webp'), srcSet: `${stoneAssetUrl('lobby-front-1920.webp')} 1920w, ${stoneAssetUrl('lobby-front-3840.webp')} 3840w`, sizes: 'max(100vw, 150vh)'});
