@@ -1,3 +1,4 @@
+import {loadGalleryImage} from '../gallery-image.js';
 import {buildExterior} from './exterior.js';
 import {buildRoom, STONE_PAGE_SIZE} from './room.js';
 
@@ -12,13 +13,10 @@ function squared(image) {
 
 /** Loads every photograph of the museum first: the scene is shaped from them (stone relief, wall tops, seamless sky). */
 export async function loadStonePhotos(urls) {
-  return Object.fromEntries(await Promise.all(Object.entries(urls).map(([key, url]) => new Promise((resolve, reject) => {
-    const image = new Image();
-    image.crossOrigin = 'anonymous';
-    image.onload = () => resolve([key, TILED.has(key) ? squared(image) : image]);
-    image.onerror = () => reject(new Error(`stone photo: ${key}`));
-    image.src = url;
-  }))));
+  return Object.fromEntries(await Promise.all(Object.entries(urls).map(async ([key, url]) => {
+    const image = await loadGalleryImage([url]);
+    return [key, TILED.has(key) ? squared(image) : image];
+  })));
 }
 
 /** What the shared walking runtime needs to know about 돌담 너머 미술관: its two scenes, its light and its page size. */

@@ -1,5 +1,6 @@
 "use client";
 
+import {loadGalleryTexture} from "@/lib/gallery-image.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type * as Three from "three";
 import "@/styles/exhibition-scene.css";
@@ -496,8 +497,6 @@ export default function ExhibitionScene({ artworks, onSelect, locale = "ko", mod
           }
         }
 
-        const loader = new T.TextureLoader();
-        loader.setCrossOrigin("anonymous");
         function artworkFrame(artwork: ExhibitionSceneArtwork, index: number) {
           const group = new T.Group();
           if (index < 6) {
@@ -539,7 +538,7 @@ export default function ExhibitionScene({ artworks, onSelect, locale = "ko", mod
           if (url.protocol !== "https:" && !(url.protocol === "http:" && url.origin === window.location.origin) && !(url.protocol === "blob:" && url.origin === window.location.origin) && !localStorageEmulator) {
             markMissing(); return;
           }
-          const texture = loader.load(url.href, loaded => {
+          const texture = loadGalleryTexture(T, [url.href, artwork.url], loaded => {
             if (disposed) { loaded.dispose(); return; }
             const img = loaded.image as HTMLImageElement;
             const ratio = img.naturalWidth / img.naturalHeight;
@@ -557,7 +556,7 @@ export default function ExhibitionScene({ artworks, onSelect, locale = "ko", mod
             art.castShadow = false;
             caption.position.y = -(height + 0.26) / 2 - 0.19;
             render();
-          }, undefined, markMissing);
+          }, markMissing);
           textures.add(texture);
         }
         roomArtworks.forEach(artworkFrame);

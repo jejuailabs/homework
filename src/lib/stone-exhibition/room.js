@@ -110,7 +110,7 @@ export function buildRoom(C) {
     const fit=r=>{const pw=Math.min(w-.028,(h-.028)*r);show.scale.set(pw,pw/r,1);show.updateMatrixWorld();};
     fit(ratio);
     // Works saved without their size take it from the picture once it has loaded.
-    if(!known)show.onBeforeRender=()=>{const im=map?.image;if(im?.width&&im?.height){fit(im.width/im.height);show.onBeforeRender=()=>{};}};
+    if(!known)show.onBeforeRender=()=>{const im=map?.userData.pending?null:map?.image;if(im?.width&&im?.height){fit(im.width/im.height);show.onBeforeRender=()=>{};}};
     const card=C.caption(info,{screen,total:C.total,quiet:true}),cw=screen?1.5:.86,ch=cw/card.aspect;
     plane(root,0,-h/2-.075-ch/2,.02,cw,ch,card.material).renderOrder=2;
     return {mesh:root,kind:'art',index};
