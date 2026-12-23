@@ -1,3 +1,4 @@
+import {basaltTexture,buildDryWalls,buildNameStone,facadeLetters} from './drystone.js';
 import {createParts} from './parts.js';
 
 // The museum outside: photographed masonry, plaster and planting on real geometry; the visitor can walk all the way round.
@@ -72,7 +73,6 @@ export function buildExterior(C) {
   const seam=mat('#8d8a7e'),charcoal=mat('#353934');
   const frontMap=texture('campus-front');
   const plateGrain=cropMap(frontMap,[.17,.018,.47,.039]);
-  const warmMetal=new T.MeshStandardMaterial({map:plateGrain,color:'#a48452',roughness:.57,metalness:.30});
   clad(group,'floor',.79,-.064,-1.04,13.54,.13,8.54);
   clad(group,'floor',.07,-.061,6.38,3.56,.136,7.67);
   for(let j=0;j<6;j++)box(group,.07,.011,2.58+j*1.42,3.49,.003,.010,seam);
@@ -104,8 +104,8 @@ export function buildExterior(C) {
   addAction(frontPhoto);
   const transparent=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,side:T.DoubleSide});
   const door=plane(house,.90,1.29,front+.083,1.34,2.48,transparent);addAction(door);
-  const letters=plane(house,-2.75,1.55,front+.076,2.24,.25,label(name,2.24,.25,{color:'#493d30',weight:500}));
-  if(C.roomTitle)addAction(plane(house,-2.75,1.23,front+.078,2.1,.165,label(C.roomTitle,2.1,.165,{color:'#625643',weight:500})));
+  const letters=plane(house,-2.75,1.60,front+.076,2.6,.34,facadeLetters(T,name,2.6/.34));
+  if(C.roomTitle)addAction(plane(house,-2.75,1.23,front+.078,2.1,.2,facadeLetters(T,C.roomTitle,2.1/.2,{weight:700,color:'#5b4e3c'})));
   addAction(letters);
 
   const glazing=new T.MeshPhysicalMaterial({color:'#9caeaa',roughness:.16,metalness:.25,transparent:true,opacity:.16,side:T.DoubleSide,depthWrite:false});
@@ -149,60 +149,15 @@ export function buildExterior(C) {
   for(const xx of [-2.17,-.66,.91,2.49,4.17])box(house,xx,2.12,back-.10,.052,.54,.048,charcoal);
   entity(.52,(front+back)/2,5.55,(front-back)/2);
 
-  // Photo cutouts provide every stone on the long faces and along the uneven
-  // crown. The inset photographic masonry core is visible from above/at ends.
-  const dryMap=texture('drywall'),opaqueStone=new T.MeshBasicMaterial({map:dryMap,alphaTest:.33,side:T.DoubleSide,toneMapped:false});
-  const silhouetteCanvas=document.createElement('canvas');silhouetteCanvas.width=512;silhouetteCanvas.height=128;
-  const raster=silhouetteCanvas.getContext('2d');raster.drawImage(dryMap.image,0,0,512,128);
-  const rgba=raster.getImageData(0,0,512,128).data;
-  const outline=Array.from({length:512},(_,i)=>{
-    for(let y=0;y<128;y++)if(rgba[(y*512+i)*4+3]>140)return y/128;
-    return 1;
-  });
-  const stoneCrown=new T.MeshBasicMaterial({map:maps.basalt,color:'#e3ded2',side:T.DoubleSide,toneMapped:false});
+  // Low walls of separately stacked basalt stones.
   const lowWalls=[[-1.88,4.79,.43,4.09,.84],[-2.53,6.60,1.66,.43,.78],[2.20,4.02,.42,3.33,.73],[-4.83,2.74,3.75,.48,.69],
     [5.92,-4.92,4.70,.49,.78],[-6.07,-2.34,.46,3.20,.61]];
-  function dryWall(x,z,w,d,h){
-    const along=w>d,long=Math.max(w,d),thick=Math.min(w,d),axis=along?0:Math.PI/2;
-    const center=new T.Group();center.position.set(x,0,z);center.rotation.y=axis;group.add(center);
-    const ratio=dryMap.image.width/dryMap.image.height;
-    const parts=Math.max(1,Math.round(long/Math.min(4.8,h*ratio)));
-    const span=long/parts;
-    clad(center,'basalt',0,h*.29,0,long-.055,h*.60,thick*.72);
-    for(let i=0;i<parts;i++){
-      const xx=(i+.5)*span-long/2;
-      const face=plane(center,xx,h*.52,thick*.5,span+.017,h*1.04,opaqueStone,i%2?Math.PI:0);
-      const reverse=plane(center,xx,h*.52,-thick*.5,span+.017,h*1.04,opaqueStone,i%2?Math.PI:0);
-      face.castShadow=reverse.castShadow=true;
-      // Reproject the top row of the *same photograph* over the measured stone
-      // profile. This avoids a hollow slot between two flat windbreak cutouts.
-      const cp=[],ct=[],ci=[],steps=Math.ceil(span*37);
-      for(let k=0;k<=steps;k++){
-        const fraction=k/steps,u=i%2?1-fraction:fraction;
-        const col=Math.max(3,Math.min(508,Math.round(u*511)));
-        const topY=outline[col],height=h*1.04*(1-topY);
-        let sum=0;
-        for(let d=-12;d<=12;d++)sum+=outline[Math.max(3,Math.min(508,col+d))];
-        const innerHeight=h*1.04*(1-sum/25);
-        for(const [offset,centerWeight,lift] of [[-1,0,-.016],[-.46,.78,.017],[.43,.72,.021],[1,0,-.012]]){
-          const cx=xx+(fraction-.5)*span,cz=offset*thick*.502;
-          cp.push(cx,height*(1-centerWeight)+innerHeight*centerWeight+lift,cz);
-          ct.push(cx/.92+.28,cz/.92+.68);
-        }
-        if(k)for(let q=0;q<3;q++){const n=k*4+q;ci.push(n-4,n,n+1,n-4,n+1,n-3);}
-      }
-      const cg=new T.BufferGeometry();cg.setAttribute('position',new T.Float32BufferAttribute(cp,3));cg.setAttribute('uv',new T.Float32BufferAttribute(ct,2));cg.setIndex(ci);cg.computeVertexNormals();
-      const crown=new T.Mesh(cg,stoneCrown);crown.castShadow=true;center.add(crown);
-    }
-    for(const end of [-1,1])clad(center,'basalt',end*(long*.5-.023),h*.36,0,.06,h*.75,thick*.81);
-    entity(x,z,w*.5,d*.5);
-  }
-  for(const wall of lowWalls)dryWall(...wall);
-  // An engraved school plaque anchors the route and gives a functional tap target.
-  const plaque=box(group,-2.55,.48,6.83,1.10,.29,.035,warmMetal);
-  const plaqueText=plane(group,-2.55,.48,6.853,.99,.20,
-    label(name,1.09,.21,{color:'#fff3d8',weight:550}));
-  addAction(plaque);addAction(plaqueText);
+  const stoneSkin=basaltTexture(T,C.anisotropy);
+  buildDryWalls(T,group,stoneSkin,lowWalls);
+  for(const [x,z,w,d] of lowWalls)entity(x,z,w*.5+.03,d*.5+.03);
+  // The name stone stands in front of the first wall and is a tap target for the entrance.
+  for(const part of buildNameStone(T,group,stoneSkin,{x:-2.62,z:7.14,heading:.10,name}))addAction(part);
+  entity(-2.62,7.14,.84,.20);
   ctx.bench(group,-4.69,3.29,-.05,2.62);
   entity(-4.69,3.29,1.31,.245);
 
