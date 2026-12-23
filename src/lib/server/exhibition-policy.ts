@@ -104,7 +104,7 @@ export function exhibitionStatus(value: unknown): ExhibitionStatus {
   if (value !== 'draft' && value !== 'open' && value !== 'closed') throw new ApiError(400, '전시 상태를 확인해 주세요.');
   return value;
 }
-const EXHIBITION_THEMES: readonly ExhibitionTheme[] = ['stone', 'cozy', 'forest', 'sky', 'ocean', 'earth', 'moon', 'saturn', 'coral', 'kelp', 'abyss', 'lagoon'];
+const EXHIBITION_THEMES: readonly ExhibitionTheme[] = ['stone', 'wall-classic', 'wall-white', 'wall-hanok', 'wall-dark', 'cozy', 'forest', 'sky', 'ocean', 'earth', 'moon', 'saturn', 'coral', 'kelp', 'abyss', 'lagoon'];
 export function exhibitionTheme(value: unknown): ExhibitionTheme {
   if (typeof value !== 'string' || !EXHIBITION_THEMES.includes(value as ExhibitionTheme)) throw new ApiError(400, '전시실 테마를 선택해 주세요.');
   return value as ExhibitionTheme;

@@ -13,6 +13,7 @@ test('space/ocean themes are their own halls; all classic colours share 포근�
   assert.equal(hallOf('moon'), 'moon');
   assert.equal(hallOf('lagoon'), 'lagoon');
   assert.equal(hallOf('stone'), 'stone');
+  for (const look of ['wall-classic', 'wall-white', 'wall-hanok', 'wall-dark'] as const) {assert.equal(hallOf(look), 'stone'); assert.equal(isHallId(look), false);}
   assert.equal(hallOf(undefined), 'cozy');
   assert.equal(hallOf('mystery' as never), 'cozy');
 });

@@ -6,14 +6,15 @@ import {fileURLToPath} from 'node:url';
 // Uploads the 돌담 너머 미술관 photographs and its card picture
 // to Firebase Storage. Images never ship through the Vercel deploy.
 //   node scripts/upload-stone-exhibition-assets.mjs --source <folder of .webp files> --env <path to .env.local> [--upload]
-// Without --upload it only lists what would be sent.
+// Without --upload it only lists what would be sent. --kit wall sends the one-wall rooms' pictures instead.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const releasePath = resolve(root, 'src/data/stone-exhibition-storage.json');
-const PREFIX = 'exhibition-modes/stone/v1';
 const NAME = /^[a-z0-9-]+\.webp$/;
 
 const args = process.argv.slice(2);
 const option = name => {const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined;};
+const kit = option('--kit') ?? 'stone';
+if (!['stone', 'wall'].includes(kit)) throw new Error('--kit is stone or wall.');
+const releasePath = resolve(root, `src/data/${kit}-exhibition-storage.json`), PREFIX = `exhibition-modes/${kit}/v1`;
 const source = option('--source'), envPath = option('--env'), upload = args.includes('--upload');
 if (!source) throw new Error('Pass --source <folder of .webp files>.');
 
