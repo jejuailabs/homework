@@ -222,21 +222,8 @@ function Opening({month, kind, narrow, assetUrl, leaving, onDone}: {leaving: boo
       {phase === 'in' && !clip && <img className="sh-shot-open" src={assetUrl(`open-${kind === 'courtyard' ? 'court' : 'corr'}-${narrow ? 'm' : 'pc'}.webp`)} alt=""/>}
       <span ref={card} className="sh-card">{monthLabel(month)}</span>
     </div>
-    {phase === 'in' && <Gate month={month}/>}
+    {phase === 'in' && <div className="sh-white" role="status"><p>{monthLabel(month)} 전시관 진입합니다</p></div>}
     {phase !== 'in' && <button type="button" className="sh-skip" onClick={finish}>건너뛰기</button>}
-  </div>;
-}
-
-// Motes of light: [direction in degrees, reach in vmax, size in px, start of its loop in seconds].
-const MOTES = Array.from({length: 26}, (_, i) => [(i * 137.5) % 360, 38 + (i * 17) % 34, 3 + (i * 7) % 6, (i * .37) % 2.6]);
-/** Through the drawer into the light, for as long as the hall needs. Only transform and opacity move, so it stays smooth while the 3D is being built. */
-function Gate({month}: {month: string}) {
-  return <div className="sh-gate" role="status">
-    <span className="sh-gate-rays" aria-hidden="true"/>
-    {[0, 1, 2, 3, 4].map(i => <span key={i} className="sh-gate-frame" aria-hidden="true" style={{animationDelay: `${i * .52 - 2.6}s`}}/>)}
-    {MOTES.map(([turn, reach, size, at], i) => <span key={i} className="sh-gate-way" aria-hidden="true" style={{rotate: `${turn}deg`}}><i style={{'--reach': `${reach}vmax`, width: size, height: size, animationDelay: `-${at}s`} as CSSProperties}/></span>)}
-    <span className="sh-gate-light" aria-hidden="true"/>
-    <p><strong>{monthLabel(month)} 전시관</strong><span>진입합니다</span></p>
   </div>;
 }
 

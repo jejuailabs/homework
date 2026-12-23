@@ -116,22 +116,11 @@ button.sh-frame:hover .sh-pic img{transform:scale(1.025)}
 @media (max-width:1180px){.sh-top{flex-wrap:wrap}.is-inline .sh-chips{flex:1 0 100%}}
 @media (max-width:760px){.sh-root.is-inline{border-radius:18px}.is-inline .sh-find,.is-inline .sh-find:has(.sh-themes){flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 12px 10px}.sh-top,.sh-low{display:contents}.sh-top h2{order:1;flex:1;margin:0;font-size:19px}.is-inline .sh-views{order:2}.sh-manage{order:3;min-width:40px;justify-content:center;padding:0}.is-inline .sh-ask{order:4;flex:1 0 100%}.is-inline .sh-chips{order:5;flex:1 0 100%}.is-inline .sh-themes{order:6;flex:1 0 100%}.is-inline .sh-views button{padding:0 9px;font-size:13px}.is-inline .sh-views svg,.sh-manage span{display:none}
 .is-inline .is-phone .sh-plaque{left:8%;gap:3px}.is-inline .is-phone .sh-plaque h1{font-size:15px}.is-inline .is-phone .sh-pager button,.is-inline .is-phone .sh-year button{width:30px;height:32px}.is-inline .is-phone .sh-year{right:2.5%}.is-inline .is-phone .sh-year b{min-width:62px;font-size:12px}}
-/* Between the open drawer and the hall: frames of light come towards the visitor out of a violet dusk. */
-.sh-gate{position:absolute;inset:-14%;overflow:hidden;background:radial-gradient(circle at 50% 46%,#ffeec9 0,#f0c795 12%,#b58bb0 30%,#5d5796 52%,#262a55 78%,#161936);animation:sh-gate-in .8s cubic-bezier(.3,0,.2,1) both}
-@keyframes sh-gate-in{from{opacity:0;transform:scale(.8)}}
-.sh-gate>span{position:absolute;left:50%;top:46%}
-.sh-gate-rays{width:170vmax;height:170vmax;margin:-85vmax;border-radius:50%;background:repeating-conic-gradient(#fff3d600 0 5deg,#fff3d638 8deg 9deg,#fff3d600 13deg 21deg);-webkit-mask:radial-gradient(#000 4%,#000a 22%,#0000 62%);mask:radial-gradient(#000 4%,#000a 22%,#0000 62%);animation:sh-gate-turn 26s linear infinite}
-@keyframes sh-gate-turn{to{transform:rotate(1turn)}}
-.sh-gate-frame{width:120vmax;height:84vmax;margin:-42vmax -60vmax;border:1.1vmax solid #ffe6b4;border-radius:1.6vmax;box-shadow:0 0 5vmax 1vmax #ffd99a99,inset 0 0 6vmax #cdb4ff80;animation:sh-gate-fly 2.6s cubic-bezier(.6,.04,.85,.4) infinite}
-@keyframes sh-gate-fly{from{opacity:0;transform:scale(.03) rotate(-5deg)}25%{opacity:.75}80%{opacity:.6}to{opacity:0;transform:scale(1.5) rotate(3deg)}}
-.sh-gate-way{width:0;height:0}.sh-gate-way i{position:absolute;border-radius:50%;background:#fff6df;box-shadow:0 0 10px 3px #ffe2a8b0;animation:sh-gate-mote 2.6s cubic-bezier(.5,0,.9,.6) infinite}
-@keyframes sh-gate-mote{from{opacity:0;transform:translateX(3vmax) scale(.3)}30%{opacity:1}to{opacity:0;transform:translateX(var(--reach)) scale(1.5)}}
-.sh-gate-light{width:56vmax;height:56vmax;margin:-28vmax;border-radius:50%;background:radial-gradient(#fffaf0f2,#ffedc7a6 26%,#ffd9a300 66%);animation:sh-gate-breathe 2.4s ease-in-out infinite alternate}
-@keyframes sh-gate-breathe{from{transform:scale(.82)}to{transform:scale(1.12)}}
-.sh-gate p{position:absolute;left:0;right:0;top:46%;margin:0;transform:translateY(-50%);display:grid;gap:.5em;justify-items:center;text-align:center;color:#4a2f3f;font-family:'Nanum Myeongjo','Batang',serif;font-weight:800;animation:sh-gate-word 1s .15s cubic-bezier(.2,.6,.2,1) both}
-.sh-gate p strong{font-size:clamp(28px,3.6vmax,58px);line-height:1.2;text-shadow:0 0 24px #fff}.sh-gate p span{font-size:clamp(16px,1.5vmax,24px);letter-spacing:.3em;text-indent:.3em}
-@keyframes sh-gate-word{from{opacity:0;transform:translateY(-50%) scale(.9)}}
-/* The light fills the window, then thins out over the hall. */
-.sh-gate::after{content:'';position:absolute;inset:0;background:#fff6e2;opacity:0;transition:opacity .28s}.is-leaving .sh-gate::after{opacity:1}.is-leaving .sh-gate p{opacity:0;transition:opacity .2s;animation:none}
-.sh-opening.is-leaving:has(.sh-gate){transition:opacity .75s .22s ease}
-@media (prefers-reduced-motion:reduce){.sh-gate,.sh-gate>span,.sh-gate i,.sh-gate p{animation:none!important;transition:none!important}.sh-gate-frame,.sh-gate-way{display:none}}
+/* From the open drawer into the hall: the visitor keeps moving towards the courtyard or corridor inside it while everything turns white, and the white thins out over the real hall. */
+.sh-opening.is-in .sh-shot{transform:scale(2.7);filter:none;transition:transform 2.8s cubic-bezier(.35,0,.35,1)}
+.sh-white{position:absolute;inset:0;display:grid;place-items:center}
+.sh-white::before,.sh-white::after{content:'';position:absolute;inset:0;background:#fffdf8;opacity:0}.sh-white::before{animation:sh-whiten 2s cubic-bezier(.5,0,.7,.6) both}@keyframes sh-whiten{to{opacity:.86}}
+.sh-white::after{transition:opacity .3s}.is-leaving .sh-white::after{opacity:1}
+.sh-white p{position:relative;z-index:1;margin:0;color:#3f3428;text-shadow:0 0 6px #fffdf8,0 0 18px #fffdf8,0 0 40px #fffdf8;font-family:'Nanum Myeongjo','Batang',serif;font-weight:800;font-size:clamp(20px,2vmax,32px);letter-spacing:.05em;animation:sh-fade .7s .65s both}.is-leaving .sh-white p{opacity:0;transition:opacity .2s;animation:none}
+.sh-opening.is-leaving:has(.sh-white){transition:opacity .75s .25s ease}
+@media (prefers-reduced-motion:reduce){.sh-opening.is-in .sh-shot{transform:none}.sh-white::before,.sh-white p{animation:none}}
