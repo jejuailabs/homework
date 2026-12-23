@@ -1,5 +1,6 @@
 "use client";
 
+import {DEFAULT_HALL} from "@/lib/exhibition-halls";
 import {useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode} from "react";
 import {useLocale, useTranslations} from "next-intl";
 import Link from "next/link";
@@ -332,7 +333,7 @@ function StudentAvatar({student}: {student: Student}) {
 /** Homework auto-sync: an exhibition (new or one the class has) and a board; students' work appears there as they submit. */
 function HomeworkSyncOptions({classId, held, type, disabled, current}: {classId: string; held: string | null; type: string; disabled: boolean; current?: Assignment["sync"]}) {
   const t = useTranslations("product.teacher"), en = useLocale() === "en", text = type === "text" || type === "audio" || type === "reading";
-  const [on, setOn] = useState(!!current?.exhibitionId), [choice, setChoice] = useState<RoomChoice>({room: held || "new", theme: "cozy"});
+  const [on, setOn] = useState(!!current?.exhibitionId), [choice, setChoice] = useState<RoomChoice>({room: held || "new", theme: DEFAULT_HALL});
   const picking = on && !text, roomList = useClassRooms(classId, picking);
   // The remembered room was deleted since: offer a new one instead of an empty choice.
   useEffect(() => {if (roomList.complete && choice.room !== "new" && !roomList.rooms.some(room => room.id === choice.room)) setChoice(old => ({...old, room: "new"}));}, [roomList.complete, roomList.rooms, choice.room]);

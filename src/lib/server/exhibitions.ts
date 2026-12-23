@@ -31,7 +31,7 @@ import {reconcileHomeworkSync} from './homework-sync';
 import {autoTags, effectiveTags, normalizeTags} from '../exhibition-tags';
 import {archiveFiles, archiveRows, archiveTags} from './exhibition-archive';
 import {DELETE_PHRASE} from '../delete-phrase';
-import {HALL_KINDS, hallOf, hallRecordId, isHallId, isHallKind, type HallKind} from '../exhibition-halls';
+import {DEFAULT_HALL, HALL_KINDS, hallOf, hallRecordId, isHallId, isHallKind, type HallKind} from '../exhibition-halls';
 import type { ArtReaction, ArtworkStatus, Exhibition, ExhibitionArtwork, ExhibitionComment, ExhibitionStudent, ExhibitionStorageUsage } from '../exhibition-types';
 
 type Data = Record<string, any>;
@@ -186,7 +186,7 @@ async function create(ctx: Context, request: Request) {
     title, description, tags: 'tags' in input ? normalizeTags(input.tags) : autoTags({title, description, grade, createdAt}), tagsEdited: 'tags' in input,
     classId, className: cls.data()!.name, ownerUid: ctx.uid, status: 'draft', commentsEnabled: true, allowStudentUploads: input.allowStudentUploads === true, publicSharingEnabled: input.publicSharingEnabled === true,
     grade, year: cls.data()!.year,
-    theme: input.theme === undefined ? 'cozy' : exhibitionTheme(input.theme),
+    theme: input.theme === undefined ? DEFAULT_HALL : exhibitionTheme(input.theme),
     artworkModules: moduleOptions(input.artworkModules),
     artworkCount: 0, approvedCount: 0, createdAt, updatedAt: createdAt,
   };

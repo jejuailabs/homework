@@ -1,10 +1,11 @@
 'use client';
 import {useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode} from 'react';
 import {useTranslations} from 'next-intl';
-import {ArrowLeft, ChevronLeft, ChevronRight, Eye, LoaderCircle, Rocket, Sparkles, Star, Home, Users, Fish, DoorOpen} from 'lucide-react';
+import {ArrowLeft, ChevronLeft, ChevronRight, Eye, LoaderCircle, Rocket, Sparkles, Star, Home, Users, Fish, DoorOpen, Landmark} from 'lucide-react';
 import {CLASSIC_STICKER, hallFamily, hallName, hallOf, summarizeHalls, type HallKind} from '@/lib/exhibition-halls';
 import {isSpaceTheme, spaceThemePreview} from '@/lib/space-exhibition/themes';
 import {isOceanTheme, oceanThemePreview} from '@/lib/ocean-exhibition/themes';
+import {isStoneTheme, stoneThemePreview} from '@/lib/stone-exhibition/themes';
 import type {Exhibition} from '@/lib/exhibition-types';
 import {exhibitionDateLabel} from '@/lib/exhibition-date';
 
@@ -30,17 +31,19 @@ export function useRoomCovers(ids: string[]) {
 /** Room picture: its first artwork when there is one; otherwise the space/ocean exterior or a classic sticker. */
 export function RoomThumb({theme, cover}: {theme?: Exhibition['theme']; cover?: string | null}) {
   if (cover) return <span className="ex-room-thumb is-cover"><img src={cover} alt="" loading="lazy"/></span>;
+  if (isStoneTheme(theme)) return <span className="ex-room-thumb is-space is-stone"><img src={stoneThemePreview()} alt="" loading="lazy"/></span>;
   if (isSpaceTheme(theme)) return <span className="ex-room-thumb is-space"><img src={spaceThemePreview(theme)} alt="" loading="lazy"/></span>;
   if (isOceanTheme(theme)) return <span className="ex-room-thumb is-space is-ocean"><img src={oceanThemePreview(theme)} alt="" loading="lazy"/></span>;
   return <span className={`ex-room-thumb ex-thumb-${theme || 'cozy'}`}><img src={CLASSIC_STICKER[theme || 'cozy'] || CLASSIC_STICKER.cozy} alt="" loading="lazy"/></span>;
 }
 /** A hall's picture is its theme's own picture. */
 export function HallThumb({kind}: {kind: HallKind}) {
+  if (isStoneTheme(kind)) return <span className="ex-hall-thumb is-space is-stone"><img src={stoneThemePreview()} alt="" loading="lazy"/></span>;
   if (isSpaceTheme(kind)) return <span className="ex-hall-thumb is-space"><img src={spaceThemePreview(kind)} alt="" loading="lazy"/></span>;
   if (isOceanTheme(kind)) return <span className="ex-hall-thumb is-space is-ocean"><img src={oceanThemePreview(kind)} alt="" loading="lazy"/></span>;
   return <span className={`ex-hall-thumb is-classic ex-thumb-${kind}`}><img src={CLASSIC_STICKER[kind] || CLASSIC_STICKER.cozy} alt="" loading="lazy"/></span>;
 }
-const HallIcon = ({kind, size = 15}: {kind: HallKind; size?: number}) => hallFamily(kind) === 'space' ? <Rocket size={size}/> : hallFamily(kind) === 'ocean' ? <Fish size={size}/> : <Home size={size}/>;
+const HallIcon = ({kind, size = 15}: {kind: HallKind; size?: number}) => hallFamily(kind) === 'space' ? <Rocket size={size}/> : hallFamily(kind) === 'ocean' ? <Fish size={size}/> : isStoneTheme(kind) ? <Landmark size={size}/> : <Home size={size}/>;
 
 /** Teacher home: one card per 전시관 with its room count; the newest room's hall carries LATEST. */
 export function TeacherHallList({halls, selected, latest, locale, onSelect, onPreview}: {halls: {kind: HallKind; count: number}[]; selected: HallKind | null; latest: HallKind | null; locale: string; onSelect: (kind: HallKind) => void; onPreview: (kind: HallKind) => void}) {
@@ -129,7 +132,7 @@ const SKY_STARS: [number, number, number, number, number][] = Array.from({length
  */
 export function ThemedHallLobby({kind, rooms, locale, onOpen}: {kind: HallKind; rooms: Exhibition[]; locale: string; onOpen: (id: string) => void}) {
   const t = useTranslations('exhibition');
-  const backdrop = isOceanTheme(kind) ? oceanThemePreview(kind) : isSpaceTheme(kind) ? spaceThemePreview(kind) : '';
+  const backdrop = isStoneTheme(kind) ? stoneThemePreview() : isOceanTheme(kind) ? oceanThemePreview(kind) : isSpaceTheme(kind) ? spaceThemePreview(kind) : '';
   const covers = useRoomCovers(rooms.map(room => room.id));
   return <div className={`ex-hall-lobby is-${hallFamily(kind)}`}>
     <img className="ex-hall-lobby-bg" src={backdrop} alt=""/>

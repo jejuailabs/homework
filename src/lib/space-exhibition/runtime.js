@@ -14,15 +14,17 @@ export const SPACE_PAGE_SIZE = 30;
 const keyActions = {KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyQ:'turn-left',KeyE:'turn-right'};
 
 /**
- * @param {{T:any, host:HTMLElement, theme:'earth'|'moon'|'saturn', images:Record<string,string>, cat:{url:string, rects:any}, walkerUrl?:string|null,
+ * `kit` swaps in another museum's scenes, light and page size (see stone-exhibition/kit.js).
+ * @param {{T:any, host:HTMLElement, theme:'earth'|'moon'|'saturn'|'stone', kit?:any, images:Record<string,string>, cat:{url:string, rects:any}, walkerUrl?:string|null,
  *   artworks:{id:string,title:string,image:string,hero:string,width?:number,height?:number}[], english?:boolean,
  *   isActive:()=>boolean, onState:(state:any)=>void, onSelect:(id:string)=>void, onScreen?:(index:number)=>void, onExit:()=>void}} options
  */
 export function createSpaceRuntime(options) {
-  const {T, host, theme, images, cat, english = false} = options;
+  const {T, host, theme, images, cat, kit = null, english = false} = options;
+  const pageSize = kit?.pageSize ?? SPACE_PAGE_SIZE;
   // Every work keeps its place number (1…N) for name cards and the slide screen.
   const artworks = options.artworks.map((work, index) => ({...work, number: index + 1}));
-  const pageCount = Math.max(1, Math.ceil(artworks.length / SPACE_PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(artworks.length / pageSize));
   const pressed = new Set();
   const pos = new T.Vector2(), aimPoint = new T.Vector3();
   const ray = new T.Raycaster(), ndc = new T.Vector2();
@@ -40,7 +42,7 @@ export function createSpaceRuntime(options) {
   const on = (target, type, fn, opts) => {target.addEventListener(type, fn, opts); listeners.push(() => target.removeEventListener(type, fn, opts));};
 
   const roomArtworks = () => {
-    const slice = artworks.slice(page * SPACE_PAGE_SIZE, (page + 1) * SPACE_PAGE_SIZE);
+    const slice = artworks.slice(page * pageSize, (page + 1) * pageSize);
     return artworks.length ? [artworks[heroIndex % artworks.length], ...slice] : [];
   };
   let roomArt = [];
@@ -65,14 +67,14 @@ export function createSpaceRuntime(options) {
     if (renderer) return;
     renderer = new T.WebGLRenderer({antialias: true, alpha: false, powerPreference: 'high-performance'});
     renderer.outputColorSpace = T.SRGBColorSpace;
-    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMapping = kit ? kit.toneMapping(T) : T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
     const canvas = renderer.domElement;
     canvas.tabIndex = 0;
-    canvas.setAttribute('aria-label', english ? 'Space gallery. Drag to look around, arrow keys to walk.' : '우주 전시 공간. 화면을 끌어 둘러보고 방향키로 걸어 보세요.');
+    canvas.setAttribute('aria-label', kit ? kit.canvasLabel : english ? 'Space gallery. Drag to look around, arrow keys to walk.' : '우주 전시 공간. 화면을 끌어 둘러보고 방향키로 걸어 보세요.');
     host.appendChild(canvas);
     scene = new T.Scene();
     camera = new T.PerspectiveCamera(52, 1, .045, 500);
@@ -177,7 +179,7 @@ export function createSpaceRuntime(options) {
     const artTex = index => { const work = roomArt[index]; return work ? textureFrom(index === 0 ? work.hero : work.image, work) : null; };
     // The exterior windows show the exhibition's own works.
     const coverTex = index => { const work = artworks.length ? artworks[index % artworks.length] : null; return work ? textureFrom(work.image, work) : null; };
-    const ctx = {T, group, theme, stage, page, rooms: [], art: roomArt, tex, mat, label, caption, total: artworks.length, artTex, coverTex, exitLabel: english ? 'Entrance' : '입구로',
+    const ctx = {...kit?.context, anisotropy, T, group, theme, stage, page, rooms: [], art: roomArt, tex, mat, label, caption, total: artworks.length, artTex, coverTex, exitLabel: english ? 'Entrance' : '입구로',
       heroTexture: work => textureFrom(work.hero, work)};
     const dispose = () => {
       const geoms = new Set(), mats = new Set(materials.values()), maps = new Set(textures.values());
@@ -226,6 +228,7 @@ export function createSpaceRuntime(options) {
   }
   function lighting(ctx) {
     const outdoor = stage === 'exterior';
+    if (kit) { kit.light({T, scene, hemisphere, sun, outdoor}); renderer.shadowMap.needsUpdate = true; return; }
     const sky = ctx.tex('sky');
     if (sky) { sky.mapping = T.EquirectangularReflectionMapping; scene.background = sky; }
     else scene.background = new T.Color('#101620');
@@ -241,7 +244,8 @@ export function createSpaceRuntime(options) {
   }
   function reset() {
     if (!spec) return;
-    pos.set(spec.spawn[0], spec.spawn[1]);
+    const start = camera && camera.aspect < .82 && spec.narrowSpawn || spec.spawn;
+    pos.set(start[0], start[1]);
     yaw = spec.yaw ?? 0; actorYaw = Math.PI - yaw;
     // Phones: step in from the back wall so the follow camera has room behind the character.
     if (stage !== 'exterior' && camera && camera.aspect < .82) {
@@ -301,7 +305,7 @@ export function createSpaceRuntime(options) {
       stageGroup = new T.Group();
       scene.add(stageGroup);
       resource = stageContext(stageGroup);
-      spec = stage === 'gallery' ? buildRoom(resource.ctx) : buildArrival(resource.ctx, 'exterior');
+      spec = stage === 'gallery' ? (kit?.buildRoom ?? buildRoom)(resource.ctx) : kit ? kit.buildExterior(resource.ctx) : buildArrival(resource.ctx, 'exterior');
       spec.targets ??= []; spec.solids ??= [];
       for (const solid of spec.solids) { solid.cos = Math.cos(solid.angle || 0); solid.sin = Math.sin(solid.angle || 0); }
       stageGroup.updateMatrixWorld(true);
@@ -314,7 +318,7 @@ export function createSpaceRuntime(options) {
       }
       instanceRepeats(stageGroup, [...rayObjects]);
       lighting(resource.ctx); reset();
-      if (stage === 'gallery') {
+      if (stage === 'gallery' && !kit) {
         starfield = createStarfield(T, spec.stars || {});
         scene.add(starfield.object);
         starTimer = setInterval(() => { if (!paused() && !document.hidden) schedule(); }, 70);
@@ -412,7 +416,7 @@ export function createSpaceRuntime(options) {
       if (v > .00001) dist = Math.min(dist, (hi - .12 - p) / v);
       if (v < -.00001) dist = Math.min(dist, (lo + .12 - p) / v);
     }
-    for (const solid of spec.solids) dist = solidRayDistance(pos.x, pos.y, vx, vz, solid, dist);
+    for (const solid of spec.solids) if (!solid.low) dist = solidRayDistance(pos.x, pos.y, vx, vz, solid, dist);
     dist = Math.max(.08, dist);
     const ratio = Math.min(1, dist / desired);
     const height = opts.height ?? (outdoor ? 2.00 : 1.65);

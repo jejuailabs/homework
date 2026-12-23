@@ -1,5 +1,6 @@
 "use client";
 
+import {DEFAULT_HALL} from "@/lib/exhibition-halls";
 import {useEffect, useRef, useState} from "react";
 import {useLocale} from "next-intl";
 import Link from "next/link";
@@ -22,7 +23,7 @@ async function api<T>(url: string, data?: unknown): Promise<T> {
 /** 전시실로 보내기: hang chosen homework in an exhibition at any time. Rooms are also what the class book is made from. */
 export default function HomeworkExhibit({assignment, students, submissions}: {assignment: {id: string; classId: string; title: string; sync?: {exhibitionId: string | null}}; students: {id: string; name: string; number: number}[]; submissions: Answer[]}) {
   const en = useLocale() === "en", linked = assignment.sync?.exhibitionId || "";
-  const [open, setOpen] = useState(false), [choice, setChoice] = useState<RoomChoice>({room: linked || "new", theme: "cozy"}), [title, setTitle] = useState(assignment.title.slice(0, 120));
+  const [open, setOpen] = useState(false), [choice, setChoice] = useState<RoomChoice>({room: linked || "new", theme: DEFAULT_HALL}), [title, setTitle] = useState(assignment.title.slice(0, 120));
   const [picked, setPicked] = useState<string[]>([]), [withText, setWithText] = useState(true), [sent, setSent] = useState<number | null>(null), [error, setError] = useState("");
   const [result, setResult] = useState<{room: {id: string; title: string}; outcomes: Record<string, Outcome>} | null>(null);
   const roomList = useClassRooms(assignment.classId, open), roomId = choice.room;

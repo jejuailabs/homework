@@ -10,6 +10,7 @@ import {EXHIBITION_ARTWORK_LIMIT, EXHIBITION_PIXEL_LIMIT, exhibitionStorageLimit
 import {artworkToday} from '../exhibition-metadata';
 import {autoTags} from '../exhibition-tags';
 import type {ExhibitionTheme} from '../exhibition-types';
+import {DEFAULT_HALL} from '../exhibition-halls';
 import {moduleOptions} from '@/modules/artwork-extensions/types';
 import {workTitle} from '../submission-edit';
 import {exhibitOutcome, homeworkSyncTargets, syncDue, syncableUploads, type ExhibitOutcome, type HomeworkSync, type SyncMedia} from './homework-sync-policy';
@@ -34,7 +35,7 @@ export function exhibitionRoomValue(room: Room) {
   return {
     title: room.title, description: room.description.slice(0, 2000), classId: room.classId, className: room.cls.name, ownerUid: room.ownerUid,
     status: 'open', commentsEnabled: true, allowStudentUploads: false, publicSharingEnabled: false,
-    grade: String(room.cls.grade ?? '').trim() || room.cls.name, year: room.cls.year ?? null, theme: room.theme ?? 'cozy', artworkModules: moduleOptions(undefined),
+    grade: String(room.cls.grade ?? '').trim() || room.cls.name, year: room.cls.year ?? null, theme: room.theme ?? DEFAULT_HALL, artworkModules: moduleOptions(undefined),
     artworkCount: 0, approvedCount: 0, ...(room.linkedAssignmentId ? {linkedAssignmentId: room.linkedAssignmentId} : {}), createdAt: stamp, updatedAt: stamp,
     tags: autoTags({title: room.title, description: room.description, grade: room.cls.grade, createdAt: stamp, linkedAssignmentId: room.linkedAssignmentId}), tagsEdited: false,
   };

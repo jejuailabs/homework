@@ -22,6 +22,7 @@ import {publishPendingPosts} from '@/lib/server/participation';
 import {assertLessonPublishable, publishLessonReview} from '@/modules/lesson-review/server';
 import {THEMES, executeManage, planManage, roomChoice, roomSchema, type ManagePlan} from './manage-tools';
 import type {ExhibitionTheme} from '@/lib/exhibition-types';
+import {DEFAULT_HALL} from '@/lib/exhibition-halls';
 import {attachmentPage, recentAttachments} from '@/modules/attachments/server';
 import {BERRY_PAGE_CHARS} from '@/modules/attachments/policy';
 
@@ -209,7 +210,7 @@ async function previewView(pending: Pending, ctx: BearerContext) {
     }
     case 'create_exhibition': case 'create_board': {
       const r = pending.payload.room, cls = (await db().doc(`classes/${r.classId}`).get()).data();
-      return {class: cls?.name ?? r.classId, title: mask(r.title), body: mask(r.description), ...(pending.tool === 'create_exhibition' ? {theme: `${THEMES[r.theme ?? 'cozy']} 전시관`} : {}), note: '저장하면 학생 화면에 바로 열려요.'};
+      return {class: cls?.name ?? r.classId, title: mask(r.title), body: mask(r.description), ...(pending.tool === 'create_exhibition' ? {theme: `${THEMES[r.theme ?? DEFAULT_HALL]} 전시관`} : {}), note: '저장하면 학생 화면에 바로 열려요.'};
     }
   }
 }
