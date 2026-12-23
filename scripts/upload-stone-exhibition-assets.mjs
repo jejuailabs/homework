@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const releasePath = resolve(root, 'src/data/stone-exhibition-storage.json');
 const PREFIX = 'exhibition-modes/stone/v1';
-const NAME = /^[a-z-]+\.webp$/;
+const NAME = /^[a-z0-9-]+\.webp$/;
 
 const args = process.argv.slice(2);
 const option = name => {const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined;};
