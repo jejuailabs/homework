@@ -73,6 +73,7 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
         {!isStudent&&!isAdmin&&<WorkspaceNavLink active={path.startsWith('/teacher/me')} label={locale==='en'?'Workspace':'업무 공간'}/>}
       </nav>}
       <div className="header-actions">
+        {isLogin&&<><a className="icon-button header-home-link" href="#tour"><span>{locale==='en'?'Look around':'둘러보기'}</span></a><Link className="icon-button header-home-link" href="/contact?from=landing"><span>{locale==='en'?'Contact':'정식 사용·문의'}</span></Link></>}
         {(isLogin||path=='/blog'||path.startsWith('/blog/'))&&<Link className="icon-button header-blog-link" href="/blog" aria-current={path.startsWith('/blog')?'page':undefined}><BookOpen size={17}/><span>{locale==='en'?'Blog':'블로그'}</span></Link>}
         <button className="icon-button" aria-label={t('language')} onClick={()=>setPreference({locale:locale==='ko'?'en':'ko'})}><Globe2 size={18}/><span>{locale==='ko'?'KO':'EN'}</span></button>
         <button className="icon-button" title={appearanceLabel} aria-label={appearanceLabel} onClick={()=>setPreference({appearance:nextAppearance})}>{resolvedAppearance==='dark'?<Moon size={19}/>:<Sun size={19}/>}</button>
