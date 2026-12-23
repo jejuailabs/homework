@@ -1,5 +1,6 @@
 "use client";
 
+import {loadGalleryTexture} from "@/lib/gallery-image.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, CalendarDays, ChevronLeft, ChevronRight, DoorOpen, Images, Move, RotateCcw, Sparkles, X } from "lucide-react";
 import { exhibitionDateLabel } from "@/lib/exhibition-date";
@@ -709,13 +710,12 @@ export default function ExhibitionWorld(props: ExhibitionWorldProps) {
         refresh: () => { if (pausedRef.current) {keys.clear();stick.x=stick.y=0;} invalidate(); },
       };
 
-      const textureLoader = new T.TextureLoader(); textureLoader.setCrossOrigin("anonymous");
       let textureQueueIndex = 0;
       function loadNextTexture() {
         if (disposed || textureQueueIndex >= textureJobs.length) return;
         const job = textureJobs[textureQueueIndex++], source = job.artwork.thumbnailUrl || job.artwork.url;
         if (!source) { loadNextTexture(); return; }
-        textureLoader.load(source, texture => {
+        loadGalleryTexture(T, [source, job.artwork.url], (texture: Three.Texture) => {
           if (disposed) { texture.dispose(); return; }
           // The source is normally the server thumbnail; cap GPU memory even for legacy full-size photos.
           const image = texture.image as HTMLImageElement;
@@ -731,7 +731,7 @@ export default function ExhibitionWorld(props: ExhibitionWorldProps) {
           textures.add(texture); job.picture.material.map = texture; job.picture.material.needsUpdate = true;
           job.resize(imageWidth,imageHeight);
           job.placeholder.visible = false; job.picture.visible = true; setLoadedArtworkIds(ids => [...ids, job.artwork.id]); invalidate(); loadNextTexture();
-        }, undefined, () => { if (!disposed) { setFailedImages(value => value + 1); loadNextTexture(); } });
+        }, () => { if (!disposed) { setFailedImages(value => value + 1); loadNextTexture(); } });
       }
       // Four concurrent thumbnail loads prevent large exhibitions monopolizing the connection.
       for (let i = 0; i < Math.min(4, textureJobs.length); i++) loadNextTexture();

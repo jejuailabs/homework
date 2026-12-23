@@ -2,6 +2,7 @@
 // per page of works. Same contract as the space runtime; the scene builders come from
 // the "수중 미술관" design kit (parts.js, room.js, exterior.js).
 // The host page owns every visible control; this module only renders and moves.
+import {loadGalleryTexture} from '../gallery-image.js';
 import {buildOceanExterior} from './exterior.js';
 import {buildRoom} from './room.js';
 import {createPhotoCharacter} from '../space-exhibition/photo-character.js';
@@ -85,8 +86,7 @@ export function createOceanRuntime(options) {
     sun.shadow.bias = -.00035;
     sun.shadow.normalBias = .025;
     scene.add(hemisphere, sun, sun.target);
-    const loader = new T.TextureLoader(); loader.setCrossOrigin('anonymous');
-    playerTexture = loader.load(cat.url, schedule);
+    playerTexture = loadGalleryTexture(T, [cat.url], schedule);
     playerTexture.colorSpace = T.SRGBColorSpace;
     player = createPhotoCharacter(T, playerTexture, {kind: 'cat', height: 1.01, rects: cat.rects, blendMs: 60});
     scene.add(player.group);
@@ -118,7 +118,6 @@ export function createOceanRuntime(options) {
 
   function stageContext(group) {
     const textures = new Map(), materials = new Map(), generated = new Set();
-    const loader = new T.TextureLoader(); loader.setCrossOrigin('anonymous');
     const version = loadVersion;
     const anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
     function finished() {
@@ -132,7 +131,7 @@ export function createOceanRuntime(options) {
       const id = (repeat ? 'r' : 'c') + (linear ? 'l|' : '|') + url;
       if (!textures.has(id)) {
         pendingAssets++;
-        const texture = loader.load(url, finished, undefined, finished);
+        const texture = loadGalleryTexture(T, [url, sizes?.hero], finished, finished, {paper: !!sizes});
         texture.colorSpace = linear ? T.NoColorSpace : T.SRGBColorSpace;
         texture.anisotropy = anisotropy;
         if (repeat) texture.wrapS = texture.wrapT = T.RepeatWrapping;
