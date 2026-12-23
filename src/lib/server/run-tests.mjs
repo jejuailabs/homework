@@ -27,6 +27,7 @@ await import(moduleUrl(compile('../body-scroll-lock.test.ts').replace("'./body-s
 const windowLayoutUrl=moduleUrl(compile('../tool-window-layout.ts'));
 const toolCatalogUrl=moduleUrl(compile('../tool-catalog.ts'));
 await import(moduleUrl(compile('../tool-window-layout.test.ts').replace("'./tool-window-layout'",JSON.stringify(windowLayoutUrl)).replace("'./tool-catalog'",JSON.stringify(toolCatalogUrl))));
+await import(moduleUrl(compile('../youtube-links.test.ts').replace("'./youtube-links'", JSON.stringify(moduleUrl(compile('../youtube-links.ts'))))));
 const materialsUrl = moduleUrl(compile('../assignment-materials.ts'));
 await import(moduleUrl(compile('../assignment-materials.test.ts').replace("'./assignment-materials'", JSON.stringify(materialsUrl))));
 const exportNamesUrl = moduleUrl(compile('../storage-export.ts')), zipStoreUrl = moduleUrl(compile('../zip-store.ts'));
