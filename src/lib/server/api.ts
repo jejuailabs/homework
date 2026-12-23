@@ -20,6 +20,7 @@ import {pointBalance, pointSettings, wardrobeOutfit} from './points-policy';
 import {normalizeStudentCode, validStudentCode} from '../student-entry-code';
 import {StudentCodeCollision, withStudentCodes} from './student-codes';
 import {openStudentCode, recoverNumericStudentCodes, sealStudentCode, studentCodeBinding} from './student-code-vault';
+import {validYoutubeIds} from '../youtube-links';
 import {bindAssignmentMaterials, signedAssignmentMaterials} from './assignment-materials';
 import {directoryFields} from '../admin-directory-fields';
 import {handleAdminDirectory} from './admin-directory';
@@ -283,6 +284,7 @@ async function assignments(request: Request) {
   }
   return json({ assignment: await createAssignment(ctx, await body(request)) }, 201);
 }
+const youtubeInput = (value: unknown) => {if (!validYoutubeIds(value)) throw new ApiError(400, '유튜브 영상 주소를 확인해 주세요. 5개까지 넣을 수 있어요.', 'YOUTUBE_INVALID'); return value;};
 /** Opens a homework room for a whole class. The homework screen and Berry's create_assignment both come through here. */
 export async function createAssignment(ctx: Context, input: Data) {
   const submissionType = requiredSubmissionType(input.submissionType);
@@ -294,7 +296,7 @@ export async function createAssignment(ctx: Context, input: Data) {
   const dueAt = input.dueAt ? new Date(input.dueAt).toISOString() : null;
   const {room} = homeworkSyncTargets(input.sync, submissionType);
   if (room && room !== 'new') await homeworkExhibitionRoom(room, classId, cls.ownerUid);
-  const value = { ...(input.videoStorageTest === true && canMarkVideoStorageTest(ctx.role, submissionType) ? {videoStorageTest: true} : {}), classId, className: cls.name, ownerUid: cls.ownerUid, title: text(input.title, '과제 제목', 120), description: text(input.description, '과제 설명', 5000, true), submissionType, dueAt, targetStudentIds, targetCount: targetStudentIds.length, submittedCount: 0, reviewedCount: 0, createdAt: now(), ...assignmentVisibility() };
+  const value = { ...(input.videoStorageTest === true && canMarkVideoStorageTest(ctx.role, submissionType) ? {videoStorageTest: true} : {}), classId, className: cls.name, ownerUid: cls.ownerUid, title: text(input.title, '과제 제목', 120), description: text(input.description, '과제 설명', 5000, true), youtubeIds: youtubeInput(input.youtubeIds ?? []), submissionType, dueAt, targetStudentIds, targetCount: targetStudentIds.length, submittedCount: 0, reviewedCount: 0, createdAt: now(), ...assignmentVisibility() };
   const ref = db().collection('assignments').doc();
   let sync = {exhibitionId: null as string | null, boardId: null as string | null};
   const materials = await db().runTransaction(async tx => {
@@ -314,7 +316,7 @@ async function assignmentDetail(request: Request, assignmentId: string) {
   if (request.method === 'PATCH') {
     assertAssignmentVisible(assignment);
     const input = await body(request);
-    const changes = {title: text(input.title, '과제 제목', 120), description: text(input.description, '과제 설명', 5000, true), dueAt: input.dueAt ? new Date(input.dueAt).toISOString() : null};
+    const changes = {title: text(input.title, '과제 제목', 120), description: text(input.description, '과제 설명', 5000, true), ...(input.youtubeIds === undefined ? {} : {youtubeIds: youtubeInput(input.youtubeIds)}), dueAt: input.dueAt ? new Date(input.dueAt).toISOString() : null};
     // The type may change while nobody has handed in. Rooms already linked must still fit the new type.
     const submissionType = submissionTypeChange(assignment.submissionType, input.submissionType, false) ?? assignment.submissionType, typeChanged = submissionType !== assignment.submissionType;
     const targets = input.sync === undefined ? null : homeworkSyncTargets(input.sync, submissionType);
