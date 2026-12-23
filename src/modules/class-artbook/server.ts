@@ -90,7 +90,7 @@ export async function createJob(host: BookHost, input: Record<string, unknown>) 
   const gathered = await gather(host, selection, options);
   if (!gathered.length) throw new ApiError(400, '고른 전시와 기간에 맞는 승인 작품이 없어요. 전시나 학생을 다시 골라 주세요.');
   if (gathered.length > CLASS_BOOK_LIMIT) throw new ApiError(413, `작품이 ${gathered.length}점이에요. 한 번에 ${CLASS_BOOK_LIMIT}점까지 만들 수 있어요. 전시나 기간을 나누어 주세요.`);
-  const items = gathered.map(({thumbnailPath: _thumbnail, ...item}) => item), outputs = planOutputs(items, options);
+  const items = gathered.map(({thumbnailPath: _thumbnail, pick: _pick, ...item}) => item), outputs = planOutputs(items, options);
   if (!outputs.length) throw new ApiError(400, '학생과 연결된 승인 작품이 없어요. 작품 정보에서 학생을 지정하거나 반 전체 한 권을 골라 주세요.');
   const createdAt = new Date().toISOString(), expiresAt = new Date(Date.now() + RETENTION_DAYS * 86_400_000).toISOString();
   const snapshot: BookSnapshot = {schema: 1, classId: host.classId, className: host.className, from: selection.from, to: selection.to, createdAt, options, items, outputs};

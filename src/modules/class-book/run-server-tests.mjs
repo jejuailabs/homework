@@ -9,7 +9,7 @@ const doc = path => ({path, get: async () => snap(path), create: async v => {if 
 const T = globalThis.__classBook = {
   db: () => ({doc, collection: name => ({doc: key => doc(`${name}/${key}`), where: (field, _, value) => ({get: async () => ({docs: [...store.keys()].filter(k => k.startsWith(name + '/') && store.get(k)[field] === value).map(snap)})})}), runTransaction: run => run({get: ref => ref.get(), update: (ref, v) => {Object.assign(store.get(ref.path), structuredClone(v));}})}),
   bucket: () => ({file: path => ({save: async v => {files.set(path, v);}, download: async () => [Buffer.from(files.get(path))], getSignedUrl: async o => ['https://signed/' + path + '?' + (o.responseDisposition ?? '')]}), deleteFiles: async ({prefix}) => {for (const key of [...files.keys()]) if (key.startsWith(prefix)) files.delete(key);}}),
-  works: [], stale: [], ApiError: class extends Error {constructor(status, text, code) {super(text); this.status = status; this.code = code;}},
+  works: [], stale: [], added: [], addedGone: false, ApiError: class extends Error {constructor(status, text, code) {super(text); this.status = status; this.code = code;}},
 };
 const url = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 const compile = path => ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}}).outputText;
@@ -18,7 +18,8 @@ const mocks = {
   'server-only': '', '@/lib/server/admin': g + 'export const db = T.db, bucket = () => ({file: path => ({getSignedUrl: async () => ["https://signed/" + path]})}), classBookBucket = T.bucket, cloudAccessToken = async () => "token";',
   '@/lib/server/policy': g + 'export const ApiError = T.ApiError, id = v => {if (typeof v !== "string" || !/^[\\w-]{1,128}$/.test(v)) throw new ApiError(400, "id"); return v;};',
   '@/lib/server/signed-urls': 'export const stableReadUrl = async p => "https://thumb/" + p;',
-  '../class-artbook/source': g + 'export const gather = async (h, s, o) => {T.asked = [s, o]; return T.works.filter(w => !s.studentIds.length || s.studentIds.includes(w.studentId));}, staleReasons = async (h, items) => items.map(i => T.stale.includes(i.artworkId) ? "x" : ""), overview = async () => ({students: [], rooms: []}), hash = v => v;',
+  './added': g + 'export const addedItems = async () => T.added, addedStale = async () => T.addedGone, isAdded = i => !!i.ref?.startsWith("classBookAdded/");',
+  '../class-artbook/source': g + 'export const gather = async (h, s, o) => {T.asked = [s, o]; return T.works.filter(w => s.roomIds.includes(w.roomId)).filter(w => !s.studentIds.length || s.studentIds.includes(w.studentId));}, staleReasons = async (h, items) => items.map(i => T.stale.includes(i.artworkId) ? "x" : ""), overview = async () => ({students: [], rooms: []}), hash = v => v;',
 };
 let code = compile('./server.ts');
 for (const [name, source] of Object.entries(mocks)) code = code.replace(`'${name}'`, JSON.stringify(url(source)));
@@ -28,9 +29,9 @@ const api = await import(url(code));
 const realFetch = globalThis.fetch;
 const host = {ctx: {uid: 't1', role: 'admin'}, classId: 'c1', className: '4-2'}, other = {...host, ctx: {uid: 't2', role: 'admin'}};
 const input = {kind: 'class', studentId: '', template: 'gallery', from: '2026-03-01', to: '2027-02-28', title: '우리 책', teacher: '', letter: '', closing: '', formats: ['print', 'ebook']};
-const work = (n, studentId, name) => ({origin: 'exhibition', roomId: 'r1', artworkId: 'a' + n, studentId, studentName: name, studentNumber: n, title: 'T' + n, date: '2026-04-01', roomTitle: '봄', description: '', artistName: '', width: 2, height: 1, sourcePath: `full/${n}.webp`, thumbnailPath: `thumb/${n}.webp`, ref: ''});
+const work = (n, studentId, name) => ({key: 'r1:a' + n, origin: 'exhibition', roomId: 'r1', artworkId: 'a' + n, studentId, studentName: name, studentNumber: n, title: 'T' + n, date: '2026-04-01', roomTitle: '봄', description: '', artistName: '', width: 2, height: 1, sourcePath: `full/${n}.webp`, thumbnailPath: `thumb/${n}.webp`, ref: ''});
 const reset = configured => {
-  store.clear(); files.clear(); tasks.length = 0; T.stale = []; T.works = [work(1, 's1', '하람'), work(2, 's2', '도윤'), work(3, 's1', '하람')];
+  store.clear(); files.clear(); tasks.length = 0; T.stale = []; T.added = []; T.addedGone = false; T.works = [work(1, 's1', '하람'), work(2, 's2', '도윤'), work(3, 's1', '하람')];
   store.set('exhibitions/r1', {classId: 'c1', ownerUid: 't1', status: 'closed'});
   if (configured) store.set('runtimeConfig/bookProcessing', {enabled: true, projectId: 'p-1', location: 'asia-northeast3', queue: 'homework-book', workerUrl: 'https://w-1.a.run.app', invokerServiceAccount: 'x@p-1.iam.gserviceaccount.com'});
   globalThis.fetch = async (u, o) => {tasks.push([u, JSON.parse(o.body)]); return new Response('{}');};
@@ -79,6 +80,7 @@ test('download waits for the book and stops when a work was taken down', async (
   Object.assign(store.get('classBooks/j1'), {status: 'ready', files: [{kind: 'ebook', size: 1, pages: 1}]});
   assert.match((await api.downloadLink(host, 'j1', 'ebook')).url, /ebook\.pdf\?attachment/);
   for (const kind of ['print', '../x', null]) await assert.rejects(api.downloadLink(host, 'j1', kind), status(409));
+  T.addedGone = true; await assert.rejects(api.downloadLink(host, 'j1', 'ebook'), status(409)); T.addedGone = false;
   T.stale = ['a2']; await assert.rejects(api.downloadLink(host, 'j1', 'ebook'), status(409));
 });
 test('making again goes on where it stopped, or leaves out the pictures that cannot be read', async () => {

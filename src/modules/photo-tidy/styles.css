@@ -12,7 +12,7 @@
 .tdy-pair{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:center;gap:6px;height:128px;border-radius:10px;background:var(--surface-alt);padding:8px}
 .tdy-pair:has(svg){grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr)}
 .tdy-pair img{width:100%;height:112px;object-fit:contain;display:block}.tdy-pair svg{color:var(--muted)}
-.tdy-cards label{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 12px;border-top:1px solid var(--border);font-size:14px;cursor:pointer}
+.tdy-cards label{margin:0;display:flex;align-items:center;gap:9px;min-height:44px;padding:0 12px;border-top:1px solid var(--border);font-size:14px;cursor:pointer}
 .tdy-bar{position:sticky;bottom:16px;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 12px 11px 18px;border-radius:18px;background:var(--surface);border:1px solid var(--accent);box-shadow:0 8px 24px #0002}
 .tdy-bar span{display:inline-flex;align-items:center;gap:8px;font-weight:700}
 .tdy-editor{--tall:min(52vh,460px);width:min(980px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:20px 22px;border:0;border-radius:22px;background:var(--surface);color:var(--text);overflow:auto;gap:14px}

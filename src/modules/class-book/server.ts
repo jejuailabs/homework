@@ -3,16 +3,18 @@ import {bucket, classBookBucket, cloudAccessToken, db} from '@/lib/server/admin'
 import {ApiError, id} from '@/lib/server/policy';
 import {stableReadUrl} from '@/lib/server/signed-urls';
 import type {BookItem} from '../class-artbook/types';
-import {gather, hash, overview, staleReasons, type BookHost} from '../class-artbook/source';
+import {gather, hash, overview, staleReasons, type BookHost, type Gathered} from '../class-artbook/source';
+import {addedItems, addedStale, isAdded} from './added';
 import {planPages, pageWorks, coverWorks} from './print/layout.mjs';
 import {previewHtml, previewPages} from './print/book-html.mjs';
-import {ACTIVE_LIMIT, JOB_LIMIT, KEEP_DAYS, WORK_LIMIT, bookInput, estimateSeconds, fileName, jobView, periodLabel, type StoredJob} from './policy';
-import type {BookFormat, BookHome, BookInput, BookJobView, BookPreview} from './types';
+import {ACTIVE_LIMIT, JOB_LIMIT, KEEP_DAYS, WORK_LIMIT, VIEW_BATCH, bookInput, estimateSeconds, fileName, jobView, periodLabel, skipOf, type StoredJob} from './policy';
+import type {BookFormat, BookHome, BookInput, BookJobView, BookPreview, Skip, Topic, TopicList, WorkView} from './types';
 
 /**
  * 문집 만들기. The web server checks ownership, freezes what goes in the book and puts one job in a queue; the private
  * worker (workers/book) draws the PDFs, so nobody has to keep a screen open. Own data: classBooks/{id} and
- * class-artbooks/books/{uid}/{id}/ in the books bucket. Exhibitions are only read, with the readers of 우리 반 작품집.
+ * class-artbooks/books/{uid}/{id}/ in the books bucket. Exhibitions are only read, with the readers of 우리 반 작품집;
+ * pictures added for the book alone are in added.ts, and what the teacher left out last time in classBookPicks/{classId}.
  */
 type Work = {id: string; title: string; date: string; room: string; text: string; maker: string; wide: boolean; src: string};
 type Section = {name: string; number: number; shared?: boolean; works: Work[]};
@@ -44,12 +46,60 @@ async function dispatch(job: string, version: number) {
   }
 }
 
-async function compose(host: BookHost, input: BookInput) {
+/** Everything that may go in a book: the works in open and closed rooms, and the pictures added for the book. */
+async function candidates(host: BookHost, {studentId, from, to, mode}: {studentId: string; from: string; to: string; mode: 'class' | 'students'}): Promise<Gathered[]> {
   const rooms = (await db().collection('exhibitions').where('classId', '==', host.classId).get()).docs.filter(d => d.data().ownerUid === host.ctx.uid && ['open', 'closed'].includes(d.data().status));
-  if (!rooms.length) throw new ApiError(400, '열었거나 마감한 전시실이 아직 없어요.');
-  const items = await gather(host, {roomIds: rooms.map(d => d.id), studentIds: input.studentId ? [input.studentId] : [], from: input.from, to: input.to, exclude: [], homework: false, board: false}, {mode: input.kind === 'class' ? 'class' : 'students', unlinked: true});
-  if (!items.length) throw new ApiError(400, '이 기간에 전시실에 걸린 승인 작품이 없어요. 숙제를 넣으려면 숙제 화면에서 "전시실로 보내기"를 먼저 눌러 주세요.');
-  if (items.length > WORK_LIMIT) throw new ApiError(413, `작품이 ${items.length}점이에요. 한 권에 ${WORK_LIMIT}점까지 담을 수 있어요. 기간을 나누어 주세요.`);
+  const [hung, added] = await Promise.all([
+    gather(host, {roomIds: rooms.map(d => d.id), studentIds: studentId ? [studentId] : [], from, to, exclude: [], homework: false, board: false}, {mode, unlinked: true}),
+    addedItems(host),
+  ]);
+  return [...hung, ...added.filter(i => i.date >= from && i.date <= to && (mode === 'class' || !!i.studentId) && (!studentId || i.studentId === studentId))].sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+}
+/** One homework in one room, one room's own works, or one batch of added pictures. */
+const topicOf = (i: Gathered) => isAdded(i) ? 'add~' + i.roomId : i.pick?.assignmentId ? `${i.roomId}~${i.pick.assignmentId}` : i.roomId;
+const chosen = (items: Gathered[], skip: Skip) => {const topics = new Set(skip.topics), works = new Set(skip.works); return items.filter(i => !works.has(i.key) && !topics.has(topicOf(i)));};
+
+/** The list the teacher checks before making a book. Pictures are asked for only when a topic is opened. */
+export async function topicList(host: BookHost): Promise<TopicList> {
+  const [items, saved] = await Promise.all([candidates(host, {studentId: '', from: '0000-01-01', to: '9999-12-31', mode: 'class'}), picks(host).get()]);
+  const homework = [...new Set(items.map(i => i.pick?.assignmentId).filter((v): v is string => !!v))];
+  const names = new Map((homework.length ? await db().getAll(...homework.map(a => db().doc('assignments/' + a))) : []).filter(d => d.exists).map(d => [d.id, String(d.data()!.title || '')]));
+  const topics = new Map<string, Topic>();
+  for (const i of items) {
+    const key = topicOf(i), task = i.pick?.assignmentId;
+    if (!topics.has(key)) topics.set(key, {key, title: (task && names.get(task)) || i.roomTitle, room: i.roomTitle, made: isAdded(i) ? 'added' : task ? 'homework' : 'exhibition', date: i.date, works: []});
+    const topic = topics.get(key)!; topic.date = i.date;
+    topic.works.push({key: i.key, title: i.title, who: i.studentName || i.artistName, studentId: i.studentId, date: i.date, ...(i.pick?.video ? {video: true} : {}), ...(i.description.trim() ? {text: true} : {}), ...(i.pick?.sound ? {sound: true} : {})});
+  }
+  const v = saved.data();
+  return {topics: [...topics.values()].sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'ko')), skip: v?.ownerUid === host.ctx.uid ? {topics: v!.topics ?? [], works: v!.works ?? []} : {topics: [], works: []}};
+}
+const picks = (host: BookHost) => db().doc('classBookPicks/' + host.classId);
+/** Kept for the class, so next time the teacher goes on from here. */
+export async function savePicks(host: BookHost, raw: unknown) {
+  await picks(host).set({ownerUid: host.ctx.uid, classId: host.classId, ...skipOf(raw), updatedAt: now()});
+  return {saved: true};
+}
+export async function workViews(host: BookHost, raw: unknown): Promise<{items: WorkView[]}> {
+  const {works: keys} = skipOf({topics: [], works: raw});
+  if (!keys.length || keys.length > VIEW_BATCH) throw new ApiError(400, '작품을 다시 골라 주세요.');
+  const added = keys.filter(k => k.startsWith('add:')), hung = keys.filter(k => !k.startsWith('add:')), roomIds = [...new Set(hung.map(k => k.split(':')[0]))];
+  const [rooms, docs, extra] = await Promise.all([
+    roomIds.length ? db().getAll(...roomIds.map(r => db().doc('exhibitions/' + r))) : [], hung.length ? db().getAll(...hung.map(k => {const [r, a] = k.split(':'); return db().doc(`exhibitions/${r}/artworks/${a}`);})) : [], added.length ? addedItems(host) : [],
+  ]);
+  const mine = new Set(rooms.filter(r => {const v = r.data(); return !!v && v.ownerUid === host.ctx.uid && v.classId === host.classId && ['open', 'closed'].includes(v.status);}).map(r => r.id));
+  const found: {key: string; thumb: string; full: string; video: string; text: string}[] = [];
+  hung.forEach((key, n) => {const a = docs[n].data(); if (a && mine.has(key.split(':')[0]) && a.status === 'approved' && a.displayPath) found.push({key, thumb: a.thumbnailPath || a.displayPath, full: a.displayPath, video: a.videoPath || '', text: String(a.description || '')});});
+  extra.filter(i => added.includes(i.key)).forEach(i => found.push({key: i.key, thumb: i.thumbnailPath, full: i.sourcePath, video: '', text: ''}));
+  const link = (path: string) => path ? stableReadUrl(path).catch(() => '') : '';
+  return {items: await Promise.all(found.map(async f => {const [thumb, full, video] = await Promise.all([link(f.thumb), link(f.full), link(f.video)]); return {...f, thumb, full, video};}))};
+}
+
+async function compose(host: BookHost, input: BookInput) {
+  const all = await candidates(host, {studentId: input.studentId, from: input.from, to: input.to, mode: input.kind === 'class' ? 'class' : 'students'}), items = chosen(all, input.skip);
+  if (!all.length) throw new ApiError(400, '이 기간에 담을 작품이 없어요. 숙제를 넣으려면 숙제 화면에서 "전시실로 보내기"를 먼저 눌러 주세요.');
+  if (!items.length) throw new ApiError(400, '고른 작품이 없어요. 문집에 넣을 작품을 골라 주세요.');
+  if (items.length > WORK_LIMIT) throw new ApiError(413, `작품이 ${items.length}점이에요. 한 권에 ${WORK_LIMIT}점까지 담을 수 있어요. 뺄 작품을 더 고르거나 기간을 나누어 주세요.`);
   const groups = new Map<string, Section>(), sources: Source[] = [], thumbs = new Map<string, string>();
   items.forEach((item, n) => {
     const key = item.studentId, workId = 'w' + n;
@@ -154,8 +204,10 @@ export async function downloadLink(host: BookHost, job: string, kind: unknown) {
   if (j.status !== 'ready' || !j.files.some(f => f.kind === kind)) throw new ApiError(409, '문집이 아직 준비되지 않았어요.');
   const {sources} = await readSnapshot(host.ctx.uid, job);
   // A work taken down after the book was made must not go out in a new copy.
-  for (let i = 0; i < sources.length; i += 200)
-    if ((await staleReasons(host, sources.slice(i, i + 200) as unknown as BookItem[])).some(Boolean)) throw new ApiError(409, '책에 담긴 작품 중에 승인이 취소되거나 지워진 것이 있어요. 문집을 새로 만들어 주세요.');
+  const [added, hung] = [sources.filter(isAdded), sources.filter(s => !isAdded(s))];
+  if (await addedStale(host, added)) throw new ApiError(409, '책에 담긴 작품 중에 지워진 것이 있어요. 문집을 새로 만들어 주세요.');
+  for (let i = 0; i < hung.length; i += 200)
+    if ((await staleReasons(host, hung.slice(i, i + 200) as unknown as BookItem[])).some(Boolean)) throw new ApiError(409, '책에 담긴 작품 중에 승인이 취소되거나 지워진 것이 있어요. 문집을 새로 만들어 주세요.');
   const name = fileName(j.title, j.studentName, String(kind));
   const [url] = await classBookBucket().file(folder(host.ctx.uid, job) + FILES[kind as keyof typeof FILES]).getSignedUrl({version: 'v4', action: 'read', expires: Date.now() + 10 * 60_000, responseDisposition: `attachment; filename="book.pdf"; filename*=UTF-8''${encodeURIComponent(name)}`});
   return {url};
