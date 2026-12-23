@@ -1,8 +1,8 @@
 'use client';
 import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent} from 'react';
-import {ArrowLeft, ChevronLeft, ChevronRight, DoorOpen, Home, LayoutGrid, ListTree, LoaderCircle, Plus, Search, Settings2, Sparkles, Trees, X, MoveUp} from 'lucide-react';
+import {ArrowLeft, ChevronLeft, ChevronRight, DoorOpen, Home, Landmark, LayoutGrid, ListTree, LoaderCircle, Plus, Search, Settings2, Sparkles, Trees, X, MoveUp} from 'lucide-react';
 import WorldJoystick from './world-joystick';
-import {box, HallPicture, PLATE} from './hall-cover';
+import {box, HallPicture, PLATE} from './hall-plate';
 import {hallName} from '@/lib/exhibition-halls';
 import {archiveMonth, tagCounts, type ArchiveFilter, type ArchiveRow} from '@/lib/exhibition-tags';
 import {countHalls, findRooms, HALL_SORTS, hasConditions, monthDrawers, monthSections, readHallQuery, readQuestion, roomsOfMonth, schoolYear, schoolYears, writeHallQuery, type HallQuery, type HallSort} from '@/lib/hall-index';
@@ -16,19 +16,19 @@ type WalkState = {focus: number; near: number; moving: boolean; loaded: number; 
 type Props = {
   rooms: HallRoomRow[]; classes: {id: string; name: string}[]; today: string; assetUrl: (name: string) => string;
   onOpen: (id: string) => void; onHome: () => void;
-  /** Back out of the drawers to 작품전시 (the QA page has no such screen and goes home). */
-  onLeave?: () => void; onBerry?: (text: string, conditions: ArchiveFilter) => void; startRoom?: string | null;
+  /** The page's query string: the menu link and other links change it without this screen's doing. */
+  address?: string; onBerry?: (text: string, conditions: ArchiveFilter) => void; startRoom?: string | null;
   /** Asks for the thumbnails of rooms about to be shown (cover: undefined until they arrive). */
   onNeed?: (ids: string[]) => void; onManage?: () => void; onCreate?: () => void;
 };
-const NAME = '우리 전시관', WALL = 7, PHONE_WALL = 3;
+const NAME = '작품전시', WALL = 7, PHONE_WALL = 3;
 const SOURCE = {homework: '숙제 연동', direct: '직접 만든'} as const;
 const dayLabel = (iso: string) => {const day = new Date(Date.parse(iso) + 9 * 3_600_000); return `${day.getUTCMonth() + 1}월 ${day.getUTCDate()}일`;};
 const monthLabel = (month: string) => `${Number(month.slice(5, 7))}월`;
 
-function useNarrow() {
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && matchMedia('(max-aspect-ratio: 4/5)').matches);
-  useEffect(() => {const query = matchMedia('(max-aspect-ratio: 4/5)'), set = () => setNarrow(query.matches); set(); query.addEventListener('change', set); return () => query.removeEventListener('change', set);}, []);
+function useMedia(media: string) {
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && matchMedia(media).matches);
+  useEffect(() => {const query = matchMedia(media), set = () => setNarrow(query.matches); set(); query.addEventListener('change', set); return () => query.removeEventListener('change', set);}, [media]);
   return narrow;
 }
 const warm: Record<string, Promise<unknown>> = {};
@@ -37,8 +37,9 @@ const loadWalk = () => once('walk', async () => {const [T, walk] = await Promise
 const loadPhotos = (kind: 'courtyard' | 'corridor', assetUrl: Props['assetUrl']) => once(`photos-${kind}`, async () => (await loadWalk()).loadHallImages(kind, (key: string) => assetUrl(`${key}${matchMedia('(max-width: 760px)').matches ? '-m' : ''}.webp`)));
 const loadClip = (url: string) => once(`clip-${url}`, async () => {const response = await fetch(url); if (!response.ok) throw new Error('clip'); return URL.createObjectURL(await response.blob());});
 
-export default function StoneHall({rooms, classes, today, assetUrl, onOpen, onHome, onLeave, onBerry, startRoom, onNeed, onManage, onCreate}: Props) {
-  const narrow = useNarrow();
+export default function StoneHall({rooms, classes, today, assetUrl, onOpen, onHome, address, onBerry, startRoom, onNeed, onManage, onCreate}: Props) {
+  // The wall follows the width of the page, the full-window clips the shape of the window.
+  const narrow = useMedia('(max-aspect-ratio: 4/5)'), slim = useMedia('(max-width: 640px)');
   const [query, setQuery] = useState<HallQuery>(() => readHallQuery(new URLSearchParams(location.search)));
   const [text, setText] = useState(''), [page, setPage] = useState(0), [opening, setOpening] = useState<{month: string; origin: string; step?: 'inside' | 'leaving'} | null>(null);
   const [walkIn, setWalkIn] = useState<'courtyard' | 'corridor'>(() => localStorage.getItem('stone-hall-walk') === 'corridor' ? 'corridor' : 'courtyard');
@@ -52,7 +53,9 @@ export default function StoneHall({rooms, classes, today, assetUrl, onOpen, onHo
   }, []);
   useEffect(() => {const back = () => {setQuery(readHallQuery(new URLSearchParams(location.search))); setOpening(null); setText('');}; addEventListener('popstate', back); return () => removeEventListener('popstate', back);}, []);
 
-  useEffect(() => {const page = document.documentElement, was = page.style.overflow; page.style.overflow = 'hidden'; return () => {page.style.overflow = was;};}, []);
+  useEffect(() => {setQuery(readHallQuery(new URLSearchParams(location.search)));}, [address]);
+  const inline = view === 'drawers';
+  useEffect(() => {if (inline) return; const page = document.documentElement, was = page.style.overflow; page.style.overflow = 'hidden'; return () => {page.style.overflow = was;};}, [inline]);
 
   const tags = useMemo(() => tagCounts(rooms, 40).map(item => item.tag), [rooms]);
   // What is being typed already filters; Enter turns it into conditions that can be taken off one by one.
@@ -74,74 +77,76 @@ export default function StoneHall({rooms, classes, today, assetUrl, onOpen, onHo
   const openRoom = (id: string) => onOpen(id);
   const chooseWalk = (kind: 'courtyard' | 'corridor') => {setWalkIn(kind); localStorage.setItem('stone-hall-walk', kind); void loadPhotos(kind, assetUrl).catch(() => undefined);};
 
-  // While the visitor looks at the drawers, the walk behind them is fetched in the quiet.
+  // The walk behind the drawers is fetched once someone reaches for them, or in the quiet after the page has settled.
+  const [near, setNear] = useState(false);
   useEffect(() => {
-    const idle = setTimeout(() => {if ((navigator as {connection?: {saveData?: boolean}}).connection?.saveData) return; void loadPhotos(walkIn, assetUrl).catch(() => undefined); void document.fonts.load('800 46px "Nanum Myeongjo"', [...new Set(rooms.map(room => room.title).join('') + '0123456789월서랍장으로')].join('')).catch(() => undefined); void loadClip(assetUrl(`open-${walkIn}-${narrow ? 'm' : 'pc'}.mp4`)).catch(() => undefined);}, 900);
+    const idle = setTimeout(() => {if ((navigator as {connection?: {saveData?: boolean}}).connection?.saveData) return; void loadPhotos(walkIn, assetUrl).catch(() => undefined); void document.fonts.load('800 46px "Nanum Myeongjo"', [...new Set(rooms.map(room => room.title).join('') + '0123456789월서랍장으로')].join('')).catch(() => undefined); void loadClip(assetUrl(`open-${walkIn}-${narrow ? 'm' : 'pc'}.mp4`)).catch(() => undefined);}, near ? 0 : 4000);
     return () => clearTimeout(idle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [walkIn, narrow, assetUrl, rooms.length]);
+  }, [walkIn, narrow, assetUrl, rooms.length, near]);
 
   // Thumbnails arrive for what is on screen and one page ahead; an opened drawer asks for its whole month during the clip.
-  const size = narrow ? PHONE_WALL : WALL, soon = opening?.month || (view === 'courtyard' || view === 'corridor' ? month : '');
+  const size = slim ? PHONE_WALL : WALL, soon = opening?.month || (view === 'courtyard' || view === 'corridor' ? month : '');
   const wanted = (soon ? roomsOfMonth(found, soon) : view === 'drawers' ? found.slice(page * size, (page + 2) * size) : []).map(room => room.id).join(',');
   useEffect(() => {if (wanted) onNeed?.(wanted.split(','));}, [wanted, onNeed]);
 
   // The drawer's last picture stays until the hall behind it is drawn, then melts into it.
   const hallReady = useCallback(() => {setOpening(now => now ? {...now, step: 'leaving'} : now);}, []);
-  useEffect(() => {if (!opening?.step) return; const timer = setTimeout(() => setOpening(null), opening.step === 'leaving' ? 650 : 9000); return () => clearTimeout(timer);}, [opening?.step]);
+  useEffect(() => {if (!opening?.step) return; const timer = setTimeout(() => setOpening(null), opening.step === 'leaving' ? 1000 : 9000); return () => clearTimeout(timer);}, [opening?.step]);
 
   const months = useMemo(() => [...new Set(found.map(row => archiveMonth(row.createdAt)))].sort(), [found]);
   const monthAt = months.indexOf(month), walking = (view === 'courtyard' || view === 'corridor') && !!month;
   const crumbs = [
     {label: '메인', icon: true, act: onHome},
-    ...(onLeave ? [{label: '작품전시', act: onLeave}] : []),
-    {label: NAME, act: view === 'drawers' ? undefined : drawersHome},
-    ...(month && view !== 'drawers' ? [{label: `${month.slice(0, 4)}년 ${monthLabel(month)}`, act: undefined}] : view === 'list' ? [{label: '전체 목록', act: undefined}] : []),
+    {label: NAME, act: drawersHome},
+    ...(month ? [{label: `${month.slice(0, 4)}년 ${monthLabel(month)}`, act: undefined}] : [{label: '전체 목록', act: undefined}]),
   ];
-  const back = view === 'drawers' ? onLeave ?? onHome : drawersHome;
   const conditions: {key: string; label: string; off: Partial<HallQuery>}[] = [
     ...(query.from || query.to ? [{key: 'when', label: query.from && query.to && query.from.slice(0, 7) === query.to.slice(0, 7) ? monthLabel(query.from) : `${query.from ? monthLabel(query.from) : ''}~${query.to ? monthLabel(query.to) : ''}`, off: {from: '', to: ''}}] : []),
     ...(query.tags ?? []).map(tag => ({key: `#${tag}`, label: `#${tag}`, off: {tags: query.tags!.filter(item => item !== tag)}})),
     ...(query.q ? [{key: 'q', label: `“${query.q}”`, off: {q: ''}}] : []),
   ];
 
-  return <div className={`sh-root is-${view}`}>
-    <nav className="sh-nav" aria-label="전시관 이동">
-      <button type="button" className="sh-back" onClick={back}><ArrowLeft size={18}/><span>{view === 'drawers' ? onLeave ? '작품전시로' : '메인으로' : '서랍장으로'}</span></button>
+  const views = <div className="sh-views" role="group" aria-label={walking ? '보는 방법' : '서랍을 열면 들어갈 곳'}>
+    {([['courtyard', '중정', Trees], ['corridor', '회랑', MoveUp]] as const).map(([kind, label, Icon]) => <button type="button" key={kind} aria-pressed={walking ? view === kind : inline && walkIn === kind} onClick={() => {chooseWalk(kind); if (month && !inline) go({...query, view: kind}, true);}}><Icon size={15}/>{label}</button>)}
+    <button type="button" aria-pressed={view === 'list'} onClick={() => go({...query, view: 'list'})}><LayoutGrid size={15}/>목록</button>
+  </div>;
+  const ask = <div className="sh-ask"><Search size={18}/><input value={text} onChange={event => {setText(event.target.value); setPage(0); setYear(null);}} placeholder="예) 4월에 숙제로 받은 봄 그림" aria-label="전시실 찾기" enterKeyHint="search"/>
+    {text && <button type="button" className="sh-clear" aria-label="지우기" onClick={() => setText('')}><X size={16}/></button>}
+    {onBerry && <button type="button" className="sh-berry" onClick={() => onBerry(text.trim(), live)}><Sparkles size={15}/>베리에게</button>}</div>;
+  const chips = <div className="sh-chips">
+      <div className="sh-source" role="group" aria-label="만든 방법">{([['', '전체', counts.all], ['homework', SOURCE.homework, counts.homework], ['direct', SOURCE.direct, counts.direct]] as const).map(([value, label, count]) => <button type="button" key={value} aria-pressed={(live.source ?? '') === value} className={value ? `is-${value}` : undefined} onClick={() => change({source: value})}>{label}<i>{count}</i></button>)}</div>
+      <select aria-label="학급" value={query.classId ?? ''} onChange={event => change({classId: event.target.value})}><option value="">모든 학급</option>{classes.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select>
+      <select aria-label="주제" value="" onChange={event => event.target.value && change({tags: [...new Set([...(query.tags ?? []), event.target.value])]})}><option value="">주제</option>{tagCounts(found, 24).map(item => <option key={item.tag} value={item.tag}>#{item.tag} ({item.count})</option>)}</select>
+      <select aria-label="정렬" value={query.sort ?? 'new'} onChange={event => change({sort: event.target.value as HallSort})}>{Object.entries(HALL_SORTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+      {conditions.map(item => <button type="button" key={item.key} className="sh-cond" onClick={() => change(item.off)}>{item.label}<X size={13}/></button>)}
+      {filtered && <button type="button" className="sh-reset" onClick={clear}>모두 지우기</button>}
+  </div>;
+  const shelf = themes.length > 1 && <div className="sh-themes" role="group" aria-label="테마별로 보기">
+    <button type="button" aria-pressed={!live.hall} onClick={() => change({hall: ''})}>모든 테마<i>{[...themed.values()].reduce((sum, count) => sum + count, 0)}</i></button>
+    {themes.map(({kind}) => <button type="button" key={kind} aria-pressed={live.hall === kind} onClick={() => change({hall: live.hall === kind ? '' : kind})}><HallPicture kind={kind}/>{hallName(kind, 'ko')}<i>{themed.get(kind) ?? 0}</i></button>)}
+  </div>;
+
+  return <div className={`sh-root is-${view}${inline ? ' is-inline' : ''}`} onPointerEnter={() => setNear(true)}>
+    {!inline && <nav className="sh-nav" aria-label="전시관 이동">
+      <button type="button" className="sh-back" onClick={drawersHome}><ArrowLeft size={18}/><span>서랍장으로</span></button>
       <ol className="sh-crumbs">{crumbs.map((crumb, i) => <li key={i}>{crumb.act ? <button type="button" onClick={crumb.act}>{crumb.icon && <Home size={14}/>}{crumb.label}</button> : <b aria-current="page">{crumb.label}</b>}</li>)}</ol>
       {walking ? <div className="sh-months">
         <button type="button" aria-label="앞 달 전시관" disabled={monthAt <= 0} onClick={() => go({...query, month: months[monthAt - 1]}, true)}><ChevronLeft size={17}/></button><b>{monthLabel(month)}</b>
         <button type="button" aria-label="다음 달 전시관" disabled={monthAt < 0 || monthAt >= months.length - 1} onClick={() => go({...query, month: months[monthAt + 1]}, true)}><ChevronRight size={17}/></button>
       </div> : null}
-      <div className="sh-views" role="group" aria-label={walking ? '보는 방법' : '서랍을 열면 들어갈 곳'}>
-        {([['courtyard', '중정', Trees], ['corridor', '회랑', MoveUp]] as const).map(([kind, label, Icon]) => <button type="button" key={kind} aria-pressed={walking ? view === kind : view === 'drawers' && walkIn === kind} onClick={() => {chooseWalk(kind); if (month && view !== 'drawers') go({...query, view: kind}, true);}}><Icon size={15}/>{label}</button>)}
-        <button type="button" aria-pressed={view === 'list'} onClick={() => go({...query, view: 'list'})}><LayoutGrid size={15}/>목록</button>
-      </div>
+      {views}
       {!walking && (onManage || onCreate) && <div className="sh-tools">
         {onManage && <button type="button" aria-label="전시실 관리" onClick={onManage}><Settings2 size={16}/><span>관리</span></button>}
         {onCreate && <button type="button" className="is-main" aria-label="새 전시실 만들기" onClick={onCreate}><Plus size={16}/><span>새 전시실</span></button>}
       </div>}
-    </nav>
+    </nav>}
 
     {!walking && <form className="sh-find" onSubmit={submit} role="search">
-      <div className="sh-ask"><Search size={18}/><input value={text} onChange={event => {setText(event.target.value); setPage(0); setYear(null);}} placeholder="예) 4월에 숙제로 받은 봄 그림" aria-label="전시실 찾기" enterKeyHint="search"/>
-        {text && <button type="button" className="sh-clear" aria-label="지우기" onClick={() => setText('')}><X size={16}/></button>}
-        {onBerry && <button type="button" className="sh-berry" onClick={() => onBerry(text.trim(), live)}><Sparkles size={15}/>베리에게</button>}</div>
-      <div className="sh-chips">
-        <div className="sh-source" role="group" aria-label="만든 방법">{([['', '전체', counts.all], ['homework', SOURCE.homework, counts.homework], ['direct', SOURCE.direct, counts.direct]] as const).map(([value, label, count]) => <button type="button" key={value} aria-pressed={(live.source ?? '') === value} className={value ? `is-${value}` : undefined} onClick={() => change({source: value})}>{label}<i>{count}</i></button>)}</div>
-        <select aria-label="학급" value={query.classId ?? ''} onChange={event => change({classId: event.target.value})}><option value="">모든 학급</option>{classes.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select>
-        <select aria-label="주제" value="" onChange={event => event.target.value && change({tags: [...new Set([...(query.tags ?? []), event.target.value])]})}><option value="">주제</option>{tagCounts(found, 24).map(item => <option key={item.tag} value={item.tag}>#{item.tag} ({item.count})</option>)}</select>
-        <select aria-label="정렬" value={query.sort ?? 'new'} onChange={event => change({sort: event.target.value as HallSort})}>{Object.entries(HALL_SORTS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-        {conditions.map(item => <button type="button" key={item.key} className="sh-cond" onClick={() => change(item.off)}>{item.label}<X size={13}/></button>)}
-        {filtered && <button type="button" className="sh-reset" onClick={clear}>모두 지우기</button>}
-      </div>
-      {themes.length > 1 && <div className="sh-themes" role="group" aria-label="테마별로 보기">
-        <button type="button" aria-pressed={!live.hall} onClick={() => change({hall: ''})}>모든 테마<i>{[...themed.values()].reduce((sum, count) => sum + count, 0)}</i></button>
-        {themes.map(({kind}) => <button type="button" key={kind} aria-pressed={live.hall === kind} onClick={() => change({hall: live.hall === kind ? '' : kind})}><HallPicture kind={kind}/>{hallName(kind, 'ko')}<i>{themed.get(kind) ?? 0}</i></button>)}
-      </div>}
+      {inline ? <><div className="sh-top"><h2><Landmark size={20}/>우리 전시관</h2>{ask}{chips}</div><div className="sh-low">{shelf}{views}{onManage && <button type="button" className="sh-manage" aria-label="전시실 관리" onClick={onManage}><Settings2 size={16}/><span>관리</span></button>}</div></> : <>{ask}{chips}{shelf}</>}
     </form>}
 
-    {view === 'drawers' && <Drawers title={!narrow && live.hall && !hasConditions({...live, hall: ''}) ? hallName(live.hall, 'ko') : filtered ? '찾은 전시실' : ''} {...{found, filtered, drawers, year, years, page, setPage, narrow, assetUrl, setYear, month: opening?.month ?? ''}} zoom={opening?.origin ?? ''} onRoom={openRoom} onDrawer={(next, origin) => {if (!opening) setOpening({month: next, origin});}}/>}
+    {view === 'drawers' && <Drawers title={!slim && live.hall && !hasConditions({...live, hall: ''}) ? hallName(live.hall, 'ko') : filtered ? '찾은 전시실' : ''} {...{found, filtered, drawers, year, years, page, setPage, narrow: slim, assetUrl, setYear, month: opening?.month ?? ''}} zoom={opening?.origin ?? ''} onRoom={openRoom} onDrawer={(next, origin) => {if (!opening) setOpening({month: next, origin});}}/>}
     {(view === 'list' || (view !== 'drawers' && !month)) && <RoomList rooms={month ? inMonth : found} onNeed={onNeed} onOpen={openRoom} onWalk={next => go({...query, view: walkIn, month: next})}/>}
     {walking && (!opening || opening.step) && <WalkStage key={`${view}-${month}-${inMonth.length}`} kind={view} month={month} rooms={inMonth} filtered={filtered} startRoom={startRoom} assetUrl={assetUrl} onOpen={openRoom} onExit={drawersHome} onAll={() => go({...query, q: '', tags: [], from: '', to: '', classId: '', source: '', hall: ''}, true)} onList={() => go({...query, view: 'list'})} onReady={hallReady}/>}
     {opening && <Opening month={opening.month} kind={walkIn} narrow={narrow} assetUrl={assetUrl} leaving={opening.step === 'leaving'} onDone={() => {go({...live, view: walkIn, month: opening.month}); setText(''); setOpening({...opening, step: 'inside'});}}/>}
@@ -188,7 +193,7 @@ const TRACK = clips as Record<string, number[][]>;
 function Opening({month, kind, narrow, assetUrl, leaving, onDone}: {leaving: boolean; month: string; kind: 'courtyard' | 'corridor'; narrow: boolean; assetUrl: Props['assetUrl']; onDone: () => void}) {
   const key = `${kind}-${narrow ? 'm' : 'pc'}`, video = useRef<HTMLVideoElement>(null), card = useRef<HTMLSpanElement>(null), done = useRef(false);
   const [clip, setClip] = useState<string | null>(null), [phase, setPhase] = useState<'closed' | 'playing' | 'in'>('closed');
-  const finish = useCallback(() => {if (done.current) return; done.current = true; setPhase('in'); void Promise.allSettled([loadPhotos(kind, assetUrl), new Promise(resolve => setTimeout(resolve, 620))]).then(onDone);
+  const finish = useCallback(() => {if (done.current) return; done.current = true; setPhase('in'); void Promise.allSettled([loadPhotos(kind, assetUrl), new Promise(resolve => setTimeout(resolve, 1000))]).then(onDone);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind]);
   useEffect(() => {
@@ -217,7 +222,21 @@ function Opening({month, kind, narrow, assetUrl, leaving, onDone}: {leaving: boo
       {phase === 'in' && !clip && <img className="sh-shot-open" src={assetUrl(`open-${kind === 'courtyard' ? 'court' : 'corr'}-${narrow ? 'm' : 'pc'}.webp`)} alt=""/>}
       <span ref={card} className="sh-card">{monthLabel(month)}</span>
     </div>
+    {phase === 'in' && <Gate month={month}/>}
     {phase !== 'in' && <button type="button" className="sh-skip" onClick={finish}>건너뛰기</button>}
+  </div>;
+}
+
+// Motes of light: [direction in degrees, reach in vmax, size in px, start of its loop in seconds].
+const MOTES = Array.from({length: 26}, (_, i) => [(i * 137.5) % 360, 38 + (i * 17) % 34, 3 + (i * 7) % 6, (i * .37) % 2.6]);
+/** Through the drawer into the light, for as long as the hall needs. Only transform and opacity move, so it stays smooth while the 3D is being built. */
+function Gate({month}: {month: string}) {
+  return <div className="sh-gate" role="status">
+    <span className="sh-gate-rays" aria-hidden="true"/>
+    {[0, 1, 2, 3, 4].map(i => <span key={i} className="sh-gate-frame" aria-hidden="true" style={{animationDelay: `${i * .52 - 2.6}s`}}/>)}
+    {MOTES.map(([turn, reach, size, at], i) => <span key={i} className="sh-gate-way" aria-hidden="true" style={{rotate: `${turn}deg`}}><i style={{'--reach': `${reach}vmax`, width: size, height: size, animationDelay: `-${at}s`} as CSSProperties}/></span>)}
+    <span className="sh-gate-light" aria-hidden="true"/>
+    <p><strong>{monthLabel(month)} 전시관</strong><span>진입합니다</span></p>
   </div>;
 }
 

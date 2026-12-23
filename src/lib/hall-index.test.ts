@@ -42,7 +42,7 @@ const themed = [row('s', '2026-12-01T03:00:00Z', {theme: 'saturn'}), row('w', '2
 assert.deepEqual(countHalls(themed), [{kind: 'cozy', count: 2}, {kind: 'stone', count: 1}, {kind: 'saturn', count: 1}], 'colours, one-wall looks and unthemed rooms count for their hall');
 assert.deepEqual(findRooms(themed, {hall: 'cozy'}).map(item => item.id), ['o', 'f']);
 assert.equal(readHallQuery(new URLSearchParams('hall=nope')).hall, '');
-assert.deepEqual(['', 'classId=c1', 'view=drawers', 'archive=1&tags=봄', 'month=2026-12&view=courtyard', 'manage=1', 'exhibition=x'].map(text => hallScreen(new URLSearchParams(text))), ['cover', 'cover', 'drawers', 'drawers', 'drawers', 'manage', 'cover']);
+assert.deepEqual(['', 'classId=c1', 'view=drawers', 'archive=1&tags=봄', 'month=2026-12&view=courtyard', 'view=list', 'manage=1', 'exhibition=x'].map(text => hallScreen(new URLSearchParams(text))), ['drawers', 'drawers', 'drawers', 'drawers', 'inside', 'inside', 'manage', 'drawers']);
 assert.equal(readQuestion('12월 포근한 미술실 숙제', '2026-12-23').hall, 'cozy');
 assert.equal(readQuestion('토성 고리 회랑', '2026-12-23').hall, 'saturn');
 assert.equal(readQuestion('바다 그림', '2026-12-23').hall, undefined, 'a topic word is not a hall');

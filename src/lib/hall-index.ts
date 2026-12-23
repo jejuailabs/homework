@@ -68,10 +68,10 @@ export function writeHallQuery(query: HallQuery) {
   params.set('view', query.view ?? 'drawers');
   return params.toString();
 }
-/** Which 작품전시 screen an address opens: the one card, the drawers behind it, or the hall management page. */
-export function hallScreen(params: URLSearchParams): 'cover' | 'drawers' | 'manage' {
+/** Which 작품전시 screen an address opens: the drawers on the page itself, a month or list that fills the window, or the hall management page. */
+export function hallScreen(params: URLSearchParams): 'drawers' | 'inside' | 'manage' {
   if (params.has('manage')) return 'manage';
-  return ['view', 'archive', 'q', 'tags', 'from', 'to', 'source', 'hall', 'month'].some(key => params.get(key)) ? 'drawers' : 'cover';
+  return ['courtyard', 'corridor', 'list'].includes(params.get('view') ?? '') ? 'inside' : 'drawers';
 }
 /** The 전시관 these rooms stand in with how many each holds, fullest first. */
 export const countHalls = (rows: ArchiveRow[]) => HALL_KINDS.filter(isHallId).map(kind => ({kind: kind as HallKind, count: rows.filter(row => hallOf(row.theme) === kind).length})).filter(hall => hall.count).sort((a, b) => b.count - a.count);

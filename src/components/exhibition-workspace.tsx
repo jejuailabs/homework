@@ -130,14 +130,13 @@ export default function ExhibitionWorkspace({role}: {role: Role}) {
   // Teacher: the 전시관 building they walked into, and whether the open room shows as the 3D room (not the manage page).
   const [hallVisit, setHallVisit] = useState<HallKind | null>(null), [visitRoom, setVisitRoom] = useState(false);
   const hallRoomsRef = useRef<HTMLDivElement>(null);
-  // Teacher's 작품전시: one card -> the monthly drawers of every hall; the hall management page is one button away.
+  // Teacher's 작품전시: the monthly drawers of every hall on the page itself; a month or the list fills the window, and the hall management page is one button away.
   // The address says which one is open, so the menu, links and the browser's back button all agree.
   const address = useSearchParams(), screen = hallScreen(new URLSearchParams(address?.toString())), drawerMain = teacher && locale !== 'en';
   const [lastRoom, setLastRoom] = useState<string | null>(null);
   const [lobbyMenu, setLobbyMenu] = useState(false);
-  const board = drawerMain && screen === 'drawers' && !selectedId, cover = drawerMain && screen === 'cover' && manage && !selectedId;
+  const board = drawerMain && screen === 'inside' && !selectedId, cover = drawerMain && screen === 'drawers' && manage && !selectedId;
   const showScreen = (query: string) => {setHallVisit(null); setManage(true); window.history.pushState({}, "", `${window.location.pathname}${query}`); window.scrollTo({top: 0});};
-  const enterDrawers = () => {const classId = address?.get('classId'); setLastRoom(null); showScreen(`?view=drawers${classId ? `&classId=${encodeURIComponent(classId)}` : ''}`);};
   const village = !teacher && !KIDS_ENTRY && !manage;
   const visitRoot = useRef<HTMLDivElement>(null);
   useExhibitionViewport(visitRoot, !loading && authorized && village);
@@ -289,7 +288,7 @@ export default function ExhibitionWorkspace({role}: {role: Role}) {
     archiveLinkRead.current = true;
     const linked = archiveFilterFromUrl(new URL(window.location.href));
     // The drawers read the same conditions from the address themselves.
-    if (linked && !board) {setArchiveFilter(linked); setModal("archive");}
+    if (linked && !board && !cover) {setArchiveFilter(linked); setModal("archive");}
     // Read once when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teacher, loading, authorized]);
@@ -351,8 +350,8 @@ export default function ExhibitionWorkspace({role}: {role: Role}) {
     </header>}
     {error && <div className="ex-alert" role="alert"><span>{error}</span><button onClick={() => void (selectedId ? loadDetail(selectedId, true) : loadHome())}>{t("retry")}</button></div>}
     {notice && <div className="ex-notice" role="status"><CheckCircle2 size={18}/><span>{notice}</span><button className="ex-icon-btn" onClick={() => setNotice("")} aria-label={t("close")}><X size={16}/></button></div>}
-    {!board && <div className="ex-experience-heading"><div><span className="ex-eyebrow"><Flower2 size={15}/>{t("eyebrow")}</span><h1>{t(manage && !cover ? "visit.manageTitle" : "title")}</h1></div><div className="ex-experience-actions">{(teacher || manage || !KIDS_ENTRY) && <button className="ex-button" aria-pressed={!manage} onClick={() => setManage(value => !value)}>{manage ? <DoorOpen size={18}/> : <LayoutGrid size={18}/>} {t(manage ? teacher ? "halls.studentView" : "visit.returnVisit" : teacher ? "visit.manage" : "visit.list")}</button>}{drawerMain && !cover && !selectedId && <button className="ex-button" onClick={enterDrawers}><CalendarDays size={18}/> 서랍장</button>}{teacher && <button className="ex-button" onClick={() => openArchive()}><Archive size={18}/> {locale === "en" ? "Archive" : "보관함"}</button>}{teacher && <a className="ex-button" href="/teacher/books" style={{textDecoration: "none"}}><BookOpen size={18}/> {locale === "en" ? "Make a class book" : "문집 만들기"}</a>}{teacher && <button className="ex-button ex-primary" onClick={() => setModal(selectedId && detail ? "upload" : home.classes?.length ? "create" : "building")}>{selectedId && detail ? <ImagePlus size={18}/> : <Plus size={18}/>} {t(selectedId && detail ? "upload" : home.classes?.length ? "create" : "createBuilding")}</button>}</div></div>}
-    {teacher && <StoneHallMain screen={board ? 'drawers' : cover ? 'cover' : null} onEnter={enterDrawers} onLeave={() => showScreen('')} classes={home.classes || []} startRoom={lastRoom} onOpen={openRoom} onHome={() => router.push('/teacher')} onManage={() => showScreen('?manage=1')} onCreate={() => setModal(home.classes?.length ? 'create' : 'building')}/>}
+    {!board && <div className="ex-experience-heading"><div><span className="ex-eyebrow"><Flower2 size={15}/>{t("eyebrow")}</span><h1>{t(manage && !cover ? "visit.manageTitle" : "title")}</h1></div><div className="ex-experience-actions">{(teacher || manage || !KIDS_ENTRY) && <button className="ex-button" aria-pressed={!manage} onClick={() => setManage(value => !value)}>{manage ? <DoorOpen size={18}/> : <LayoutGrid size={18}/>} {t(manage ? teacher ? "halls.studentView" : "visit.returnVisit" : teacher ? "visit.manage" : "visit.list")}</button>}{drawerMain && !cover && !selectedId && <button className="ex-button" onClick={() => showScreen('')}><CalendarDays size={18}/> 서랍장</button>}{teacher && <button className="ex-button" onClick={() => openArchive()}><Archive size={18}/> {locale === "en" ? "Archive" : "보관함"}</button>}{teacher && <a className="ex-button" href="/teacher/books" style={{textDecoration: "none"}}><BookOpen size={18}/> {locale === "en" ? "Make a class book" : "문집 만들기"}</a>}{teacher && <button className="ex-button ex-primary" onClick={() => setModal(selectedId && detail ? "upload" : home.classes?.length ? "create" : "building")}>{selectedId && detail ? <ImagePlus size={18}/> : <Plus size={18}/>} {t(selectedId && detail ? "upload" : home.classes?.length ? "create" : "createBuilding")}</button>}</div></div>}
+    {teacher && <StoneHallMain active={board || cover} address={address?.toString() ?? ''} classes={home.classes || []} startRoom={lastRoom} onOpen={openRoom} onHome={() => router.push('/teacher')} onManage={() => showScreen('?manage=1')} onCreate={() => setModal(home.classes?.length ? 'create' : 'building')}/>}
     {village && <>
       <div className="ex-visit-breadcrumb"><button onClick={() => setPlace("campus")} aria-current={place === "campus" ? "page" : undefined}>{t("visit.campus")}</button>{place === "classroom" && <><ChevronDown size={13}/><span>{worldBuildingName}</span></>}<span className="ex-private"><LockKeyhole size={13}/>{t("private")}</span></div>
       <ExhibitionWorld companion={home.profile?.companion} stage={place} buildings={worldBuildings} buildingName={worldBuildingName} rooms={worldRooms} artworks={[]} locale={locale} paused={!!selectedId || !!modal} onEnterBuilding={enterBuilding} onEnterRoom={selectShow} onSelectArtwork={setArtworkId} onExit={() => setPlace("campus")}/>

@@ -94,7 +94,7 @@ button.sh-frame:hover .sh-pic img{transform:scale(1.025)}
 .sh-find:has(.sh-themes){flex-wrap:wrap;row-gap:7px}.sh-themes{flex:1 0 100%;display:flex;gap:7px;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px 3px 3px}.sh-themes::-webkit-scrollbar{display:none}
 .sh-root .sh-themes button{flex:none;display:flex;align-items:center;gap:8px;height:40px;padding:0 13px 0 5px;border:1px solid #cdb68f;border-radius:10px;background:#fff;font-size:13.5px;white-space:nowrap}.sh-root .sh-themes button:first-child{padding-left:13px}
 .sh-themes i{font-style:normal;font-size:12px;opacity:.68}.sh-root .sh-themes button[aria-pressed=true]{background:#33291d;border-color:#33291d;color:#fbeed6;font-weight:700}
-.sh-themes .ex-hall-thumb,.sh-cover-halls .ex-hall-thumb{width:48px;height:30px;border-radius:6px}
+.sh-themes .ex-hall-thumb{width:48px;height:30px;border-radius:6px}
 @media (max-width:1180px){.sh-find:has(.sh-themes){flex-wrap:nowrap}.sh-themes{flex:none}}
 /* A wide screen: the frames and all twelve drawers stay whole, and the stone wall and the plaster run on to the edges of the window. */
 .sh-stage:not(.is-phone){display:flex;flex-direction:column;overflow:hidden auto;scrollbar-width:none}
@@ -103,13 +103,35 @@ button.sh-frame:hover .sh-pic img{transform:scale(1.025)}
 @container (min-aspect-ratio:213/100){.sh-side-l,.sh-side-r{display:block}}
 /* A phone scrolls the wall instead of cutting the top frame off. */
 .is-phone.sh-stage{display:flex;flex-direction:column;overflow:hidden auto}.is-phone .sh-plate{position:relative;flex:none;bottom:auto;margin-top:auto}
-/* 작품전시's one card: the drawer room as its own picture. */
-.sh-cover{--ink:#2f281f;--soft:#75695a;display:flex;flex-direction:column-reverse;width:100%;padding:0;border:1px solid #dcc9a6;border-radius:24px;overflow:hidden;background:#fffaf0;color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:0 18px 40px -26px #4a321488;transition:box-shadow .3s,transform .3s}
-.sh-cover:hover{transform:translateY(-3px);box-shadow:0 28px 50px -26px #4a3214b0}.sh-cover:focus-visible{outline:3px solid #6b4a22;outline-offset:3px}
-.sh-cover-view{display:block;position:relative;aspect-ratio:2/1;overflow:hidden;container-type:size;background:#d3bb95}.sh-cover .sh-plate{display:block;width:100cqw;transition:transform .7s cubic-bezier(.2,.6,.2,1);transform-origin:50% 85%}.sh-cover:hover .sh-plate{transform:scale(1.025)}
-.sh-cover .sh-frame .sh-pic{padding:5%}.sh-cover .sh-drawer.is-empty b{opacity:.38}.sh-cover .sh-label b{font-size:1.45cqw}
-.sh-cover-copy{display:flex;align-items:center;gap:14px 24px;flex-wrap:wrap;padding:15px 22px}.sh-cover-title{display:grid;gap:3px}.sh-cover-title strong{display:flex;align-items:center;gap:8px;font-size:22px}.sh-cover-title small{font-size:14px;color:var(--soft)}
-.sh-cover-halls{flex:1;display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--soft)}.sh-cover-halls>span{display:flex;align-items:center;gap:7px;white-space:nowrap}.sh-cover-halls b{font-weight:400}.sh-cover-halls i{font-style:normal;font-weight:700;color:var(--ink)}
-.sh-cover-go{display:flex;align-items:center;gap:7px;min-height:46px;padding:0 20px;border-radius:14px;background:#33291d;color:#fbeed6;font-size:15px;font-weight:700;white-space:nowrap}
-@media (max-width:760px){.sh-cover{flex-direction:column;border-radius:18px}.sh-cover-view{aspect-ratio:16/10}.sh-cover .sh-plate{width:117cqw}.sh-cover-copy{padding:14px 16px 16px;gap:12px}.sh-cover-title{flex:none}.sh-cover-halls{justify-content:flex-end;gap:6px 10px;font-size:12.5px}.sh-cover-halls b{display:none}.sh-cover-halls .ex-hall-thumb{width:34px;height:24px}.sh-cover-go{flex:1 0 100%;justify-content:center}.sh-cover .sh-label b{font-size:1.7cqw}}
-@media (prefers-reduced-motion:reduce){.sh-cover,.sh-cover .sh-plate{transition:none}.sh-cover:hover,.sh-cover:hover .sh-plate{transform:none}}
+/* On the 작품전시 page the drawers are part of the page: the wall keeps its own shape and the page scrolls. */
+.sh-root.is-inline{position:static;inset:auto;z-index:auto;border:1px solid #dcc9a6;border-radius:24px;background:#f6eedf;box-shadow:0 18px 40px -26px #4a321488}
+.is-inline .sh-find,.is-inline .sh-find:has(.sh-themes){flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px;padding:14px 18px 12px}.is-inline .sh-themes{flex:1 1 0}
+.sh-top,.sh-low{display:flex;align-items:center;gap:10px}.sh-low{justify-content:flex-end}.sh-top h2{flex:none;display:flex;align-items:center;gap:8px;margin:0 6px 0 0;font-size:21px;white-space:nowrap}.is-inline .sh-ask{flex:1 1 200px;min-width:0}.is-inline .sh-chips{flex:0 1 auto}
+.is-inline .sh-views{margin:0;background:#e9dcc2}.is-inline .sh-views button,.sh-manage{display:inline-flex;align-items:center;gap:6px;border:0;background:none;border-radius:9px;min-height:38px;padding:0 11px;font-size:14px;white-space:nowrap}.is-inline .sh-views button[aria-pressed=true]{background:#33291d;color:#fbeed6}.sh-manage:hover{background:#e9dcc2}
+.is-inline .sh-stage,.is-inline .sh-stage:not(.is-phone){flex:none;display:block;overflow:hidden;aspect-ratio:2/1}.is-inline .sh-stage .sh-plate,.is-inline .sh-stage:not(.is-phone) .sh-plate{position:absolute;bottom:0;width:100cqw;margin:0}
+.is-inline .sh-stage.is-phone{aspect-ratio:9/15}
+.sh-opening{position:fixed;z-index:41}
+/* A small wall: the little frames keep their picture and leave the name to the large one. */
+@container (max-width:860px) and (min-aspect-ratio:1/1){.sh-frame:not(.is-large) .sh-cap{display:none}.sh-frame:not(.is-large) .sh-pic{padding:5%}.sh-plaque{gap:6px}.sh-pager button,.sh-year button{width:32px;height:32px}}
+@media (max-width:1180px){.sh-top{flex-wrap:wrap}.is-inline .sh-chips{flex:1 0 100%}}
+@media (max-width:760px){.sh-root.is-inline{border-radius:18px}.is-inline .sh-find,.is-inline .sh-find:has(.sh-themes){flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 12px 10px}.sh-top,.sh-low{display:contents}.sh-top h2{order:1;flex:1;margin:0;font-size:19px}.is-inline .sh-views{order:2}.sh-manage{order:3;min-width:40px;justify-content:center;padding:0}.is-inline .sh-ask{order:4;flex:1 0 100%}.is-inline .sh-chips{order:5;flex:1 0 100%}.is-inline .sh-themes{order:6;flex:1 0 100%}.is-inline .sh-views button{padding:0 9px;font-size:13px}.is-inline .sh-views svg,.sh-manage span{display:none}
+.is-inline .is-phone .sh-plaque{left:8%;gap:3px}.is-inline .is-phone .sh-plaque h1{font-size:15px}.is-inline .is-phone .sh-pager button,.is-inline .is-phone .sh-year button{width:30px;height:32px}.is-inline .is-phone .sh-year{right:2.5%}.is-inline .is-phone .sh-year b{min-width:62px;font-size:12px}}
+/* Between the open drawer and the hall: frames of light come towards the visitor out of a violet dusk. */
+.sh-gate{position:absolute;inset:-14%;overflow:hidden;background:radial-gradient(circle at 50% 46%,#ffeec9 0,#f0c795 12%,#b58bb0 30%,#5d5796 52%,#262a55 78%,#161936);animation:sh-gate-in .8s cubic-bezier(.3,0,.2,1) both}
+@keyframes sh-gate-in{from{opacity:0;transform:scale(.8)}}
+.sh-gate>span{position:absolute;left:50%;top:46%}
+.sh-gate-rays{width:170vmax;height:170vmax;margin:-85vmax;border-radius:50%;background:repeating-conic-gradient(#fff3d600 0 5deg,#fff3d638 8deg 9deg,#fff3d600 13deg 21deg);-webkit-mask:radial-gradient(#000 4%,#000a 22%,#0000 62%);mask:radial-gradient(#000 4%,#000a 22%,#0000 62%);animation:sh-gate-turn 26s linear infinite}
+@keyframes sh-gate-turn{to{transform:rotate(1turn)}}
+.sh-gate-frame{width:120vmax;height:84vmax;margin:-42vmax -60vmax;border:1.1vmax solid #ffe6b4;border-radius:1.6vmax;box-shadow:0 0 5vmax 1vmax #ffd99a99,inset 0 0 6vmax #cdb4ff80;animation:sh-gate-fly 2.6s cubic-bezier(.6,.04,.85,.4) infinite}
+@keyframes sh-gate-fly{from{opacity:0;transform:scale(.03) rotate(-5deg)}25%{opacity:.75}80%{opacity:.6}to{opacity:0;transform:scale(1.5) rotate(3deg)}}
+.sh-gate-way{width:0;height:0}.sh-gate-way i{position:absolute;border-radius:50%;background:#fff6df;box-shadow:0 0 10px 3px #ffe2a8b0;animation:sh-gate-mote 2.6s cubic-bezier(.5,0,.9,.6) infinite}
+@keyframes sh-gate-mote{from{opacity:0;transform:translateX(3vmax) scale(.3)}30%{opacity:1}to{opacity:0;transform:translateX(var(--reach)) scale(1.5)}}
+.sh-gate-light{width:56vmax;height:56vmax;margin:-28vmax;border-radius:50%;background:radial-gradient(#fffaf0f2,#ffedc7a6 26%,#ffd9a300 66%);animation:sh-gate-breathe 2.4s ease-in-out infinite alternate}
+@keyframes sh-gate-breathe{from{transform:scale(.82)}to{transform:scale(1.12)}}
+.sh-gate p{position:absolute;left:0;right:0;top:46%;margin:0;transform:translateY(-50%);display:grid;gap:.5em;justify-items:center;text-align:center;color:#4a2f3f;font-family:'Nanum Myeongjo','Batang',serif;font-weight:800;animation:sh-gate-word 1s .15s cubic-bezier(.2,.6,.2,1) both}
+.sh-gate p strong{font-size:clamp(28px,3.6vmax,58px);line-height:1.2;text-shadow:0 0 24px #fff}.sh-gate p span{font-size:clamp(16px,1.5vmax,24px);letter-spacing:.3em;text-indent:.3em}
+@keyframes sh-gate-word{from{opacity:0;transform:translateY(-50%) scale(.9)}}
+/* The light fills the window, then thins out over the hall. */
+.sh-gate::after{content:'';position:absolute;inset:0;background:#fff6e2;opacity:0;transition:opacity .28s}.is-leaving .sh-gate::after{opacity:1}.is-leaving .sh-gate p{opacity:0;transition:opacity .2s;animation:none}
+.sh-opening.is-leaving:has(.sh-gate){transition:opacity .75s .22s ease}
+@media (prefers-reduced-motion:reduce){.sh-gate,.sh-gate>span,.sh-gate i,.sh-gate p{animation:none!important;transition:none!important}.sh-gate-frame,.sh-gate-way{display:none}}
