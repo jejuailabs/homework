@@ -109,7 +109,7 @@ export function createSpaceRuntime(options) {
     if (!renderer) return;
     const width = host.clientWidth, height = host.clientHeight;
     if (!width || !height) return;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, kit?.maxPixelRatio ?? 1.5));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
@@ -227,7 +227,7 @@ export function createSpaceRuntime(options) {
   }
   function lighting(ctx) {
     const outdoor = stage === 'exterior';
-    if (kit) { kit.light({T, scene, hemisphere, sun, outdoor}); renderer.shadowMap.needsUpdate = true; return; }
+    if (kit) { kit.light({T, scene, hemisphere, sun, outdoor, player: player.group}); renderer.shadowMap.needsUpdate = true; return; }
     const sky = ctx.tex('sky');
     if (sky) { sky.mapping = T.EquirectangularReflectionMapping; scene.background = sky; }
     else scene.background = new T.Color('#101620');
@@ -393,6 +393,15 @@ export function createSpaceRuntime(options) {
   function adjustCamera(now) {
     const opts = spec.camera || {};
     const narrow = camera.aspect < .82, outdoor = stage === 'exterior';
+    if (spec.rail) {
+      // The scene leads its own camera (a photograph with depth); turning stays inside what it shows.
+      const turn = spec.rail.turn(camera, pos.y);
+      yaw = T.MathUtils.clamp(yaw, -turn, turn); tilt = T.MathUtils.clamp(tilt, -spec.rail.tilt, spec.rail.tilt);
+      spec.rail.place(camera, {x: pos.x, z: pos.y, yaw, tilt});
+      camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+      player.group.visible = true;
+      return;
+    }
     if (intro?.mode === 'overview') {
       const framing = spec.establishing;
       camera.position.fromArray(framing.position);

@@ -10,6 +10,7 @@ const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(seahorseT
 await import('../../modules/region-quest/tests/run-tests.mjs');
 await import('./run-developer-mailbox-tests.mjs');
 await import('../gallery-image.test.mjs');
+await import('../stone-entrance.test.mjs');
 await import(moduleUrl(compile('../exhibition-halls.test.ts').replace("'./exhibition-halls'", JSON.stringify(moduleUrl(compile('../exhibition-halls.ts'))))));
 await import(moduleUrl(compile('../wall-exhibition/layout.test.ts').replace("'./layout'", JSON.stringify(moduleUrl(compile('../wall-exhibition/layout.ts'))))));
 await import(moduleUrl(compile('../blog-writer.test.ts').replace("'./blog-writer'", JSON.stringify(moduleUrl(compile('../blog-writer.ts'))))));
