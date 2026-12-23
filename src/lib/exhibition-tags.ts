@@ -78,7 +78,7 @@ export function archiveDay(value: unknown, end = false) {
 }
 
 /** Words must all appear in the title, description or tags; picked tags must all be on the room. */
-export function filterArchive(rows: ArchiveRow[], filter: ArchiveFilter) {
+export function filterArchive<Row extends ArchiveRow>(rows: Row[], filter: ArchiveFilter) {
   const words = String(filter.q ?? '').toLowerCase().split(/\s+/).map(word => word.replace(/^#+/, '')).filter(Boolean);
   const tags = normalizeTags(filter.tags ?? []);
   const from = archiveDay(filter.from), to = archiveDay(filter.to, true);

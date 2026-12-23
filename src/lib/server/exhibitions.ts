@@ -30,6 +30,7 @@ import {wardrobeOutfit} from './points-policy';
 import {reconcileHomeworkSync} from './homework-sync';
 import {autoTags, effectiveTags, normalizeTags} from '../exhibition-tags';
 import {archiveFiles, archiveRows, archiveTags} from './exhibition-archive';
+import {COVER_BATCH} from '../hall-index';
 import {DELETE_PHRASE} from '../delete-phrase';
 import {DEFAULT_HALL, HALL_KINDS, hallOf, hallRecordId, isHallId, isHallKind, type HallKind} from '../exhibition-halls';
 import type { ArtReaction, ArtworkStatus, Exhibition, ExhibitionArtwork, ExhibitionComment, ExhibitionStudent, ExhibitionStorageUsage } from '../exhibition-types';
@@ -199,13 +200,17 @@ async function create(ctx: Context, request: Request) {
  * Only rooms the viewer may see; rooms with no approved artwork are left out and keep their theme picture.
  */
 async function roomCovers(ctx: Context, request: Request) {
-  const ids = [...new Set((new URL(request.url).searchParams.get('ids') || '').split(',').filter(Boolean))].slice(0, 40).map(value => id(value));
+  const ids = [...new Set((new URL(request.url).searchParams.get('ids') || '').split(',').filter(Boolean))].slice(0, COVER_BATCH).map(value => id(value));
   const covers: Record<string, string> = {};
   await Promise.all(ids.map(async roomId => {
     const snapshot = await exhibitionRef(roomId).get();
     if (!snapshot.exists || !canViewExhibition(ctx, asExhibition(snapshot))) return;
-    const works = await exhibitionRef(roomId).collection('artworks').orderBy('createdAt').limit(12).get();
-    const first = works.docs.map(doc => doc.data()).find(value => value.status === 'approved' && (value.thumbnailPath || value.displayPath));
+    // The first few works nearly always hold an approved one, so a wall of 50 rooms stays a small read.
+    const pictured = async (limit: number) => {
+      const works = await exhibitionRef(roomId).collection('artworks').orderBy('createdAt').limit(limit).get();
+      return {full: works.size === limit, first: works.docs.map(doc => doc.data()).find(value => value.status === 'approved' && (value.thumbnailPath || value.displayPath))};
+    };
+    const quick = await pictured(3), first = quick.first ?? (quick.full ? (await pictured(12)).first : undefined);
     if (first) covers[roomId] = await stableReadUrl(first.thumbnailPath || first.displayPath).catch(() => '');
     if (!covers[roomId]) delete covers[roomId];
   }));
