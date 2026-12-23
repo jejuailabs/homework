@@ -6,6 +6,7 @@ import {box, HallPicture, PLATE} from './hall-plate';
 import {hallName} from '@/lib/exhibition-halls';
 import {archiveMonth, tagCounts, type ArchiveFilter, type ArchiveRow} from '@/lib/exhibition-tags';
 import {countHalls, findRooms, HALL_SORTS, hasConditions, monthDrawers, monthSections, readHallQuery, readQuestion, roomsOfMonth, schoolYear, schoolYears, writeHallQuery, type HallQuery, type HallSort} from '@/lib/hall-index';
+import {muralFiles} from '@/lib/stone-hall/assets';
 import clips from '@/data/stone-hall-clips.json';
 import '@/styles/stone-hall.css';
 
@@ -245,7 +246,7 @@ function WalkStage({kind, month, rooms, filtered, startRoom, assetUrl, onOpen, o
     void Promise.all([loadWalk(), loadPhotos(kind, assetUrl), type]).then(([lib, images]) => {
       if (!alive || !host.current) return;
       mine = lib.createHallWalk(host.current, {
-        T: lib.T, kind, images, title: monthLabel(month), start: startRoom, still: matchMedia('(prefers-reduced-motion: reduce)').matches, label: `${monthLabel(month)} 전시관. 끌어서 둘러보고, 방향키로 걷고, 액자를 누르면 그 앞으로 걸어가요.`,
+        T: lib.T, kind, images, title: monthLabel(month), murals: kind === 'corridor' ? muralFiles(Number(month.slice(5, 7)), matchMedia('(max-width: 760px)').matches).map(assetUrl) : [], start: startRoom, still: matchMedia('(prefers-reduced-motion: reduce)').matches, label: `${monthLabel(month)} 전시관. 끌어서 둘러보고, 방향키로 걷고, 액자를 누르면 그 앞으로 걸어가요.`,
         rooms: shown.map(room => ({id: room.id, title: room.title, source: room.source, cover: room.cover ?? null, meta: `${room.className} · ${dayLabel(room.createdAt)} · ${room.approvedCount}점`})),
         onState: (next: WalkState) => {if (alive) setState(next);}, onEnter: (id: string) => calls.current.onOpen(id), onExit: () => calls.current.onExit(),
       }) as Walk;

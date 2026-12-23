@@ -5,6 +5,9 @@ import {createParts} from '../stone-exhibition/parts.js';
 const SERIF = '"Nanum Myeongjo","Noto Serif KR","AppleMyungjo","Batang",serif', SANS = '"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 export const HALL_IMAGES = {courtyard: ['frame', 'window', 'lightpool', 'plaster', 'slab', 'oak', 'door', 'ceiling', 'pier', 'moss', 'dapple', 'maple', 'silver', 'lowwall', 'namestone', 'sky', 'bench'], corridor: ['frame', 'window', 'lightpool', 'plaster', 'slab', 'oak', 'door', 'ceiling', 'stonewall', 'sea', 'bench']};
 
+/** Different murals in one month. */
+export const MURAL_PARTS = 3;
+
 function canvas(w, h, draw) {const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d', {willReadFrequently: true}), w, h); return c;}
 
 const softCanvas = () => canvas(128, 128, (p, w, h) => {p.filter = 'blur(9px)'; p.fillStyle = '#000'; p.fillRect(20, 20, w - 40, h - 40);});
@@ -82,7 +85,7 @@ export function buildHall({T, plan, rooms, images, title, anisotropy, high}) {
   const floor = add(root, quad, flat('slab', plan.W / 2.7, plan.D / 2.7, plan.kind === 'corridor' ? '#bdb5ab' : '#c2bdb6', {transparent: high, opacity: high ? (plan.kind === 'corridor' ? .84 : .88) : 1}), 0, 0, 0, plan.W, plan.D, 1, 0, -Math.PI / 2);
   floor.renderOrder = 1;
 
-  const spots = []; let cuts = null;
+  const spots = [], murals = []; let cuts = null;
   // One pool of light over every column of frames.
   const columns = new Map();
   plan.slots.forEach(slot => {const key = `${slot.x.toFixed(2)},${slot.z.toFixed(2)}`; if (!columns.has(key)) columns.set(key, slot);});
@@ -193,6 +196,12 @@ export function buildHall({T, plan, rooms, images, title, anisotropy, high}) {
     const slab = many(solid, cube, flat('plaster', 1.3, 1.3, plaster), plan.fins.map(fin => [fin.x, 1.60, fin.z, fin.w, 3.20, fin.d, fin.turn]));
     blockers.push(slab);
     many(solid, quad, footShade, plan.fins.map(fin => [fin.x + Math.sin(fin.turn) * (fin.d / 2 + .006), .42, fin.z + Math.cos(fin.turn) * (fin.d / 2 + .006), fin.w, .84, 1, fin.turn]));
+    // The backs, seen on the way out, wait for the season's murals; across the aisle and one step on hangs another one.
+    for (let part = 0; part < MURAL_PARTS; part++) {
+      const wall = new T.MeshBasicMaterial({color: '#f4eadb'}), backs = plan.fins.filter((_, i) => (Math.floor(i / 2) + i % 2) % MURAL_PARTS === part); wall.visible = false; murals.push(wall);
+      many(solid, quad, wall, backs.map(fin => [...ahead(fin, -fin.d / 2 - .004), fin]).map(([x, z, fin]) => [x, 1.60, z, fin.w, 3.20, 1, fin.turn + Math.PI]));
+    }
+    many(solid, quad, footShade, plan.fins.map(fin => {const [x, z] = ahead(fin, -fin.d / 2 - .008); return [x, .42, z, fin.w, .84, 1, fin.turn + Math.PI];}), 1);
     many(root, quad, soft, plan.fins.map(fin => [fin.x, .008, fin.z, fin.w * 1.5, 1.5, 1, fin.turn, -Math.PI / 2]), 3);
     const warm = painted(canvas(128, 128, (p, w) => {const g = p.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,214,150,.34)'); g.addColorStop(1, 'rgba(255,214,150,0)'); p.fillStyle = g; p.fillRect(0, 0, w, w);}), additive);
     many(root, quad, warm, plan.fins.map(fin => [fin.x + Math.sin(fin.turn) * 1.5, .012, fin.z + Math.cos(fin.turn) * 1.5, 3.4, 2.6, 1, 0, -Math.PI / 2]), 4);
@@ -255,6 +264,13 @@ export function buildHall({T, plan, rooms, images, title, anisotropy, high}) {
     for (const copy of [mesh, mesh.userData.twin]) if (copy) {copy.material = material; copy.scale.set(pw, pw / ratio, 1); copy.updateMatrixWorld();}
     edge(i, pw, pw / ratio);
   }
+  /** A mural covers the whole back of its walls; what does not fit their shape is trimmed evenly. */
+  function paint(part, map) {
+    const wall = murals[part]; if (!wall) {map.dispose(); return;}
+    const {w} = plan.fins[0], fit = w / 3.20 / (map.image.width / map.image.height);
+    if (fit < 1) {map.repeat.x = fit; map.offset.x = (1 - fit) / 2;} else {map.repeat.y = 1 / fit; map.offset.y = (1 - 1 / fit) / 2;}
+    wall.map = map; wall.visible = true; wall.needsUpdate = true;
+  }
   // A dim upside-down copy under the see-through floor reads as polished stone.
   if (high) {
     const twin = new T.Group(), copies = [solid.clone(), shine.clone()]; twin.add(...copies); twin.scale.y = -1; twin.position.y = -.002; root.add(twin);
@@ -271,5 +287,5 @@ export function buildHall({T, plan, rooms, images, title, anisotropy, high}) {
     });
     for (const map of maps.values()) map.dispose();
   }
-  return {root, pictures, blockers, show, warm, dispose};
+  return {root, pictures, blockers, show, paint, warm, dispose};
 }

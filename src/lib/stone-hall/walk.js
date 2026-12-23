@@ -14,7 +14,7 @@ export async function loadHallImages(kind, urlOf) {
 
 /**
  * @param {HTMLElement} host
- * @param {{T: any, kind: 'courtyard'|'corridor', rooms: {id: string, title: string, meta: string, source: string, cover: string|null}[], images: any, title: string,
+ * @param {{T: any, kind: 'courtyard'|'corridor', rooms: {id: string, title: string, meta: string, source: string, cover: string|null}[], images: any, title: string, murals?: string[],
  *  start?: string|null, still?: boolean, label: string, onState: (state: any) => void, onEnter: (id: string) => void, onExit: () => void}} options
  */
 export function createHallWalk(host, options) {
@@ -156,6 +156,10 @@ export function createHallWalk(host, options) {
     }
   };
   const loading = Promise.all(Array.from({length: 6}, worker));
+  // The murals are behind the visitor, so they come last and never hold the door.
+  void loading.then(() => (options.murals ?? []).forEach(async (url, part) => {
+    try {const image = await loadGalleryImage([url]); if (gone) return; const map = new T.Texture(image); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4; map.needsUpdate = true; renderer.initTexture(map); hall.paint(part, map); draw();} catch { /* the plaster stays */ }
+  }));
 
   // Coming back from a 전시실 continues in front of it; otherwise a short step into the hall.
   const back = rooms.findIndex(room => room.id === options.start);
