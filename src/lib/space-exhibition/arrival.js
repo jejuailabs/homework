@@ -101,7 +101,7 @@ export function buildArrival(C,stage) {
     rounded(parent,x,y,z,w+.12,h+.12,.044,.052,edge,.012);
     plane(parent,x,y,z+.059,w+.046,h+.046,dark);const tex=C.coverTex(absolute);
     // A mount is a physical plane; artwork is fitted in its original ratio.
-    const width=tex?.userData.sourceWidth||tex?.image?.width,height=tex?.userData.sourceHeight||tex?.image?.height;
+    const width=tex?.userData.sourceWidth||(!tex?.userData.pending&&tex?.image?.width),height=tex?.userData.sourceHeight||(!tex?.userData.pending&&tex?.image?.height);
     const ratio=width&&height?width/height:w/h,aw=Math.min(w,h*ratio),ah=aw/ratio;
     plane(parent,x,y,z+.062,w,h,surface('shell',1,1,'#e7ddc9'));
     return plane(parent,x,y,z+.066,aw,ah,graphic(tex));

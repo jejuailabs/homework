@@ -2,6 +2,7 @@
 // works. Adapted from the "궤도 위 미술관" design kit; the scene builders
 // (arrival.js, room.js, photo-character.js) are kept as designed.
 // The host page owns every visible control; this module only renders and moves.
+import {loadGalleryTexture} from '../gallery-image.js';
 import {buildArrival} from './arrival.js';
 import {buildRoom} from './room.js';
 import {createPhotoCharacter} from './photo-character.js';
@@ -87,8 +88,7 @@ export function createSpaceRuntime(options) {
     sun.shadow.bias = -.00035;
     sun.shadow.normalBias = .025;
     scene.add(hemisphere, sun, sun.target);
-    const loader = new T.TextureLoader(); loader.setCrossOrigin('anonymous');
-    playerTexture = loader.load(cat.url, schedule);
+    playerTexture = loadGalleryTexture(T, [cat.url], schedule);
     playerTexture.colorSpace = T.SRGBColorSpace;
     player = createPhotoCharacter(T, playerTexture, {kind: 'cat', height: 1.01, rects: cat.rects, blendMs: 60});
     scene.add(player.group);
@@ -120,7 +120,6 @@ export function createSpaceRuntime(options) {
 
   function stageContext(group) {
     const textures = new Map(), materials = new Map(), generated = new Set();
-    const loader = new T.TextureLoader(); loader.setCrossOrigin('anonymous');
     const version = loadVersion;
     const anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
     function finished() {
@@ -133,7 +132,7 @@ export function createSpaceRuntime(options) {
       if (!url) return null;
       if (!textures.has(url)) {
         pendingAssets++;
-        const texture = loader.load(url, finished, undefined, finished);
+        const texture = loadGalleryTexture(T, [url, sizes?.hero], finished, finished, {paper: !!sizes});
         texture.colorSpace = T.SRGBColorSpace;
         texture.anisotropy = anisotropy;
         if (sizes?.width > 0 && sizes?.height > 0) { texture.userData.sourceWidth = sizes.width; texture.userData.sourceHeight = sizes.height; }
