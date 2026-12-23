@@ -22,7 +22,7 @@ export function archiveRow(doc: FirebaseFirestore.DocumentSnapshot): ArchiveRow 
   return {
     id: doc.id, title: String(value.title ?? ''), description: String(value.description ?? ''), classId: String(value.classId ?? ''), className: String(value.className ?? ''),
     status: String(value.status ?? 'draft'), tags: effectiveTags(value), createdAt: String(value.createdAt ?? ''), source: value.linkedAssignmentId ? 'homework' : 'direct',
-    artworkCount: Number(value.artworkCount ?? 0), approvedCount: Number(value.approvedCount ?? 0),
+    artworkCount: Number(value.artworkCount ?? 0), approvedCount: Number(value.approvedCount ?? 0), theme: value.theme,
   };
 }
 

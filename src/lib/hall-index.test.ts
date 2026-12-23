@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {coverBatches, findRooms, monthDrawers, monthSections, readHallQuery, readQuestion, roomsOfMonth, schoolMonths, schoolYear, schoolYears, writeHallQuery} from './hall-index';
+import {countHalls, coverBatches, hallScreen, findRooms, monthDrawers, monthSections, readHallQuery, readQuestion, roomsOfMonth, schoolMonths, schoolYear, schoolYears, writeHallQuery} from './hall-index';
 
 const row = (id: string, createdAt: string, more = {}) => ({id, title: `전시 ${id}`, description: '', classId: 'c1', className: '3학년 1반', status: 'open', tags: [], createdAt, source: 'direct' as const, artworkCount: 1, approvedCount: 1, ...more});
 const rows = [
@@ -38,4 +38,12 @@ const ids = Array.from({length: 97}, (_, i) => `r${i}`);
 assert.deepEqual(coverBatches(ids).map(batch => batch.length), [50, 47], 'a full 50-room section is one call and nothing is dropped');
 assert.deepEqual(coverBatches(ids).flat(), ids);
 assert.deepEqual(coverBatches([]), []);
+const themed = [row('s', '2026-12-01T03:00:00Z', {theme: 'saturn'}), row('w', '2026-12-02T03:00:00Z', {theme: 'wall-white'}), row('f', '2026-12-03T03:00:00Z', {theme: 'forest'}), row('o', '2026-12-04T03:00:00Z')];
+assert.deepEqual(countHalls(themed), [{kind: 'cozy', count: 2}, {kind: 'stone', count: 1}, {kind: 'saturn', count: 1}], 'colours, one-wall looks and unthemed rooms count for their hall');
+assert.deepEqual(findRooms(themed, {hall: 'cozy'}).map(item => item.id), ['o', 'f']);
+assert.equal(readHallQuery(new URLSearchParams('hall=nope')).hall, '');
+assert.deepEqual(['', 'classId=c1', 'view=drawers', 'archive=1&tags=봄', 'month=2026-12&view=courtyard', 'manage=1', 'exhibition=x'].map(text => hallScreen(new URLSearchParams(text))), ['cover', 'cover', 'drawers', 'drawers', 'drawers', 'manage', 'cover']);
+assert.equal(readQuestion('12월 포근한 미술실 숙제', '2026-12-23').hall, 'cozy');
+assert.equal(readQuestion('토성 고리 회랑', '2026-12-23').hall, 'saturn');
+assert.equal(readQuestion('바다 그림', '2026-12-23').hall, undefined, 'a topic word is not a hall');
 console.log('Hall index tests passed');

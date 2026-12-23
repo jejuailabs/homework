@@ -3,6 +3,7 @@
  * The conditions are the archive's own ArchiveFilter (exhibition-tags), so the drawer screen, the archive menu,
  * Berry's search_exhibitions and later the class-book picker always find the same rooms.
  */
+import {HALL_KINDS, HALL_TEXT, hallOf, isHallId, isHallKind, type HallKind} from './exhibition-halls';
 import {archiveMonth, filterArchive, normalizeTags, type ArchiveFilter, type ArchiveRow, type ArchiveSource} from './exhibition-tags';
 
 export type HallSort = 'new' | 'old' | 'title' | 'works';
@@ -48,25 +49,33 @@ export const coverBatches = (ids: string[], size = COVER_BATCH) => Array.from({l
 /** Splits a full month into walkable sections of at most 50 rooms. */
 export const monthSections = <Row,>(rows: Row[], size = MONTH_SECTION) => Array.from({length: Math.max(1, Math.ceil(rows.length / size))}, (_, i) => rows.slice(i * size, (i + 1) * size));
 
-/** Same names as the archive address (?q=&tags=&from=&to=&classId=&source=), so a link from Berry opens this screen too. */
+/** Same names as the archive address (?q=&tags=&from=&to=&classId=&source=&hall=), so a link from Berry opens this screen too. */
 export function readHallQuery(params: URLSearchParams): HallQuery {
   const get = (key: string) => (params.get(key) ?? '').trim(), source = get('source'), sort = get('sort'), view = get('view'), month = get('month');
   return {
     q: get('q'), tags: normalizeTags(get('tags').split(',')), from: get('from'), to: get('to'), classId: get('classId'),
     source: source === 'homework' || source === 'direct' ? source : '',
     sort: sort in HALL_SORTS ? sort as HallSort : 'new', view: VIEWS.includes(view as HallView) ? view as HallView : 'drawers',
+    hall: isHallKind(get('hall')) ? hallOf(get('hall') as HallKind) : '',
     month: /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : '',
   };
 }
 export function writeHallQuery(query: HallQuery) {
   const params = new URLSearchParams();
-  for (const key of ['q', 'from', 'to', 'classId', 'source', 'month'] as const) if (query[key]) params.set(key, query[key]!);
+  for (const key of ['q', 'from', 'to', 'classId', 'source', 'hall', 'month'] as const) if (query[key]) params.set(key, query[key]!);
   if (query.tags?.length) params.set('tags', query.tags.join(','));
   if (query.sort && query.sort !== 'new') params.set('sort', query.sort);
-  if (query.view && query.view !== 'drawers') params.set('view', query.view);
+  params.set('view', query.view ?? 'drawers');
   return params.toString();
 }
-export const hasConditions = (query: HallQuery) => !!(query.q || query.tags?.length || query.from || query.to || query.classId || query.source);
+/** Which 작품전시 screen an address opens: the one card, the drawers behind it, or the hall management page. */
+export function hallScreen(params: URLSearchParams): 'cover' | 'drawers' | 'manage' {
+  if (params.has('manage')) return 'manage';
+  return ['view', 'archive', 'q', 'tags', 'from', 'to', 'source', 'hall', 'month'].some(key => params.get(key)) ? 'drawers' : 'cover';
+}
+/** The 전시관 these rooms stand in with how many each holds, fullest first. */
+export const countHalls = (rows: ArchiveRow[]) => HALL_KINDS.filter(isHallId).map(kind => ({kind: kind as HallKind, count: rows.filter(row => hallOf(row.theme) === kind).length})).filter(hall => hall.count).sort((a, b) => b.count - a.count);
+export const hasConditions = (query: HallQuery) => !!(query.q || query.tags?.length || query.from || query.to || query.classId || query.source || query.hall);
 
 const SOURCE_WORDS: [ArchiveSource, RegExp][] = [['homework', /숙제(로|에서|로만|만)?(\s*(받은|낸|걷은|연동된|연동|넘어온))?/], ['direct', /(직접|따로)\s*(만든|올린|생성한|연)?/]];
 const FILLER = /^(전시실|전시|전시관|작품|작품들|그림들|찾아줘|찾아|보여줘|보여|줘|있는|했던|한|만든|올린|것|거|것만|만|중에|중|에서|들|모두|전부|우리|반|좀|에|이|가|은|는)$/;
@@ -80,6 +89,9 @@ export function readQuestion(text: string, today: string, classes: {id: string; 
   const take = (pattern: RegExp) => {const hit = rest.match(pattern); if (hit) rest = rest.replace(pattern, ' '); return hit;};
   const year = schoolYear(today.slice(0, 7)), months = schoolMonths(year), monthOf = (n: number) => months.find(month => Number(month.slice(5)) === n)!;
   for (const room of classes) if (rest.replace(/\s/g, '').includes(room.name.replace(/\s/g, ''))) {filter.classId = room.id; rest = rest.replace(new RegExp([...room.name.replace(/\s/g, '')].map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*')), ' '); break;}
+  // Only a hall's own name (or 우주/바다/돌담 + 전시관·테마) means the hall; "바다" alone stays a topic.
+  for (const kind of HALL_KINDS.filter(isHallId)) if (take(new RegExp(HALL_TEXT[kind].ko.replace(/ /g, '\\s*')))) {filter.hall = kind; break;}
+  if (!filter.hall && take(/돌담\s*(테마|전시관|미술관)/)) filter.hall = 'stone';
   const range = take(/(1[0-2]|[1-9])\s*월?\s*(?:부터|~|-|에서)\s*(1[0-2]|[1-9])\s*월(까지)?/), single = range ? null : take(/(1[0-2]|[1-9])\s*월(달)?(에|의)?/);
   if (range) {filter.from = monthOf(Number(range[1])); filter.to = monthOf(Number(range[2]));}
   else if (single) filter.from = filter.to = monthOf(Number(single[1]));

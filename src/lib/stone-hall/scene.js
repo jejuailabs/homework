@@ -54,10 +54,11 @@ export function buildHall({T, plan, rooms, images, title, anisotropy, high}) {
   quad.setAttribute('color', new T.Float32BufferAttribute(new Array(12).fill(1), 3));
   for (const box of [cube, post]) box.setAttribute('color', new T.Float32BufferAttribute([.80, .72, 1, .60, .97, .90].flatMap(light => new Array(12).fill(light)), 3));
   {const uv = post.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i));}
-  const maps = new Map();
+  // Every wall of one photograph shares one upload: less memory, and no wall can miss what another shows.
+  const maps = new Map(), photos = new Map();
   const texture = (key, x = 1, y = 1) => {
     const id = `${key}|${x}|${y}`;
-    if (!maps.has(id)) {const map = new T.Texture(images[key]); map.colorSpace = T.SRGBColorSpace; map.wrapS = map.wrapT = T.RepeatWrapping; map.repeat.set(x, y); map.anisotropy = anisotropy; map.needsUpdate = true; maps.set(id, map);}
+    if (!maps.has(id)) {const map = photos.get(key)?.clone() ?? new T.Texture(images[key]); photos.has(key) || photos.set(key, map); map.colorSpace = T.SRGBColorSpace; map.wrapS = map.wrapT = T.RepeatWrapping; map.repeat.set(x, y); map.anisotropy = anisotropy; map.needsUpdate = true; maps.set(id, map);}
     return maps.get(id);
   };
   const flat = (key, x, y, color = '#ffffff', more = {}) => new T.MeshBasicMaterial({map: texture(key, x, y), color, vertexColors: true, ...more});
