@@ -6,12 +6,13 @@ import "@/styles/homework-exhibit.css";
 import {CLASSIC_STICKER, HALL_KINDS, hallFamily, hallName, isHallId, type HallKind} from "@/lib/exhibition-halls";
 import {isSpaceTheme, spaceThemePreview} from "@/lib/space-exhibition/themes";
 import {isOceanTheme, oceanThemePreview} from "@/lib/ocean-exhibition/themes";
+import {isStoneTheme, stoneThemePreview} from "@/lib/stone-exhibition/themes";
 
 export type ClassRoom = {id: string; title: string; status: string; artworkCount?: number; theme?: HallKind};
 /** 'new' opens a room in the chosen 전시관; anything else is the id of a room the class already has. */
 export type RoomChoice = {room: string; theme: HallKind};
 const HALLS = HALL_KINDS.filter(isHallId), MAX_PAGES = 10;
-const preview = (kind: HallKind) => isSpaceTheme(kind) ? spaceThemePreview(kind) : isOceanTheme(kind) ? oceanThemePreview(kind) : CLASSIC_STICKER[kind];
+const preview = (kind: HallKind) => isStoneTheme(kind) ? stoneThemePreview() : isSpaceTheme(kind) ? spaceThemePreview(kind) : isOceanTheme(kind) ? oceanThemePreview(kind) : CLASSIC_STICKER[kind];
 
 /** Every room of one class, newest first (the list API answers in pages). `complete` says none was left out. */
 export function useClassRooms(classId: string, enabled: boolean) {

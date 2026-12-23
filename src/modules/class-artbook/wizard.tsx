@@ -5,7 +5,7 @@ import { CLASS_BOOK_LIMIT, type BookJob, type ClassBookOptions, type Overview, t
 import './styles.css';
 
 type ClassRow = {id: string; name: string; grade: string; year: number};
-const HALLS: Record<string, string> = {cozy: '아늑한 전시관', forest: '숲 전시관', sky: '하늘 전시관', ocean: '바다 전시관', earth: '우주 · 지구 전시관', moon: '우주 · 달 전시관', saturn: '우주 · 토성 전시관', coral: '바다 · 산호 전시관', kelp: '바다 · 켈프 전시관', abyss: '바다 · 심해 전시관', lagoon: '바다 · 라군 전시관'};
+const HALLS: Record<string, string> = {stone: '돌담 너머 미술관', cozy: '아늑한 전시관', forest: '숲 전시관', sky: '하늘 전시관', ocean: '바다 전시관', earth: '우주 · 지구 전시관', moon: '우주 · 달 전시관', saturn: '우주 · 토성 전시관', coral: '바다 · 산호 전시관', kelp: '바다 · 켈프 전시관', abyss: '바다 · 심해 전시관', lagoon: '바다 · 라군 전시관'};
 const API = '/api/class-artbooks';
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {cache: 'no-store', ...init}), data = await response.json().catch(() => ({}));

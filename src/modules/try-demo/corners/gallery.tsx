@@ -5,7 +5,7 @@ import {ArrowLeft, DoorOpen, X} from 'lucide-react';
 import '@/styles/exhibition-sharing.css';
 import {lockBodyScrollWhen} from '@/lib/body-scroll-lock';
 import {useExhibitionViewport} from '@/components/use-exhibition-viewport';
-import {isSpaceTheme} from '@/lib/space-exhibition/themes';
+import {isWalkTheme} from '@/lib/stone-exhibition/themes';
 import {isOceanTheme} from '@/lib/ocean-exhibition/themes';
 import {demoAsset, rooms, roomWorks, student, workImage} from '../data';
 import {docentImage, docentItems} from '../docent';
@@ -68,9 +68,9 @@ export default function GalleryCorner() {
   return <div className="try-gallery">
     <button type="button" className="try-pick-back" onClick={leave}><ArrowLeft size={16}/>다른 전시관 고르기</button>
     <div ref={root} className="public-exhibition is-immersive">
-      {threeD && isSpaceTheme(room.theme) && <SpaceScene theme={room.theme} {...world}/>}
+      {threeD && isWalkTheme(room.theme) && <SpaceScene theme={room.theme} {...world}/>}
       {threeD && isOceanTheme(room.theme) && <OceanScene theme={room.theme} {...world}/>}
-      {threeD && !isSpaceTheme(room.theme) && !isOceanTheme(room.theme) && <Scene theme="forest" stage={stage} buildingName="햇살초등학교"
+      {threeD && !isWalkTheme(room.theme) && !isOceanTheme(room.theme) && <Scene theme="forest" stage={stage} buildingName="햇살초등학교"
         buildings={[{id: 'school', name: '햇살초등학교'}]} rooms={[{id: room.id, title: room.title, description: room.description, artworkCount: artworks.length}]}
         onEnterBuilding={() => setStage('classroom')} onEnterRoom={() => setStage('gallery')} {...world} onExit={() => stage === 'gallery' ? setStage('classroom') : stage === 'classroom' ? setStage('campus') : leave()}/>}
       {!threeD && <div className="public-exhibition-grid">{artworks.map(w => <button key={w.id} onClick={() => setSelectedId(w.id)}><img src={w.thumbnailUrl} alt={w.title} loading="lazy"/><strong>{w.title}</strong><span>{w.artistName}</span></button>)}</div>}

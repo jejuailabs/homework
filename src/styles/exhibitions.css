@@ -139,9 +139,11 @@ dialog .ex-delete-zone{margin-top:0}
 @media(max-width:900px){.ex-hall-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.ex-hall-list{grid-template-columns:1fr}.ex-hall-main{flex-direction:row;align-items:center}.ex-hall-cover{flex:none;width:120px}}
 .ex-room-thumb.is-ocean,.ex-hall-thumb.is-ocean{background:#0f3b4f}
+.ex-room-thumb.is-stone,.ex-hall-thumb.is-stone{background:#e9e1d0}
 .ex-hall-rooms-anchor{scroll-margin-top:90px}
 .ex-hall-lobby{position:relative;min-height:min(70vh,640px);height:100%;overflow:hidden;background:#0b1024;display:flex}
 .ex-hall-lobby.is-ocean{background:#082a3a}
+.ex-hall-lobby.is-stone{background:#8f8a7c}
 .ex-hall-lobby-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(1.05)}
 .ex-hall-lobby:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#00000010 30%,#000000a0 100%)}
 .ex-hall-lobby-inner{position:relative;z-index:1;margin-top:auto;width:100%;padding:22px;display:flex;flex-direction:column;gap:14px}
