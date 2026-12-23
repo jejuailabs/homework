@@ -1,10 +1,10 @@
-import {TEMPLATES, type BookFormat, type BookInput, type BookJobView, type JobStatus} from './types';
+import {TEMPLATES, type BookFormat, type BookInput, type BookJobView, type JobStatus, type Skip, type Topic} from './types';
 
 /** Pure rules: input, time estimate, progress. No Firebase here. */
 export class BookInputError extends Error {}
 const fail = (message: string): never => {throw new BookInputError(message);};
 /** One school year of about 200 works a month, with room to spare. */
-export const WORK_LIMIT = 2000, JOB_LIMIT = 10, ACTIVE_LIMIT = 2, KEEP_DAYS = 30, LETTER_LIMIT = 2000;
+export const WORK_LIMIT = 2000, JOB_LIMIT = 10, ACTIVE_LIMIT = 2, ADD_LIMIT = 400, ADD_BATCH = 20, VIEW_BATCH = 60, KEEP_DAYS = 30, LETTER_LIMIT = 2000;
 
 /** Every teacher. CLASS_BOOK_MODE=admin or off closes it again without a new build. */
 export function classBookAllowed(role: string, mode = process.env.CLASS_BOOK_MODE) {
@@ -34,13 +34,49 @@ export function bookInput(value: unknown): BookInput {
   if (!formats.length) return fail('인쇄용과 이북용 중 하나 이상을 골라 주세요.');
   const title = field(v.title, '책 제목', 40).replace(/\n/g, ' ');
   if (!title) return fail('책 제목을 써 주세요.');
-  return {kind: v.kind, studentId, template: String(v.template), from, to, title, teacher: field(v.teacher, '선생님 이름', 30).replace(/\n/g, ' '), letter: field(v.letter, '여는 글', LETTER_LIMIT), closing: field(v.closing, '맺음말', LETTER_LIMIT), formats};
+  return {kind: v.kind, studentId, template: String(v.template), from, to, title, teacher: field(v.teacher, '선생님 이름', 30).replace(/\n/g, ' '), letter: field(v.letter, '여는 글', LETTER_LIMIT), closing: field(v.closing, '맺음말', LETTER_LIMIT), formats, skip: skipOf(v.skip)};
 }
 
 /** March to the end of February, the school year `today` (YYYY-MM-DD) belongs to. */
 export function schoolYear(today: string) {
   const year = Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) < 3 ? 1 : 0);
   return {from: `${year}-03-01`, to: new Date(Date.UTC(year + 1, 2, 0)).toISOString().slice(0, 10)};
+}
+const TOPIC = /^[\w-]{1,128}(~[\w-]{1,128})?$/, WORK = /^[\w-]{1,128}:[\w-]{1,128}$/;
+export function skipOf(value: unknown): Skip {
+  if (value === undefined || value === null) return {topics: [], works: []};
+  const v = value as Record<string, unknown>, list = (x: unknown, limit: number, shape: RegExp) => Array.isArray(x) && x.length <= limit && x.every(k => typeof k === 'string' && shape.test(k)) ? [...new Set(x as string[])] : fail('고른 작품을 확인해 주세요. 화면을 새로 고친 뒤 다시 골라 주세요.');
+  return {topics: list(v.topics, 600, TOPIC), works: list(v.works, 4000, WORK)};
+}
+/** A topic with nothing left in is kept by its own name, so work handed in later stays out as well. */
+export function toSkip(topics: Topic[], off: Set<string>): Skip {
+  const skip: Skip = {topics: [], works: []};
+  for (const t of topics) {
+    const out = t.works.filter(w => off.has(w.key));
+    if (out.length === t.works.length) skip.topics.push(t.key); else skip.works.push(...out.map(w => w.key));
+  }
+  return skip;
+}
+export function offWorks(topics: Topic[], skip: Skip): Set<string> {
+  const whole = new Set(skip.topics), single = new Set(skip.works);
+  return new Set(topics.flatMap(t => t.works.filter(w => whole.has(t.key) || single.has(w.key)).map(w => w.key)));
+}
+export type Shape = 'all' | 'photo' | 'video' | 'text' | 'other';
+export type Seen = {topic: Topic; works: Topic['works']};
+/** What the list shows. Every box and button acts on these works and on nothing else. */
+export function searchTopics(topics: Topic[], find: {from: string; to: string; studentId: string; shape: Shape; made: 'all' | Topic['made']; text: string}): Seen[] {
+  const words = find.text.toLowerCase().split(/\s+/).filter(Boolean), has = (s: string) => {const t = s.toLowerCase(); return words.every(w => t.includes(w));};
+  return topics.filter(t => find.made === 'all' || t.made === find.made).map(topic => {
+    const named = has(topic.title);
+    return {topic, works: topic.works.filter(w => w.date >= find.from && w.date <= find.to && (!find.studentId || w.studentId === find.studentId)
+      && (find.shape === 'all' || (find.shape === 'video' ? w.video : find.shape === 'text' ? w.text : find.shape === 'other' ? w.sound : !w.video)) && (named || has(`${topic.title} ${w.title} ${w.who}`)))};
+  }).filter(s => s.works.length);
+}
+/** 하늘_바다.jpg → 하늘. Only when exactly one child of the class is named in the file name; the longest name wins over one inside it. */
+export function childInFileName(name: string, students: {id: string; name: string}[]): string {
+  const text = name.normalize('NFC').replace(/\.[^.]+$/, ''), found = students.filter(s => s.name.length > 1 && text.includes(s.name.normalize('NFC')));
+  const best = found.filter(s => !found.some(o => o !== s && o.name.length > s.name.length && o.name.includes(s.name)));
+  return best.length === 1 ? best[0].id : '';
 }
 export const periodLabel = (from: string, to: string) => `${from.slice(0, 4)}. ${Number(from.slice(5, 7))}. ~ ${to.slice(0, 4)}. ${Number(to.slice(5, 7))}.`;
 

@@ -2,9 +2,10 @@
 import Link from 'next/link';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {BookOpen, Check, ChevronRight, Download, Eye, LoaderCircle, Printer, RefreshCw, Smartphone, Trash2, User, Users, WandSparkles} from 'lucide-react';
-import {durationLabel, schoolYear, secondsLeft} from './policy';
+import {durationLabel, offWorks, schoolYear, searchTopics, secondsLeft, toSkip} from './policy';
+import Picker from './picker';
 import {sampleCover} from './print/sample-cover.mjs';
-import {TEMPLATES, type BookFileKind, type BookFormat, type BookHome, type BookInput, type BookJobView, type BookPreview} from './types';
+import {TEMPLATES, type BookFileKind, type BookFormat, type BookHome, type BookInput, type BookJobView, type BookPreview, type Topic, type TopicList} from './types';
 import './styles.css';
 
 type ClassRow = {id: string; name: string};
@@ -27,11 +28,16 @@ const OLD = <p className="cbk-hint cbk-old">전에 만든 작품집을 받거나
 export default function ClassBookScreen() {
   const [state, setState] = useState<'loading' | 'ready' | 'closed'>('loading'), [classes, setClasses] = useState<ClassRow[]>([]), [classId, setClassId] = useState('');
   const [home, setHome] = useState<BookHome | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState<'' | 'preview' | 'make'>('');
-  const [input, setInput] = useState<BookInput>(() => ({kind: 'class', studentId: '', template: 'gallery', ...schoolYear(today()), title: TITLES.class, teacher: '', letter: '', closing: '', formats: ['print', 'ebook']}));
+  const [input, setInput] = useState<Omit<BookInput, 'skip'>>(() => ({kind: 'class', studentId: '', template: 'gallery', ...schoolYear(today()), title: TITLES.class, teacher: '', letter: '', closing: '', formats: ['print', 'ebook']}));
   const [shown, setShown] = useState<(BookPreview & {key: string}) | null>(null), [now, setNow] = useState(() => Date.now());
   const request = useRef({key: '', id: ''}), listTop = useRef<HTMLElement>(null), currentClass = useRef('');
-  const set = <K extends keyof BookInput>(key: K, value: BookInput[K]) => setInput(v => ({...v, [key]: value}));
-  const key = JSON.stringify([classId, input]), jobs = home?.jobs ?? [], working = jobs.some(active);
+  const [topics, setTopics] = useState<Topic[] | null>(null), [off, setOff] = useState<Set<string>>(new Set()), saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const set = <K extends keyof typeof input>(key: K, value: (typeof input)[K]) => setInput(v => ({...v, [key]: value}));
+  const skip = useMemo(() => toSkip(topics ?? [], off), [topics, off]);
+  const chosen = useMemo(() => searchTopics(topics ?? [], {from: input.from, to: input.to, studentId: input.studentId, shape: 'all', made: 'all', text: ''}).reduce((n, s) => n + s.works.filter(w => !off.has(w.key)).length, 0), [topics, off, input.from, input.to, input.studentId]);
+  const key = JSON.stringify([classId, input, skip]), jobs = home?.jobs ?? [], working = jobs.some(active);
+  // Counted from the list, so a child who only has added pictures can be chosen too.
+  const each = useMemo(() => {const n = new Map<string, number>(); for (const t of topics ?? []) for (const w of t.works) if (w.date >= input.from && w.date <= input.to) n.set(w.studentId, (n.get(w.studentId) ?? 0) + 1); return n;}, [topics, input.from, input.to]);
   const student = home?.students.find(s => s.id === input.studentId);
 
   useEffect(() => {
@@ -39,11 +45,21 @@ export default function ClassBookScreen() {
       .catch(e => {setState(e.status === 404 ? 'closed' : 'ready'); if (e.status !== 404) setError(e.message);});
   }, []);
   const load = useCallback(async (id: string) => {
-    currentClass.current = id; setHome(null); setShown(null); setError(''); setInput(v => ({...v, studentId: ''}));
-    try {const data = await call<BookHome>(`${API}/${id}`); if (currentClass.current === id) setHome(data);}
+    currentClass.current = id; setHome(null); setTopics(null); setShown(null); setError(''); setInput(v => ({...v, studentId: ''}));
+    try {
+      const [data, list] = await Promise.all([call<BookHome>(`${API}/${id}`), call<TopicList>(`${API}/${id}/topics`)]);
+      if (currentClass.current === id) {setHome(data); setTopics(list.topics); setOff(offWorks(list.topics, list.skip));}
+    }
     catch (e) {if (currentClass.current === id) setError((e as Error).message);}
   }, []);
   useEffect(() => {if (classId) void load(classId);}, [classId, load]);
+  /** After pictures were added or deleted. What was chosen on this screen stays as it is. */
+  const reload = useCallback(async () => {const list = await call<TopicList>(`${API}/${classId}/topics`); if (currentClass.current !== classId) return; const kept = offWorks(list.topics, toSkip(topics ?? [], off)); setTopics(list.topics); setOff(kept);}, [classId, topics, off]);
+  const choosing = (next: Set<string>) => {
+    setOff(next); clearTimeout(saving.current);
+    const at = classId, value = toSkip(topics ?? [], next);
+    saving.current = setTimeout(() => void call(`${API}/${at}/picks`, post({skip: value})).catch(() => {}), 700);
+  };
   const refresh = useCallback(async () => {
     const data = await call<{jobs: BookJobView[]}>(`${API}/${classId}/jobs`);
     setHome(h => h && h.classId === classId ? {...h, jobs: data.jobs} : h);
@@ -60,16 +76,16 @@ export default function ClassBookScreen() {
 
   const choose = (kind: BookInput['kind']) => setInput(v => ({...v, kind, studentId: '', title: v.title === TITLES[v.kind] ? TITLES[kind] : v.title}));
   const format = (name: BookFormat) => set('formats', input.formats.includes(name) ? input.formats.filter(f => f !== name) : [...input.formats, name]);
-  const missing = !home?.works ? '전시실에 걸린 작품이 아직 없어요.' : input.kind === 'student' && !input.studentId ? '어느 아이의 작품집인지 먼저 골라 주세요.' : !input.title.trim() ? '책 제목을 써 주세요.' : !input.formats.length ? '인쇄용과 이북용 중 하나 이상을 골라 주세요.' : '';
+  const missing = input.kind === 'student' && !input.studentId ? '어느 아이의 작품집인지 먼저 골라 주세요.'  : !chosen ? '문집에 넣을 작품을 골라 주세요.' : !input.title.trim() ? '책 제목을 써 주세요.' : !input.formats.length ? '인쇄용과 이북용 중 하나 이상을 골라 주세요.' : '';
 
   async function run(kind: 'preview' | 'make', work: () => Promise<void>) {
     setBusy(kind); setError('');
     try {await work();} catch (e) {setError((e as Error).message);} finally {setBusy('');}
   }
-  const showPreview = () => run('preview', async () => setShown({...await call<BookPreview>(`${API}/${classId}/preview`, post({input})), key}));
+  const showPreview = () => run('preview', async () => setShown({...await call<BookPreview>(`${API}/${classId}/preview`, post({input: {...input, skip}})), key}));
   const make = () => run('make', async () => {
     if (request.current.key !== key) request.current = {key, id: crypto.randomUUID()};
-    await call(`${API}/${classId}/jobs`, post({requestId: request.current.id, input}));
+    await call(`${API}/${classId}/jobs`, post({requestId: request.current.id, input: {...input, skip}}));
     request.current = {key: '', id: ''};
     await refresh(); setNow(Date.now());
     listTop.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -86,9 +102,9 @@ export default function ClassBookScreen() {
   return <div className="cbk">
     <header className="cbk-head"><div><h1 className="page-title">문집 만들기</h1><p className="page-description">한 해 동안 전시실에 걸린 작품을 책으로 엮어요. 인쇄용과 이북용 파일이 함께 나와요.</p></div>
       {classes.length > 1 && <label>학급<select value={classId} onChange={e => setClassId(e.target.value)}>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</header>
-    <p className="cbk-notice"><BookOpen size={18}/><span><b>전시실에 걸린 작품으로만 만들어요.</b> 숙제를 넣고 싶으면 숙제 화면에서 먼저 ‘전시실로 보내기’를 눌러 주세요.</span></p>
+    <p className="cbk-notice"><BookOpen size={18}/><span><b>전시실에 걸린 작품이 먼저 모두 골라져 있어요.</b> 뺄 것만 빼면 돼요. 숙제는 숙제 화면에서 ‘전시실로 보내기’를 누르면 여기에 나와요.</span></p>
     {error && <p className="cbk-error" role="alert">{error}</p>}
-    {!classes.length ? <p className="cbk-empty">먼저 학급을 만들어 주세요.</p> : !home ? !error && <p className="cbk-status" role="status"><LoaderCircle className="spin" size={20}/>작품을 세고 있어요</p> : <>
+    {!classes.length ? <p className="cbk-empty">먼저 학급을 만들어 주세요.</p> : !home || !topics ? !error && <p className="cbk-status" role="status"><LoaderCircle className="spin" size={20}/>작품을 세고 있어요</p> : <>
       {!!jobs.length && <section className="cbk-jobs" ref={listTop} aria-label="내 문집"><h2>내 문집</h2>
         {working && <p className="cbk-hint">창을 닫거나 컴퓨터를 꺼도 계속 만들어져요. 나중에 이 화면에서 받으면 돼요.</p>}
         {jobs.map(job => <Job key={job.id} job={job} now={now} onDownload={file => void download(job, file)} onRetry={() => void act(() => call(`${API}/${classId}/jobs/${job.id}/retry`, post()))} onRemove={() => remove(job)}/>)}
@@ -99,20 +115,22 @@ export default function ClassBookScreen() {
           <button type="button" aria-pressed={input.kind === 'class'} onClick={() => choose('class')}><Users size={22}/><strong>우리 반 문집</strong><small>반 아이들 작품을 모두 한 권에</small></button>
           <button type="button" aria-pressed={input.kind === 'student'} onClick={() => choose('student')}><User size={22}/><strong>아이 작품집</strong><small>한 아이의 작품만 모아 부모님께</small></button>
         </div>
-        {input.kind === 'student' && (home.students.length ? <div className="cbk-children" role="group" aria-label="아이 고르기">{home.students.map(s => <button type="button" key={s.id} disabled={!s.works} aria-pressed={input.studentId === s.id} onClick={() => set('studentId', s.id)}>{s.name}<small>{s.works}점</small></button>)}</div> : <p className="cbk-empty">학급에 등록된 아이가 없어요.</p>)}
+        {input.kind === 'student' && (home.students.length ? <div className="cbk-children" role="group" aria-label="아이 고르기">{home.students.map(s => <button type="button" key={s.id} disabled={!each.get(s.id)} aria-pressed={input.studentId === s.id} onClick={() => set('studentId', s.id)}>{s.name}<small>{each.get(s.id) ?? 0}점</small></button>)}</div> : <p className="cbk-empty">학급에 등록된 아이가 없어요.</p>)}
+      </section>
+
+      <section className="cbk-step"><h2><i>2</i>넣을 작품을 골라요<small className="cbk-chosen">{chosen.toLocaleString()}점 골랐어요</small></h2>
+        <Picker key={classId} url={`${API}/${classId}`} topics={topics} off={off} onOff={choosing} from={input.from} to={input.to} onRange={set} studentId={input.studentId} students={home.students} call={call} onReload={reload}/>
       </section>
 
       {!!home.works && <Link className="cbk-entry cbk-tidy" href={`/teacher/books/photos?class=${encodeURIComponent(classId)}`}><WandSparkles size={22}/><span><strong>사진 다듬기</strong><small>책상이 보이거나 비뚤고 뿌연 사진을 문집에 넣기 전에 고쳐요</small></span><ChevronRight size={18}/></Link>}
 
-      <section className="cbk-step"><h2><i>2</i>디자인을 골라요</h2>
+      <section className="cbk-step"><h2><i>3</i>디자인을 골라요</h2>
         <Designs className={home.className} year={input.from.slice(0, 4)} kind={input.kind} chosen={input.template} onChoose={id => set('template', id)}/>
       </section>
 
-      <section className="cbk-step"><h2><i>3</i>책에 넣을 내용</h2>
+      <section className="cbk-step"><h2><i>4</i>책에 넣을 글</h2>
         <div className="cbk-fields">
           <label className="wide">책 제목<input value={input.title} maxLength={40} onChange={e => set('title', e.target.value)}/></label>
-          <label>시작일<input type="date" value={input.from} max={input.to} onChange={e => e.target.value && set('from', e.target.value)}/></label>
-          <label>종료일<input type="date" value={input.to} min={input.from} onChange={e => e.target.value && set('to', e.target.value)}/></label>
           <label className="wide">선생님 이름 <small>글 끝에 들어가요</small><input value={input.teacher} maxLength={30} placeholder="예: 3학년 1반 선생님" onChange={e => set('teacher', e.target.value)}/></label>
           <label className="wide">{input.kind === 'student' ? `${student?.name ?? '아이'}에게 한마디` : '여는 글'} <small>비우면 이 쪽은 빠져요</small><textarea rows={4} value={input.letter} maxLength={2000} onChange={e => set('letter', e.target.value)}/></label>
           <label className="wide">선생님 맺음말 <small>책 마지막에 들어가요. 비우면 빠져요</small><textarea rows={4} value={input.closing} maxLength={2000} onChange={e => set('closing', e.target.value)}/></label>
@@ -123,7 +141,7 @@ export default function ClassBookScreen() {
         </div>
       </section>
 
-      <section className="cbk-step"><h2><i>4</i>미리 보고 만들기</h2>
+      <section className="cbk-step"><h2><i>5</i>미리 보고 만들기</h2>
         {!home.ready && <p className="cbk-hint">문집 제작 서버를 준비하고 있어요. 미리보기는 지금도 볼 수 있어요.</p>}
         {missing && <p className="cbk-hint">{missing}</p>}
         <div className="cbk-actions"><button type="button" className="cbk-button" disabled={!!busy || !!missing} onClick={() => void showPreview()}>{busy === 'preview' ? <LoaderCircle className="spin" size={18}/> : <Eye size={18}/>}{busy === 'preview' ? '작품을 불러오는 중' : '미리보기'}</button>
