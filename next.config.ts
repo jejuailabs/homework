@@ -21,6 +21,15 @@ const config: NextConfig = {
   async redirects() {
     const tips = ['ai-classroom-guide', 'edutech-tools-comparison', 'homework-feedback-tips', 'class-management-ideas', 'student-portfolio', 'padlet-classcard-alternative'];
     return [
+      // Former production addresses still open the same site, but sign-in is set up for ourclass.co.kr only
+      // (the current-window Google button hides elsewhere). Send pages there with their path and query.
+      // API, OAuth metadata and files stay put, so tabs already open and server-to-server calls keep working.
+      ...['homework-indol-gamma.vercel.app', 'homework-mu-seven.vercel.app'].map(value => ({
+        source: '/:path((?!api/|_next/|__/|\\.well-known/|.*\\.[a-zA-Z0-9]+$).*)',
+        has: [{type: 'host' as const, value}],
+        destination: 'https://ourclass.co.kr/:path',
+        permanent: false,
+      })),
       {source: '/guide', destination: '/blog/manual', permanent: true},
       ...tips.map(slug => ({source: `/guide/${slug}`, destination: `/blog/tips/${slug}`, permanent: true})),
       {source: '/guide/:slug', destination: '/blog/manual/:slug', permanent: true},
