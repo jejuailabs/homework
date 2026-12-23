@@ -5,7 +5,7 @@ import {ArrowLeft, ChevronLeft, ChevronRight, Eye, LoaderCircle, Rocket, Sparkle
 import {CLASSIC_STICKER, hallFamily, hallName, hallOf, summarizeHalls, type HallKind} from '@/lib/exhibition-halls';
 import {isSpaceTheme, spaceThemePreview} from '@/lib/space-exhibition/themes';
 import {isOceanTheme, oceanThemePreview} from '@/lib/ocean-exhibition/themes';
-import {isStoneTheme, stoneThemePreview} from '@/lib/stone-exhibition/themes';
+import {isStoneTheme, stoneLobbyPicture, stoneThemePreview} from '@/lib/stone-exhibition/themes';
 import {isWallTheme, wallThemePreview} from '@/lib/wall-exhibition/themes';
 import type {Exhibition} from '@/lib/exhibition-types';
 import {exhibitionDateLabel} from '@/lib/exhibition-date';
@@ -134,10 +134,10 @@ const SKY_STARS: [number, number, number, number, number][] = Array.from({length
  */
 export function ThemedHallLobby({kind, rooms, locale, onOpen}: {kind: HallKind; rooms: Exhibition[]; locale: string; onOpen: (id: string) => void}) {
   const t = useTranslations('exhibition');
-  const backdrop = isStoneTheme(kind) ? stoneThemePreview() : isOceanTheme(kind) ? oceanThemePreview(kind) : isSpaceTheme(kind) ? spaceThemePreview(kind) : '';
+  const backdrop = isStoneTheme(kind) ? stoneLobbyPicture() : {src: isOceanTheme(kind) ? oceanThemePreview(kind) : isSpaceTheme(kind) ? spaceThemePreview(kind) : ''};
   const covers = useRoomCovers(rooms.map(room => room.id));
   return <div className={`ex-hall-lobby is-${hallFamily(kind)}`}>
-    <img className="ex-hall-lobby-bg" src={backdrop} alt=""/>
+    <img className="ex-hall-lobby-bg" {...backdrop} alt=""/>
     {hallFamily(kind) === 'space' && <span className="ex-sky-fx" aria-hidden="true">{SKY_STARS.map((star, index) => <i key={index} style={{left: `${star[0]}%`, top: `${star[1]}%`, animationDelay: `${star[2]}s`, animationDuration: `${star[3]}s`, width: star[4], height: star[4]}}/>)}<b/><b/></span>}
     <div className="ex-hall-lobby-inner">
       <p className="ex-hall-lobby-sign"><HallIcon kind={kind} size={16}/>{hallName(kind, locale)} · {t('halls.lobbyHint')}</p>

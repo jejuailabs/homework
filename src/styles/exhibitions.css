@@ -146,6 +146,9 @@ dialog .ex-delete-zone{margin-top:0}
 .ex-hall-lobby.is-stone{background:#8f8a7c}
 .ex-hall-lobby-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(1.05)}
 .ex-hall-lobby:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#00000010 30%,#000000a0 100%)}
+/* 돌담: the photograph keeps its own light; on narrow screens the lit entrance stays in view. */
+.ex-hall-lobby.is-stone .ex-hall-lobby-bg{object-position:50% 50%;filter:none}
+.ex-hall-lobby.is-stone:after{background:linear-gradient(180deg,#0000 55%,#0000004d 100%)}
 .ex-hall-lobby-inner{position:relative;z-index:1;margin-top:auto;width:100%;padding:22px;display:flex;flex-direction:column;gap:14px}
 .ex-hall-lobby-sign{display:inline-flex;align-self:flex-start;align-items:center;gap:7px;margin:0;padding:8px 14px;border-radius:999px;background:#ffffffe6;color:#2d3a33;font-size:13px;font-weight:800}
 .ex-hall-lobby-doors{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
