@@ -16,7 +16,7 @@ import {
   approvalCountDelta, artworkReview, artworkStudentId, artReaction, canConsumeExhibitionUpload,
   canEditOwnArtworkText, canParticipateExhibition, canSubmitExhibition, canViewArtwork, canViewArtworkFeedback, canViewExhibition, exhibitionStatus, exhibitionTheme,
   exhibitionUploadPolicy, exhibitionAudioPolicy, audioHeaderMatches, nextPassport, nextReactionCounts, ownsExhibition,
-  exhibitionStorageLimit, reserveExhibitionBytes, settleExhibitionBytes, releaseExhibitionBytes, exhibitionCursor, encodeExhibitionCursor, completeExhibitionWrites,
+  exhibitionStorageLimit, reserveExhibitionBytes, settleExhibitionBytes, artworkPictures, releaseExhibitionBytes, exhibitionCursor, encodeExhibitionCursor, completeExhibitionWrites,
 } from './exhibition-policy';
 import {artworkToday, validArtworkDate} from '../exhibition-metadata';
 import {readBoundedJson} from './ai-policy';
@@ -312,7 +312,7 @@ function assetCleanupJob(ownerUid: string, old: Data) {
   const fileId = old.uploadId || old.displayPath.split('/')[2];
   // A sound file uploaded with the artwork is removed with it; storedBytes already counts it.
   const audio = old.audioUploadId ? {audioManifest: old.audioUploadId} : {};
-  return {jobId: hash(old.exhibitionId + ':' + fileId), job: {ownerUid, paths: [`exhibition-uploads/${old.uploaderUid}/${fileId}/original`, old.displayPath, old.thumbnailPath, ...(old.audioPath ? [old.audioPath] : [])], bytes: old.storedBytes || 0, originalManifest: fileId, ...audio}};
+  return {jobId: hash(old.exhibitionId + ':' + fileId), job: {ownerUid, paths: [`exhibition-uploads/${old.uploaderUid}/${fileId}/original`, ...artworkPictures(old), ...(old.audioPath ? [old.audioPath] : [])], bytes: old.storedBytes || 0, originalManifest: fileId, ...audio}};
 }
 function queueReplacedArtwork(tx: FirebaseFirestore.Transaction, ownerUid: string, old: Data) {
   const {jobId, job} = assetCleanupJob(ownerUid, old);

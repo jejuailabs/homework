@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {BookOpen, Check, Download, Eye, LoaderCircle, Printer, RefreshCw, Smartphone, Trash2, User, Users} from 'lucide-react';
+import {BookOpen, Check, ChevronRight, Download, Eye, LoaderCircle, Printer, RefreshCw, Smartphone, Trash2, User, Users, WandSparkles} from 'lucide-react';
 import {durationLabel, schoolYear, secondsLeft} from './policy';
 import {sampleCover} from './print/sample-cover.mjs';
 import {TEMPLATES, type BookFileKind, type BookFormat, type BookHome, type BookInput, type BookJobView, type BookPreview} from './types';
@@ -101,6 +101,8 @@ export default function ClassBookScreen() {
         </div>
         {input.kind === 'student' && (home.students.length ? <div className="cbk-children" role="group" aria-label="아이 고르기">{home.students.map(s => <button type="button" key={s.id} disabled={!s.works} aria-pressed={input.studentId === s.id} onClick={() => set('studentId', s.id)}>{s.name}<small>{s.works}점</small></button>)}</div> : <p className="cbk-empty">학급에 등록된 아이가 없어요.</p>)}
       </section>
+
+      {!!home.works && <Link className="cbk-entry cbk-tidy" href={`/teacher/books/photos?class=${encodeURIComponent(classId)}`}><WandSparkles size={22}/><span><strong>사진 다듬기</strong><small>책상이 보이거나 비뚤고 뿌연 사진을 문집에 넣기 전에 고쳐요</small></span><ChevronRight size={18}/></Link>}
 
       <section className="cbk-step"><h2><i>2</i>디자인을 골라요</h2>
         <Designs className={home.className} year={input.from.slice(0, 4)} kind={input.kind} chosen={input.template} onChoose={id => set('template', id)}/>
