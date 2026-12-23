@@ -60,7 +60,7 @@ export default function SpaceExhibitionWorld(props: SpaceExhibitionWorldProps) {
     const loadKit = async () => {
       if (!isStoneTheme(theme)) return null;
       const {createStoneKit, loadStonePhotos} = await import("@/lib/stone-exhibition/kit.js");
-      return createStoneKit(await loadStonePhotos(stonePhotoUrls()), {english, roomTitle: callbacks.current.roomTitle});
+      return createStoneKit(await loadStonePhotos(stonePhotoUrls(), `돌담 너머 미술관 BEYOND THE STONE WALL Beyond the Stone Wall ${callbacks.current.roomTitle || ""}`), {english, roomTitle: callbacks.current.roomTitle});
     };
     void Promise.all([import("three"), import("@/lib/space-exhibition/runtime.js"), loadKit()]).then(([T, module, kit]) => {
       if (cancelled) return;
