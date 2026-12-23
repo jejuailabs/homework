@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 //   node scripts/upload-stone-exhibition-assets.mjs --source <folder of .webp files> --env <path to .env.local> [--upload]
 // Without --upload it only lists what would be sent. --kit wall sends the one-wall rooms' pictures instead.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const NAME = /^[a-z-]+\.webp$/;
+const NAME = /^[a-z0-9-]+\.webp$/;
 
 const args = process.argv.slice(2);
 const option = name => {const index = args.indexOf(name); return index >= 0 ? args[index + 1] : undefined;};
