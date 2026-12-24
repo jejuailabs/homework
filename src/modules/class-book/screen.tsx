@@ -32,6 +32,7 @@ export default function ClassBookScreen() {
   const [input, setInput] = useState<Omit<BookInput, 'skip' | 'only'>>(() => ({kind: 'class', studentId: '', template: 'gallery', ...schoolYear(today()), title: TITLES.class, teacher: '', letter: '', closing: '', formats: ['print', 'ebook']}));
   const [shown, setShown] = useState<(BookPreview & {key: string}) | null>(null), [now, setNow] = useState(() => Date.now());
   const request = useRef({key: '', id: ''}), listTop = useRef<HTMLElement>(null), currentClass = useRef('');
+  const [recalled, setRecalled] = useState(false);
   const [topics, setTopics] = useState<Topic[] | null>(null), [off, setOff] = useState<Set<string>>(new Set()), saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const set = <K extends keyof typeof input>(key: K, value: (typeof input)[K]) => setInput(v => ({...v, [key]: value}));
   // 문집 서랍: once something lies in it the book starts from it. `held` is what the open list shows, so a work taken out stays in sight and can go back.
@@ -57,7 +58,9 @@ export default function ClassBookScreen() {
     currentClass.current = id; setHome(null); setTopics(null); setShown(null); setError(''); setInput(v => ({...v, studentId: ''}));
     try {
       const [data, list] = await Promise.all([call<BookHome>(`${API}/${id}`), call<TopicList>(`${API}/${id}/topics`)]);
-      if (currentClass.current === id) {setHome(data); setTopics(list.topics); setOff(offWorks(list.topics, list.skip)); const mine = new Set(list.drawer); setDrawer(mine); setFromDrawer(mine.size > 0 || new URLSearchParams(location.search).has('drawer')); setHeld(mine.size ? mine : null);}
+      if (currentClass.current === id) {setHome(data); setTopics(list.topics); const before = offWorks(list.topics, list.skip), mine = new Set(list.drawer); setOff(before); setRecalled(before.size > 0); setDrawer(mine);
+        // An empty drawer never opens by itself: nothing would be chosen and the book could not be made.
+        setFromDrawer(list.topics.some(t => t.works.some(w => mine.has(w.key))) && !new URLSearchParams(location.search).has('all')); setHeld(mine.size ? mine : null);}
     }
     catch (e) {if (currentClass.current === id) setError((e as Error).message);}
   }, []);
@@ -77,7 +80,7 @@ export default function ClassBookScreen() {
       changing.current = changing.current.then(() => changeDrawer(at, {add, remove})).catch(async e => {if (currentClass.current !== at) return; setError((e as Error).message); const list = await call<TopicList>(`${API}/${at}/topics`).catch(() => null); if (list && currentClass.current === at) setDrawer(new Set(list.drawer));});
       return;
     }
-    setOff(next); clearTimeout(saving.current);
+    setOff(next); setRecalled(false); clearTimeout(saving.current);
     const at = classId, value = toSkip(topics ?? [], next);
     saving.current = setTimeout(() => void call(`${API}/${at}/picks`, post({skip: value})).catch(() => {}), 700);
   };
@@ -123,7 +126,7 @@ export default function ClassBookScreen() {
   return <div className="cbk">
     <header className="cbk-head"><div><h1 className="page-title">문집 만들기</h1><p className="page-description">한 해 동안 전시실에 걸린 작품을 책으로 엮어요. 인쇄용과 이북용 파일이 함께 나와요.</p></div>
       {classes.length > 1 && <label>학급<select value={classId} onChange={e => setClassId(e.target.value)}>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</header>
-    {!fromDrawer && <p className="cbk-notice"><BookOpen size={18}/><span><b>전시실에 걸린 작품이 먼저 모두 골라져 있어요.</b> 뺄 것만 빼면 돼요. 숙제는 숙제 화면에서 ‘전시실로 보내기’를 누르면 여기에 나와요.</span></p>}
+    {!fromDrawer && !!topics && !off.size && <p className="cbk-notice"><BookOpen size={18}/><span><b>전시실에 걸린 작품이 모두 골라져 있어요.</b> 뺄 것만 빼면 돼요. 숙제는 숙제 화면에서 ‘전시실로 보내기’를 누르면 여기에 나와요.</span></p>}
     {error && <p className="cbk-error" role="alert">{error}</p>}
     {!classes.length ? <p className="cbk-empty">먼저 학급을 만들어 주세요.</p> : !home || !topics ? !error && <p className="cbk-status" role="status"><LoaderCircle className="spin" size={20}/>작품을 세고 있어요</p> : <>
       {!!jobs.length && <section className="cbk-jobs" ref={listTop} aria-label="내 문집"><h2>내 문집</h2>
@@ -145,10 +148,11 @@ export default function ClassBookScreen() {
       </section>
 
       <section className="cbk-step"><h2><i>2</i>넣을 작품을 골라요<small className="cbk-chosen">{chosen.toLocaleString()}점 골랐어요</small></h2>
-        <div className="cbk-from" role="group" aria-label="어디서 고를까요">
+        {!fromDrawer && recalled && <div className="cbk-recalled" role="status"><p><b>지난번에 뺀 작품 {off.size.toLocaleString()}점을 그대로 빼 두었어요.</b> 이어서 고르거나, 처음부터 다시 고를 수 있어요.</p><button type="button" className="cbk-button" onClick={() => choosing(new Set())}>모두 다시 넣기</button></div>}
+        {(fromDrawer || inDrawer > 0) && <div className="cbk-from" role="group" aria-label="어디서 고를까요">
           <button type="button" aria-pressed={fromDrawer} onClick={() => {setFromDrawer(true); setHeld(drawer.size ? drawer : null);}}><Archive size={18}/><span><b>문집 서랍에서</b><small>담아 둔 {inDrawer.toLocaleString()}점만</small></span></button>
-          <button type="button" aria-pressed={!fromDrawer} onClick={() => setFromDrawer(false)}><BookOpen size={18}/><span><b>전시 작품 모두에서</b><small>뺄 것만 빼기</small></span></button>
-        </div>
+          <button type="button" aria-pressed={!fromDrawer} onClick={() => setFromDrawer(false)}><BookOpen size={18}/><span><b>전시실에서 고르기</b><small>서랍에 없는 작품까지</small></span></button>
+        </div>}
         {fromDrawer && <p className="cbk-hint">{held ? <>체크를 풀면 서랍에서 빠져요. 전시실 작품은 그대로 남아요. <button type="button" className="cbk-link" onClick={() => setHeld(null)}>전시 작품에서 더 담기</button></> : <>담을 작품에 체크해 주세요. 바로 서랍에 담겨요.{drawer.size > 0 && <> <button type="button" className="cbk-link" onClick={() => setHeld(drawer)}>담은 것만 보기</button></>}</>}</p>}
         <Picker key={classId} url={`${API}/${classId}`} drawer={fromDrawer} topics={listed} off={out} onOff={choosing} from={input.from} to={input.to} onRange={set} studentId={input.studentId} students={home.students} call={call} onReload={reload}/>
       </section>
@@ -177,6 +181,7 @@ export default function ClassBookScreen() {
         {missing && <p className="cbk-hint">{missing}</p>}
         <div className="cbk-actions"><button type="button" className="cbk-button" disabled={!!busy || !!missing} onClick={() => void showPreview()}>{busy === 'preview' ? <LoaderCircle className="spin" size={18}/> : <Eye size={18}/>}{busy === 'preview' ? '작품을 불러오는 중' : '미리보기'}</button>
           <button type="button" className="cbk-button is-main" disabled={!!busy || !!missing || !home.ready} onClick={() => void make()}>{busy === 'make' ? <LoaderCircle className="spin" size={18}/> : <BookOpen size={18}/>}{busy === 'make' ? '작품을 모으는 중' : input.kind === 'student' && student ? `${student.name} 작품집 만들기` : '문집 만들기'}</button></div>
+        <p className="cbk-hint">만드는 데 몇 분 걸려요. 누르면 진행률과 남은 시간이 나오고, 창을 닫거나 컴퓨터를 꺼도 계속 만들어져요.</p>
         {shown && <Preview preview={shown} old={shown.key !== key}/>}
       </section>
     </>}

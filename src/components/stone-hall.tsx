@@ -1,6 +1,6 @@
 'use client';
 import {useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent} from 'react';
-import {ArrowLeft, ChevronLeft, ChevronRight, DoorOpen, Home, Landmark, LayoutGrid, ListTree, LoaderCircle, Plus, Search, Settings2, Sparkles, Trees, X, MoveUp} from 'lucide-react';
+import {BookOpen, ArrowLeft, ChevronLeft, ChevronRight, DoorOpen, Home, Landmark, LayoutGrid, ListTree, LoaderCircle, Plus, Search, Settings2, Sparkles, Trees, X, MoveUp} from 'lucide-react';
 import WorldJoystick from './world-joystick';
 import {box, HallPicture, PLATE} from './hall-plate';
 import {hallName} from '@/lib/exhibition-halls';
@@ -20,7 +20,7 @@ type Props = {
   /** The page's query string: the menu link and other links change it without this screen's doing. */
   address?: string; onBerry?: (text: string, conditions: ArchiveFilter) => void; startRoom?: string | null;
   /** Asks for the thumbnails of rooms about to be shown (cover: undefined until they arrive). */
-  onNeed?: (ids: string[]) => void; onManage?: () => void; onCreate?: () => void;
+  onNeed?: (ids: string[]) => void; onManage?: () => void; onCreate?: () => void; onBook?: () => void;
 };
 const NAME = '작품전시', WALL = 7, PHONE_WALL = 3;
 const SOURCE = {homework: '숙제 연동', direct: '직접 만든'} as const;
@@ -38,7 +38,7 @@ const loadWalk = () => once('walk', async () => {const [T, walk] = await Promise
 const loadPhotos = (kind: 'courtyard' | 'corridor', assetUrl: Props['assetUrl']) => once(`photos-${kind}`, async () => (await loadWalk()).loadHallImages(kind, (key: string) => assetUrl(`${key}${matchMedia('(max-width: 760px)').matches ? '-m' : ''}.webp`)));
 const loadClip = (url: string) => once(`clip-${url}`, async () => {const response = await fetch(url); if (!response.ok) throw new Error('clip'); return URL.createObjectURL(await response.blob());});
 
-export default function StoneHall({rooms, classes, today, assetUrl, onOpen, onHome, address, onBerry, startRoom, onNeed, onManage, onCreate}: Props) {
+export default function StoneHall({rooms, classes, today, assetUrl, onOpen, onHome, address, onBerry, startRoom, onNeed, onManage, onCreate, onBook}: Props) {
   // The wall follows the width of the page, the full-window clips the shape of the window.
   const narrow = useMedia('(max-aspect-ratio: 4/5)'), slim = useMedia('(max-width: 640px)');
   const [query, setQuery] = useState<HallQuery>(() => readHallQuery(new URLSearchParams(location.search)));
@@ -144,7 +144,7 @@ export default function StoneHall({rooms, classes, today, assetUrl, onOpen, onHo
     </nav>}
 
     {!walking && <form className="sh-find" onSubmit={submit} role="search">
-      {inline ? <><div className="sh-top"><h2><Landmark size={20}/>우리 전시관</h2>{ask}{chips}</div><div className="sh-low">{shelf}{views}{onManage && <button type="button" className="sh-manage" aria-label="전시실 관리" onClick={onManage}><Settings2 size={16}/><span>관리</span></button>}</div></> : <>{ask}{chips}{shelf}</>}
+      {inline ? <><div className="sh-top"><h2><Landmark size={20}/>우리 전시관</h2>{ask}{chips}</div><div className="sh-low">{shelf}{views}{onBook && <button type="button" className="sh-manage sh-book" onClick={onBook}><BookOpen size={16}/>문집 만들기</button>}{onManage && <button type="button" className="sh-manage" aria-label="전시실 관리" onClick={onManage}><Settings2 size={16}/><span>관리</span></button>}</div></> : <>{ask}{chips}{shelf}</>}
     </form>}
 
     {view === 'drawers' && <Drawers title={!slim && live.hall && !hasConditions({...live, hall: ''}) ? hallName(live.hall, 'ko') : filtered ? '찾은 전시실' : ''} {...{found, filtered, drawers, year, years, page, setPage, narrow: slim, assetUrl, setYear, month: opening?.month ?? ''}} zoom={opening?.origin ?? ''} onRoom={openRoom} onDrawer={(next, origin) => {if (!opening) setOpening({month: next, origin});}}/>}
