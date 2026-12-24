@@ -34,7 +34,7 @@ export default function AdminBerryAccount({revision = 0}: {revision?: number}) {
   if (!data) return <p><LoaderCircle className="spin" size={18}/> 불러오는 중</p>;
   return <div className="iq-admin">
     {error && <p role="alert">{error}</p>}
-    <p className="inline-note">계정 삭제 요청은 접수만 됩니다. 학생 자료가 함께 지워지므로 운영자가 확인한 뒤 직접 지우고 “처리 끝”으로 바꿔 주세요. 베리 대화와 기억은 요청할 때 이미 지워졌어요.</p>
+    <p className="inline-note">계정 삭제 요청은 접수만 됩니다. 학생 자료가 함께 지워지므로 운영자가 삭제 도구(scripts/purge-teacher)로 지울 목록을 확인한 뒤 지웁니다. 도구를 쓰면 “처리 끝”으로 자동으로 바뀝니다. 베리 대화와 기억은 요청할 때 이미 지워졌어요.</p>
     <div className="iq-admin-wrap"><table>
       <caption style={caption}>계정 삭제 요청</caption>
       <thead><tr><th>요청 시각</th><th>선생님</th><th>처리 약속일</th><th>보낸 곳</th><th>상태</th></tr></thead>

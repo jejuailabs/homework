@@ -22,3 +22,6 @@ ui-debug.log
 
 
 .vercel
+
+# Lists of what an account deletion removes (names of real accounts and files)
+/output/purge/
