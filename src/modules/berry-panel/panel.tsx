@@ -359,9 +359,11 @@ function Briefing({payload}: {payload: Record<string, unknown>}) {
   const overnight = (Array.isArray(payload.overnight) ? payload.overnight : []) as {title?: string}[];
   const signals = (payload.signals ?? null) as {pending_artworks?: number; pending_posts?: number; storage_level?: string; storage_percent?: number; review_drafts?: number} | null;
   const approvals = (signals?.pending_artworks ?? 0) + (signals?.pending_posts ?? 0), drafts = signals?.review_drafts ?? 0;
+  const homework = ((payload.homework as {items?: unknown} | null)?.items ?? []) as {title: string; target: number; submitted: number}[];
   return <ul className="bp-brief">
     <li>오늘 일정 {today.length}건{today.length ? `: ${today.slice(0, 3).map(event => event.title).join(', ')}` : ''}</li>
     <li>3일 안 마감 {deadlines.length}건{deadlines.length ? `: ${deadlines.slice(0, 3).map(task => task.title).join(', ')}` : ''}</li>
+    {homework.length > 0 && <li>숙제 제출: {homework.slice(0, 3).map(task => `${task.title} ${task.submitted}/${task.target}명`).join(', ')}</li>}
     <li>검사 대기 {pending}건</li>
     {conflicts > 0 && <li>겹치는 일정 {conflicts}건</li>}
     {overnight.length > 0 && <li>밤사이 알림 {overnight.length}건{overnight.some(item => item.title) ? `: ${overnight.slice(0, 3).map(item => item.title ?? '').filter(Boolean).join(', ')}` : ''}</li>}
