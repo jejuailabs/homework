@@ -34,7 +34,7 @@ export function bookInput(value: unknown): BookInput {
   if (!formats.length) return fail('인쇄용과 이북용 중 하나 이상을 골라 주세요.');
   const title = field(v.title, '책 제목', 40).replace(/\n/g, ' ');
   if (!title) return fail('책 제목을 써 주세요.');
-  return {kind: v.kind, studentId, template: String(v.template), from, to, title, teacher: field(v.teacher, '선생님 이름', 30).replace(/\n/g, ' '), letter: field(v.letter, '여는 글', LETTER_LIMIT), closing: field(v.closing, '맺음말', LETTER_LIMIT), formats, skip: skipOf(v.skip)};
+  return {kind: v.kind, studentId, template: String(v.template), from, to, title, teacher: field(v.teacher, '선생님 이름', 30).replace(/\n/g, ' '), letter: field(v.letter, '여는 글', LETTER_LIMIT), closing: field(v.closing, '맺음말', LETTER_LIMIT), formats, skip: skipOf(v.skip), only: onlyOf(v.only)};
 }
 
 /** March to the end of February, the school year `today` (YYYY-MM-DD) belongs to. */
@@ -47,6 +47,18 @@ export function skipOf(value: unknown): Skip {
   if (value === undefined || value === null) return {topics: [], works: []};
   const v = value as Record<string, unknown>, list = (x: unknown, limit: number, shape: RegExp) => Array.isArray(x) && x.length <= limit && x.every(k => typeof k === 'string' && shape.test(k)) ? [...new Set(x as string[])] : fail('고른 작품을 확인해 주세요. 화면을 새로 고친 뒤 다시 골라 주세요.');
   return {topics: list(v.topics, 600, TOPIC), works: list(v.works, 4000, WORK)};
+}
+export const DRAWER_LIMIT = 4000;
+/** Work keys from a request, each once. */
+export const workKeys = (value: unknown): string[] => Array.isArray(value) && value.length <= DRAWER_LIMIT && value.every(k => typeof k === 'string' && WORK.test(k)) ? [...new Set(value as string[])] : fail('고른 작품을 확인해 주세요. 화면을 새로 고친 뒤 다시 골라 주세요.');
+const onlyOf = (value: unknown) => value === undefined || value === null ? null : workKeys(value);
+export type Drawer = {works: string[]; out: string[]};
+/** Puts works in and takes works out. What a teacher took out is remembered, so nothing automatic ever puts it back. */
+export function changeDrawer(old: Drawer, put: string[], take: string[]): Drawer {
+  const gone = new Set(take), added = new Set(put.filter(k => !gone.has(k)));
+  const works = [...old.works.filter(k => !gone.has(k)), ...[...added].filter(k => !old.works.includes(k))];
+  if (works.length > DRAWER_LIMIT) fail(`문집 서랍에는 ${DRAWER_LIMIT.toLocaleString('ko')}점까지 담을 수 있어요.`);
+  return {works, out: [...new Set([...old.out.filter(k => !added.has(k)), ...gone])].slice(-DRAWER_LIMIT)};
 }
 /** A topic with nothing left in is kept by its own name, so work handed in later stays out as well. */
 export function toSkip(topics: Topic[], off: Set<string>): Skip {
@@ -65,11 +77,14 @@ export type Shape = 'all' | 'photo' | 'video' | 'text' | 'other';
 export type Seen = {topic: Topic; works: Topic['works']};
 /** What the list shows. Every box and button acts on these works and on nothing else. */
 export function searchTopics(topics: Topic[], find: {from: string; to: string; studentId: string; shape: Shape; made: 'all' | Topic['made']; text: string}): Seen[] {
-  const words = find.text.toLowerCase().split(/\s+/).filter(Boolean), has = (s: string) => {const t = s.toLowerCase(); return words.every(w => t.includes(w));};
+  // The same reading as the ontology's finder (work-map/find.ts): no spaces, case or '#', and "1월" is not in "11월".
+  const fold = (s: string) => s.normalize('NFC').replace(/[\s#]+/g, '').toLowerCase(), words = find.text.split(/\s+/).map(fold).filter(Boolean);
+  const says = words.map(w => /^\d/.test(w) ? (t: string) => {for (let at = t.indexOf(w); at >= 0; at = t.indexOf(w, at + 1)) if (!/\d/.test(t[at - 1] ?? '')) return true; return false;} : (t: string) => t.includes(w));
+  const has = (...parts: string[]) => {if (!words.length) return true; const all = parts.map(fold); return says.every(say => all.some(say));};
   return topics.filter(t => find.made === 'all' || t.made === find.made).map(topic => {
-    const named = has(topic.title);
+    const tags = topic.tags ?? [], named = has(topic.title, topic.room, ...tags);
     return {topic, works: topic.works.filter(w => w.date >= find.from && w.date <= find.to && (!find.studentId || w.studentId === find.studentId)
-      && (find.shape === 'all' || (find.shape === 'video' ? w.video : find.shape === 'text' ? w.text : find.shape === 'other' ? w.sound : !w.video)) && (named || has(`${topic.title} ${w.title} ${w.who}`)))};
+      && (find.shape === 'all' || (find.shape === 'video' ? w.video : find.shape === 'text' ? w.text : find.shape === 'other' ? w.sound : !w.video)) && (named || has(topic.title, topic.room, w.title, w.who, ...tags)))};
   }).filter(s => s.works.length);
 }
 /** 하늘_바다.jpg → 하늘. Only when exactly one child of the class is named in the file name; the longest name wins over one inside it. */

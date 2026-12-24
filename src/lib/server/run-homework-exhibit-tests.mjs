@@ -39,7 +39,8 @@ function fixture(extra = {}) {
     'firebase-admin/firestore': {FieldValue: {}}, sharp: {default: () => image, __esModule: true}, '../storage-cache': {}, '../exhibition-metadata': {artworkToday: day => day.toISOString().slice(0, 10)}, '../exhibition-tags': {autoTags: () => []},
     '@/modules/artwork-extensions/types': {moduleOptions: () => ({})}, '../submission-edit': load('../submission-edit.ts'), './exhibitions': {cleanupReplacedArtworks: async (_owner, jobs) => {cleaned.push(...jobs);}}});
   const state = {ctx: {uid: 't1', role: 'teacher'}};
-  const route = load('./homework-exhibit.ts', {'./admin': admin, './auth': {assertOrigin() {}, requireTeacher: async () => state.ctx}, './policy': policy, './exhibition-policy': exhibitionPolicy, './homework-sync': sync, './homework-sync-policy': syncPolicy, 'node:crypto': crypto, 'next/server': {NextResponse: {json: Response.json.bind(Response)}}});
+  const book = load('../../modules/class-book/policy.ts', {'./types': {TEMPLATES: []}}), drawer = load('../../modules/class-book/drawer.ts', {'@/lib/server/admin': admin, '@/lib/server/policy': policy, './policy': book});
+  const route = load('./homework-exhibit.ts', {'@/modules/class-book/drawer': drawer, './admin': admin, './auth': {assertOrigin() {}, requireTeacher: async () => state.ctx}, './policy': policy, './exhibition-policy': exhibitionPolicy, './homework-sync': sync, './homework-sync-policy': syncPolicy, 'node:crypto': crypto, 'next/server': {NextResponse: {json: Response.json.bind(Response)}}});
   const send = async body => {const response = await route.handleHomeworkExhibit(new Request('http://x', {method: 'POST', body: JSON.stringify({includeText: true, ...body})}), 'h1'); return {status: response.status, ...await response.json()};};
   return {data, files, deleted, cleaned, state, send, sync};
 }
@@ -125,4 +126,13 @@ test('the automatic sync hangs beside an uploaded work and keeps the id of a cop
   const old = fixture({'exhibitions/e1': room({artworkCount: 1, approvedCount: 1}), 'exhibitions/e1/artworks/hw_p1': {studentId: 'p1', uploadId: 'older', displayPath: 'x/y/older/d.webp', thumbnailPath: 't', status: 'approved', source: {kind: 'assignment', assignmentId: 'h1', submissionId: 'h1_p1'}}});
   await old.send({exhibitionId: 'e1', submissions: p1});
   assert.equal(works(old, 'e1').length, 1); assert.equal(old.data.get('exhibitions/e1/artworks/hw_p1').source.attemptId, 'a1');
+});
+
+test('homework goes into the class book drawer only when asked, and only the works that really hang', async () => {
+  const f = fixture({'exhibitions/e1': room()});
+  assert.equal('drawer' in await f.send({exhibitionId: 'e1', submissions: p1}), false); assert.equal(f.data.has('classBookDrawers/c1'), false);
+  const both = [...p1, {id: 'h1_p2', version: 'a2'}], sent = await f.send({exhibitionId: 'e1', submissions: both, drawer: true});
+  assert.equal(sent.drawer, 1, 'the one that already hung goes in, the one without a picture does not');
+  const [key] = f.data.get('classBookDrawers/c1').works; assert.ok(f.data.has(`exhibitions/e1/artworks/${key.split(':')[1]}`)); assert.equal(f.data.get('classBookDrawers/c1').ownerUid, 't1');
+  await f.send({exhibitionId: 'e1', submissions: both, drawer: true}); assert.equal(f.data.get('classBookDrawers/c1').works.length, 1);
 });

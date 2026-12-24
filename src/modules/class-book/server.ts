@@ -4,11 +4,15 @@ import {ApiError, id} from '@/lib/server/policy';
 import {stableReadUrl} from '@/lib/server/signed-urls';
 import type {BookItem} from '../class-artbook/types';
 import {gather, hash, overview, staleReasons, type BookHost, type Gathered} from '../class-artbook/source';
+import {autoTags, effectiveTags} from '@/lib/exhibition-tags';
+import {listClassWorks} from '../work-map/server';
 import {addedItems, addedStale, isAdded} from './added';
+import {drawerWorks} from './drawer';
 import {planPages, pageWorks, coverWorks} from './print/layout.mjs';
 import {previewHtml, previewPages} from './print/book-html.mjs';
+import type {ListedWork} from '../work-map/types';
 import {ACTIVE_LIMIT, JOB_LIMIT, KEEP_DAYS, WORK_LIMIT, VIEW_BATCH, bookInput, estimateSeconds, fileName, jobView, periodLabel, skipOf, type StoredJob} from './policy';
-import type {BookFormat, BookHome, BookInput, BookJobView, BookPreview, Skip, Topic, TopicList, WorkView} from './types';
+import type {BookFormat, BookHome, BookInput, BookJobView, BookPreview, DrawerLook, Skip, Topic, TopicList, WorkView} from './types';
 
 /**
  * 문집 만들기. The web server checks ownership, freezes what goes in the book and puts one job in a queue; the private
@@ -57,22 +61,44 @@ async function candidates(host: BookHost, {studentId, from, to, mode}: {studentI
 }
 /** One homework in one room, one room's own works, or one batch of added pictures. */
 const topicOf = (i: Gathered) => isAdded(i) ? 'add~' + i.roomId : i.pick?.assignmentId ? `${i.roomId}~${i.pick.assignmentId}` : i.roomId;
-const chosen = (items: Gathered[], skip: Skip) => {const topics = new Set(skip.topics), works = new Set(skip.works); return items.filter(i => !works.has(i.key) && !topics.has(topicOf(i)));};
+const chosen = (items: Gathered[], {skip, only}: Pick<BookInput, 'skip' | 'only'>) => {if (only) {const keys = new Set(only); return items.filter(i => keys.has(i.key));} const topics = new Set(skip.topics), works = new Set(skip.works); return items.filter(i => !works.has(i.key) && !topics.has(topicOf(i)));};
 
 /** The list the teacher checks before making a book. Pictures are asked for only when a topic is opened. */
 export async function topicList(host: BookHost): Promise<TopicList> {
-  const [items, saved] = await Promise.all([candidates(host, {studentId: '', from: '0000-01-01', to: '9999-12-31', mode: 'class'}), picks(host).get()]);
+  const [topics, saved, drawer] = await Promise.all([listClassWorks(host).then(works => works ? fromMap(works) : fromOriginals(host)), picks(host).get(), drawerWorks(host)]), v = saved.data();
+  return {topics: topics.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'ko')), skip: v?.ownerUid === host.ctx.uid ? {topics: v!.topics ?? [], works: v!.works ?? []} : {topics: [], works: []}, drawer};
+}
+/** The list off the ontology, so the teacher and Berry look at the same works and the same hashtags. */
+function fromMap(works: ListedWork[]): Topic[] {
+  const topics = new Map<string, Topic>();
+  for (const w of works) {
+    if (!topics.has(w.topic)) topics.set(w.topic, {key: w.topic, title: w.topicTitle, room: w.room, made: w.made, date: w.date, works: [], tags: []});
+    const topic = topics.get(w.topic)!; topic.date = w.date; topic.tags = [...new Set([...topic.tags!, ...w.tags])];
+    topic.works.push({key: w.key, title: w.title, who: w.who, studentId: w.studentId, date: w.date, ...(w.kind === 'video' ? {video: true} : {}), ...(w.hasText ? {text: true} : {}), ...(w.hasSound ? {sound: true} : {})});
+  }
+  return [...topics.values()];
+}
+/** The same list read from the rooms themselves, while the ontology has not caught up with a change or cannot be reached. */
+async function fromOriginals(host: BookHost): Promise<Topic[]> {
+  const items = await candidates(host, {studentId: '', from: '0000-01-01', to: '9999-12-31', mode: 'class'});
   const homework = [...new Set(items.map(i => i.pick?.assignmentId).filter((v): v is string => !!v))];
-  const names = new Map((homework.length ? await db().getAll(...homework.map(a => db().doc('assignments/' + a))) : []).filter(d => d.exists).map(d => [d.id, String(d.data()!.title || '')]));
+  const rooms = [...new Set(items.filter(i => !isAdded(i)).map(i => i.roomId))], read = async (kind: string, ids: string[]) => new Map((ids.length ? await db().getAll(...ids.map(i => db().doc(`${kind}/${i}`))) : []).filter(d => d.exists).map(d => [d.id, d.data()!]));
+  const [tasks, halls] = await Promise.all([read('assignments', homework), read('exhibitions', rooms)]);
   const topics = new Map<string, Topic>();
   for (const i of items) {
     const key = topicOf(i), task = i.pick?.assignmentId;
-    if (!topics.has(key)) topics.set(key, {key, title: (task && names.get(task)) || i.roomTitle, room: i.roomTitle, made: isAdded(i) ? 'added' : task ? 'homework' : 'exhibition', date: i.date, works: []});
+    if (!topics.has(key)) topics.set(key, {key, title: String(task && tasks.get(task)?.title || '') || i.roomTitle, room: i.roomTitle, made: isAdded(i) ? 'added' : task ? 'homework' : 'exhibition', date: i.date, works: [],
+      tags: [...new Set([...(halls.has(i.roomId) ? effectiveTags(halls.get(i.roomId)!) : isAdded(i) ? autoTags({title: i.title}) : []), ...(task && tasks.has(task) ? autoTags(tasks.get(task)!) : [])])]});
     const topic = topics.get(key)!; topic.date = i.date;
     topic.works.push({key: i.key, title: i.title, who: i.studentName || i.artistName, studentId: i.studentId, date: i.date, ...(i.pick?.video ? {video: true} : {}), ...(i.description.trim() ? {text: true} : {}), ...(i.pick?.sound ? {sound: true} : {})});
   }
-  const v = saved.data();
-  return {topics: [...topics.values()].sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title, 'ko')), skip: v?.ownerUid === host.ctx.uid ? {topics: v!.topics ?? [], works: v!.works ?? []} : {topics: [], works: []}};
+  return [...topics.values()];
+}
+/** The drawer on 작품전시: how many of its works still hang, and the last few. */
+export async function drawerLook(host: BookHost): Promise<DrawerLook> {
+  const {topics, drawer} = await topicList(host), there = new Set(topics.flatMap(t => t.works.map(w => w.key))), works = drawer.filter(k => there.has(k)), last = works.slice(-5).reverse();
+  const views = new Map(last.length ? (await workViews(host, last)).items.map(v => [v.key, v]) : []);
+  return {count: works.length, latest: last.flatMap(k => views.get(k) ?? [])};
 }
 const picks = (host: BookHost) => db().doc('classBookPicks/' + host.classId);
 /** Kept for the class, so next time the teacher goes on from here. */
@@ -96,7 +122,7 @@ export async function workViews(host: BookHost, raw: unknown): Promise<{items: W
 }
 
 async function compose(host: BookHost, input: BookInput) {
-  const all = await candidates(host, {studentId: input.studentId, from: input.from, to: input.to, mode: input.kind === 'class' ? 'class' : 'students'}), items = chosen(all, input.skip);
+  const all = await candidates(host, {studentId: input.studentId, from: input.from, to: input.to, mode: input.kind === 'class' ? 'class' : 'students'}), items = chosen(all, input);
   if (!all.length) throw new ApiError(400, '이 기간에 담을 작품이 없어요. 숙제를 넣으려면 숙제 화면에서 "전시실로 보내기"를 먼저 눌러 주세요.');
   if (!items.length) throw new ApiError(400, '고른 작품이 없어요. 문집에 넣을 작품을 골라 주세요.');
   if (items.length > WORK_LIMIT) throw new ApiError(413, `작품이 ${items.length}점이에요. 한 권에 ${WORK_LIMIT}점까지 담을 수 있어요. 뺄 작품을 더 고르거나 기간을 나누어 주세요.`);

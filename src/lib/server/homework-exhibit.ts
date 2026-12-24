@@ -5,6 +5,7 @@ import {db} from './admin';
 import {assertOrigin, requireTeacher} from './auth';
 import {ApiError, canManageClass, id, text} from './policy';
 import {exhibitionTheme} from './exhibition-policy';
+import {writeDrawer} from '@/modules/class-book/drawer';
 import {exhibitionRoomValue, exhibitSubmission, homeworkExhibitionRoom} from './homework-sync';
 import {exhibitSelection, type ExhibitOutcome} from './homework-sync-policy';
 
@@ -37,6 +38,17 @@ async function destination(assignment: Data, cls: Data, value: Data) {
   return {id: ref.id, title};
 }
 
+/** Also sets the works that now hang aside for the class book. They hang either way, so a failure is only told. */
+async function intoDrawer(host: {ctx: {uid: string}; classId: string}, roomId: string, results: {id: string; outcome: string}[]) {
+  const sent = new Set(results.filter(r => ['created', 'updated', 'existing'].includes(r.outcome)).map(r => r.id));
+  if (!sent.size) return 0;
+  try {
+    const works = (await db().collection(`exhibitions/${roomId}/artworks`).get()).docs.filter(d => sent.has(d.data().source?.submissionId)).map(d => `${roomId}:${d.id}`);
+    if (works.length) await writeDrawer(host, works, []);
+    return works.length;
+  } catch (error) {console.error('Homework into the book drawer failed', (error as {code?: string}).code || 'INTERNAL'); return -1;}
+}
+
 export async function handleHomeworkExhibit(request: Request, assignmentId: string) {
   try {
     assertOrigin(request);
@@ -59,7 +71,8 @@ export async function handleHomeworkExhibit(request: Request, assignmentId: stri
         results.push({id: row.id, outcome: code === 'ARTWORK_LIMIT' || code === 'STORAGE_QUOTA' ? 'full' : 'failed'});
       }
     }
-    return json({exhibition: room, results});
+    const drawer = value.drawer === true ? await intoDrawer({ctx: {uid: cls.ownerUid}, classId: assignment.classId}, room.id, results) : undefined;
+    return json({exhibition: room, results, ...(drawer === undefined ? {} : {drawer})});
   } catch (error) {
     if (error instanceof ApiError) return json({error: error.message, code: error.code}, error.status);
     console.error('Homework exhibit failed', (error as {code?: string}).code || 'INTERNAL');
