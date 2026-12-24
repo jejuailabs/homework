@@ -5,6 +5,7 @@
  * Only teachers who use Berry (public.users) get a map; the nightly rebuild picks up teachers who connect later.
  */
 import {ruleFor} from './ontology.mjs';
+import {applyWorks, sweepWorks} from './works.mjs';
 
 /** Lookups against the mirrored originals (ourclass.docs). Cached for one run; pass fresh() per real-time event. */
 export function lookups(sql) {
@@ -15,6 +16,9 @@ export function lookups(sql) {
   return {
     doc,
     roster,
+    // For leaving names out of the map; full names, and given names of two letters or more.
+    names: classId => memo(`names:${classId}`, async () => (await sql`select data->>'name' as name from ourclass.docs where collection = 'students' and parent = ${'classes/' + classId}`)
+      .flatMap(row => {const name = String(row.name ?? '').replace(/\s/g, ''); return [name, /^[가-힣]{3,4}$/.test(name) ? name.slice(1) : ''];}).filter(name => name.length > 1)),
     async classOwner(classId) {return classId ? (await doc(`classes/${classId}`))?.ownerUid ?? null : null;},
     async studentNumber(classId, studentId) {
       if (!classId || !studentId) return null;
@@ -102,9 +106,11 @@ export async function rebuildAll(sql, {log = () => {}} = {}) {
       const outcome = (await applyOntology(sql, row.path, row.data, look)).split(':')[0];
       counts[outcome] = (counts[outcome] ?? 0) + 1;
     }
+    counts.works = (counts.works ?? 0) + await applyWorks(sql, page.map(row => row.path));
     last = page[page.length - 1].path; done += page.length;
     log(`${done} docs`);
   }
+  await sweepWorks(sql);
   // Map rows whose source document no longer exists.
   const [{edges}] = await sql`with gone as (delete from public.ontology_edges e where e.src is not null and e.source_type = 'rule' and e.status <> 'rejected'
     and not exists (select 1 from ourclass.docs d where d.path = e.src) returning 1) select count(*)::int as edges from gone`;
