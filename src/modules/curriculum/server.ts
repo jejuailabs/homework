@@ -62,7 +62,8 @@ async function body(request: Request): Promise<Record<string, unknown>> {
 async function workspaceSlots(ctx: Context) {
   if (!workspaceOpenFor(ctx)) return {weekKey: null, slots: []};
   const timetable = await getTimetable(ctx.uid, weekKeyOf(seoulDate(Date.now())));
-  return {weekKey: timetable.inheritedFrom ?? (timetable.slots.length ? timetable.weekKey : null), slots: timetable.slots};
+  // 하루만 바뀐 수업은 기초시간표가 아니므로 매주 시간표(regular)만 쓴다.
+  return {weekKey: timetable.inheritedFrom ?? (timetable.regular.length ? timetable.weekKey : null), slots: timetable.regular};
 }
 
 /** 기초시간표 후보(저장 안 함). 화면이 보고 고친 뒤 계획 저장으로 반영한다. */

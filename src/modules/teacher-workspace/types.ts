@@ -17,8 +17,16 @@ export type CalendarEvent = {
   id: string; title: string; start: string; end: string; allDay: boolean; kind: CalendarKind; classId: string | null;
   source: WorkspaceSource; pending: boolean; startDate: string; endDate: string; readOnly?: boolean; assignmentId?: string;
 };
-export type TimetableSlot = {day: number; period: number; subject: string; room?: string; classId?: string};
-export type Timetable = {weekKey: string; slots: TimetableSlot[]; source: WorkspaceSource | null; inheritedFrom: string | null; updatedAt: string | null};
+/** `once` marks a lesson that differs on that date only (오늘만 시간표); `note` says why. Both are set when reading, never stored in the weekly table. */
+export type TimetableSlot = {day: number; period: number; subject: string; room?: string; classId?: string; once?: true; note?: string};
+/** One period changed on one date. An empty subject means there is no lesson that period. */
+export type DayCell = {period: number; subject: string; room?: string; classId?: string; note?: string};
+export type TimetableDay = {date: string; cells: DayCell[]};
+/**
+ * `slots` is the week as it is actually taught: the weekly table with the one-day changes applied.
+ * `regular` is the weekly table alone, for editing it, comparing weeks and copying it somewhere permanent.
+ */
+export type Timetable = {weekKey: string; slots: TimetableSlot[]; regular: TimetableSlot[]; days: TimetableDay[]; source: WorkspaceSource | null; inheritedFrom: string | null; updatedAt: string | null};
 export type LessonEntry = {id: string; period?: number; subject: string; unit?: string; note: string; source: WorkspaceSource; pending: boolean};
 export type LessonDay = {date: string; entries: LessonEntry[]; updatedAt: string};
 export type WorkFolder = {id: string; name: string; kind: FolderKind; parentId: string | null; createdAt: string};

@@ -1,5 +1,5 @@
 import {WorkspaceError} from './shared';
-import type {TimetableSlot} from './types';
+import type {DayCell, TimetableDay, TimetableSlot} from './types';
 
 /**
  * Pure helpers for how the weekly timetable is shown: period times ("bells"), which period is running now,
@@ -58,6 +58,36 @@ export function changedCells(week: TimetableSlot[], base: TimetableSlot[]): Set<
   const now = new Map(week.map(slot => [key(slot), slot])), before = new Map(base.map(slot => [key(slot), slot])), out = new Set<string>();
   for (const cell of new Set([...now.keys(), ...before.keys()])) if (!same(now.get(cell), before.get(cell))) out.add(cell);
   return out;
+}
+const sameLesson = (cell: DayCell, slot?: TimetableSlot) => cell.subject === (slot?.subject ?? '') && (cell.room ?? '') === (slot?.room ?? '') && (cell.classId ?? '') === (slot?.classId ?? '');
+/** The week as taught: each one-day change replaces (or removes) the lesson of that weekday and period. */
+export function applyDays(regular: TimetableSlot[], days: TimetableDay[]): TimetableSlot[] {
+  const slots = new Map(regular.map(slot => [key(slot), slot]));
+  for (const {date, cells} of days) {
+    const day = schoolDay(date);
+    if (!day) continue;
+    for (const {period, subject, room, classId, note} of cells) {
+      const at = key({day, period});
+      if (!subject) slots.delete(at);
+      else slots.set(at, {day, period, subject, ...(room ? {room} : {}), ...(classId ? {classId} : {}), once: true, ...(note ? {note} : {})});
+    }
+  }
+  return [...slots.values()].sort((a, b) => a.day - b.day || a.period - b.period);
+}
+export type DayPatch = {cells: (Omit<DayCell, 'classId'> & {classId?: string | null})[]; restore: number[]};
+/**
+ * The day's stored changes after a patch. Only the periods in the patch move, so two screens do not undo each other.
+ * A cell without `classId` keeps the class of the lesson it replaces; a cell equal to the weekly table is no change at all.
+ */
+export function mergeDay(stored: DayCell[], patch: DayPatch, regular: TimetableSlot[]): DayCell[] {
+  const cells = new Map(stored.map(cell => [cell.period, cell])), usual = new Map(regular.map(slot => [slot.period, slot]));
+  for (const period of patch.restore) cells.delete(period);
+  for (const {classId, ...rest} of patch.cells) {
+    const owner = classId === undefined ? usual.get(rest.period)?.classId : classId ?? undefined;
+    const cell: DayCell = {...rest, ...(rest.subject && owner ? {classId: owner} : {})};
+    if (!cell.note && sameLesson(cell, usual.get(cell.period))) cells.delete(cell.period); else cells.set(cell.period, cell);
+  }
+  return [...cells.values()].sort((a, b) => a.period - b.period);
 }
 /** One day's lessons in period order. */
 export const daySlots = (slots: TimetableSlot[], day: number) => slots.filter(slot => slot.day === day).sort((a, b) => a.period - b.period);
