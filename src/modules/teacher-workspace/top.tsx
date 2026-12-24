@@ -19,13 +19,13 @@ export function useWorkspaceAvailable() {
 }
 
 /**
- * The same top for every menu under 업무 공간: title, Berry and export buttons, then the menu tabs.
+ * The same top for every menu under 업무 공간: title, Berry and export buttons, then the menu.
  * Every page below it uses the full page width, so the tabs never jump when moving between menus.
  */
 export default function WorkspaceTop({current, onPick, nav = true}: {current: WorkspaceSection; onPick?: (tab: WorkspaceTab) => void; nav?: boolean}) {
   const available = useWorkspaceAvailable(), [exporting, setExporting] = useState(false);
   return <div className="wsp-shell wsp-top">
-    <div className="wsp-heading"><div><h2><BriefcaseBusiness size={24}/> 업무 공간</h2><p>일정·할 일·시간표·수업 일지·업무 폴더와 교무수첩을 한곳에서 봐요. 베리가 넣은 항목은 선생님이 확정해야 반영돼요.</p></div>
+    <div className="wsp-heading"><div><h2><BriefcaseBusiness size={24}/> 업무 공간</h2><p>오늘 할 일부터 수업, 교실 기록, 업무 자료까지 한곳에서 봐요. 베리가 넣은 항목은 선생님이 확정해야 반영돼요.</p></div>
       <div className="wsp-actions"><ToBerry topic="업무에 어떤 걸 도와드릴까요? 일정·할 일·수업 일지·학생 기록을 말로 시켜 주세요."/>{available && <button type="button" className="button soft" onClick={() => setExporting(true)}><Download size={15}/>내보내기</button>}</div></div>
     {nav && <WorkspaceNav current={current} onPick={onPick}/>}
     {exporting && <ExportMenu onClose={() => setExporting(false)}/>}

@@ -67,7 +67,7 @@ export function TemplateView({plan, original, onPlan}: ViewProps) {
       const response = await fetch(`/api/curriculum/workspace-timetable?grade=${plan.grade}`, {cache: 'no-store'});
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error ?? '가져오지 못했어요.');
-      if (!data.template?.length) {setImporting({busy: false, message: '업무 공간에 넣은 주간 시간표가 없어요. 업무 공간 > 시간표에서 먼저 넣어 주세요.'}); return;}
+      if (!data.template?.length) {setImporting({busy: false, message: '업무 공간에 넣은 주간 시간표가 없어요. 업무 공간 > 수업 > 시간표에서 먼저 넣어 주세요.'}); return;}
       onPlan({...plan, templates: {...plan.templates, [semester]: data.template}});
       setImporting({busy: false, message: `${semester}학기 기초시간표를 업무 공간 시간표로 채웠어요.${data.unmatched?.length ? ` 교과를 찾지 못해 비운 칸: ${data.unmatched.join(', ')}` : ''}`});
     } catch (error) {setImporting({busy: false, message: (error as Error).message});}

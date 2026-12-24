@@ -4,7 +4,7 @@ import {LoaderCircle} from 'lucide-react';
 import {CalendarTab} from './calendar';
 import {FoldersTab} from './folders';
 import {HomeTab} from './home';
-import {WORKSPACE_TABS, type WorkspaceTab} from './nav';
+import {isTab, type WorkspaceTab} from './menu';
 import WorkspaceTop, {useWorkspaceAvailable} from './top';
 import {LessonsTab} from './lessons';
 import {TimetableTab} from './timetable';
@@ -15,7 +15,7 @@ type Tab = WorkspaceTab;
 export default function TeacherWorkspace() {
   const [tab, setTab] = useState<Tab>('home'), available = useWorkspaceAvailable();
   useEffect(() => {
-    const read = () => {const hash = window.location.hash.slice(1); setTab(WORKSPACE_TABS.some(t => t.id === hash) ? hash as Tab : 'home');};
+    const read = () => {const hash = window.location.hash.slice(1); setTab(isTab(hash) ? hash : 'home');};
     read(); window.addEventListener('hashchange', read);
     return () => window.removeEventListener('hashchange', read);
   }, []);

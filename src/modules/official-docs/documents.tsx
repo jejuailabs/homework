@@ -96,7 +96,7 @@ export default function OfficialDocuments() {
         </div>
         {current.summary && <section><h3>요약</h3><p className="odoc-text">{current.summary}</p></section>}
         <section><h3><CalendarCheck size={16}/>마감·일정</h3>
-          {!current.deadlines.length ? <p className="odoc-muted">공문에 적힌 마감 날짜를 찾지 못했어요. 필요하면 <Link href="/teacher/me/workspace#calendar">일정</Link>에 직접 넣어 주세요.</p> : <ul className="odoc-deadlines">{current.deadlines.map((d, i) => <li key={i}><time>{d.date}{d.time ? ` ${d.time}` : ''}</time><strong>{d.what}</strong><span className="odoc-left">{dayLabel(d.date)}</span><small>{d.eventId ? '달력에 넣었어요 · 베리가 마감 전에 알려요' : '달력에 넣지 못했어요'}</small></li>)}</ul>}
+          {!current.deadlines.length ? <p className="odoc-muted">공문에 적힌 마감 날짜를 찾지 못했어요. 필요하면 <Link href="/teacher/me/workspace#calendar">달력</Link>에 직접 넣어 주세요.</p> : <ul className="odoc-deadlines">{current.deadlines.map((d, i) => <li key={i}><time>{d.date}{d.time ? ` ${d.time}` : ''}</time><strong>{d.what}</strong><span className="odoc-left">{dayLabel(d.date)}</span><small>{d.eventId ? '달력에 넣었어요 · 베리가 마감 전에 알려요' : '달력에 넣지 못했어요'}</small></li>)}</ul>}
         </section>
         {current.actions.length > 0 && <section><h3>해야 할 일</h3><ol className="odoc-actions">{current.actions.map((a, i) => <li key={i}><strong>{a.title}</strong>{a.aiCanDraft && <span className="odoc-badge"><Sparkles size={12}/>초안 가능</span>}{a.detail && <p>{a.detail}</p>}</li>)}</ol></section>}
         {(current.submission.needed || current.submission.form) && <section><h3>제출</h3><dl className="odoc-submit">

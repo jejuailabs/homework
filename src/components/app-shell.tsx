@@ -70,7 +70,7 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
         {!isStudent&&!isAdmin&&kidsDailyMenuVisible&&<Link href="/teacher/diary" className={path==='/teacher/diary'?'active':''} aria-current={path==='/teacher/diary'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><BookOpen size={18}/></span>Kids Daily</Link>}
         {!isStudent&&!isAdmin&&<Link href="/teacher/tools" className={`nav-tools ${path.includes('tools')?'active':''}`} aria-current={path.includes('tools')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Sparkles size={18}/></span>{t('tools')}</Link>}
         {!isStudent&&!isAdmin&&<Link href="/teacher/points" className={`nav-points ${path.includes('/points')?'active':''}`} aria-current={path.includes('/points')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Shell size={18}/></span>{locale==='en'?'Points':'보말'}</Link>}
-        {!isStudent&&!isAdmin&&<WorkspaceNavLink active={path.startsWith('/teacher/me')} label={locale==='en'?'Workspace':'업무 공간'}/>}
+        {!isStudent&&!isAdmin&&<WorkspaceNavLink active={(path.startsWith('/teacher/me')||path.startsWith('/teacher/curriculum'))} label={locale==='en'?'Workspace':'업무 공간'}/>}
       </nav>}
       <div className="header-actions">
         {isLogin&&<><a className="icon-button header-home-link" href="#tour"><span>{locale==='en'?'Look around':'둘러보기'}</span></a><Link className="icon-button header-home-link" href="/contact?from=landing"><span>{locale==='en'?'Contact':'정식 사용·문의'}</span></Link></>}
