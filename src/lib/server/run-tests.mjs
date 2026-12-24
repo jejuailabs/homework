@@ -119,6 +119,7 @@ await import('../../modules/lesson-review/run-tests.mjs');
 await import(moduleUrl(compile('../teacher-providers.test.ts').replace("'./teacher-providers'", JSON.stringify(moduleUrl(compile('../teacher-providers.ts'))))));
 await import('../../modules/inquiry/run-tests.mjs');
 await import('../../modules/berry-account/run-tests.mjs');
+await import('../../../scripts/purge-teacher/plan.test.mjs');
 await import('../../modules/class-notice/run-tests.mjs');
 await import('../../modules/class-book/run-tests.mjs');
 await import('../../modules/class-book/run-server-tests.mjs');
