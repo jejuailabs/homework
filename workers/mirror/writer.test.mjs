@@ -55,6 +55,7 @@ test('a child’s name in a title reaches the map only as a number', async () =>
   const {sql, map} = await open(); await applyMany(sql, docs);
   const {nodes} = await map(), label = id => nodes.find(n => n.id === id).label_masked;
   assert.equal(label('exhibition:e1'), '학생 07 개인전'); assert.equal(label('assignment:a1'), '학생 07이 칭찬 쓰기');
+  await applyMany(sql, [{path: 'moduleVoices/v1', data: {ownerUid: 't1', classId: 'c1', title: '김하람', recordIds: []}}]); assert.equal((await sql`select label_masked l from public.ontology_nodes where id = 'voice:v1'`)[0].l, '학생 07', 'a recording named after the child');
   assert.equal(/하람|도윤/.test(JSON.stringify(nodes)), false);
   const mask = masker([{name: '김민준', number: 1}, {name: '이민준', number: 2}, {name: '남궁솔', number: 3}, {name: '남궁가람', number: 4}]);
   assert.equal(mask('김민준과 민준, 남궁가람, 가람'), '학생 01과 학생, 학생 04, 학생 04');

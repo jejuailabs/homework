@@ -53,7 +53,7 @@ export function checkGraph(result) {
 }
 
 /** Titles a teacher typed; everything else on the map is a fixed word, a date, a subject or a published book. */
-const TYPED = new Set(['assignment', 'exhibition', 'board', 'quiz', 'review', 'point_goal', 'card_set', 'canvas', 'poll', 'neighborhood', 'event', 'lesson', 'work_item', 'official_doc', 'note', 'guestbook', 'attachment']);
+const TYPED = new Set(['assignment', 'exhibition', 'board', 'quiz', 'review', 'point_goal', 'card_set', 'canvas', 'poll', 'neighborhood', 'event', 'lesson', 'work_item', 'official_doc', 'note', 'guestbook', 'voice', 'attachment']);
 const COMPOUND = new Set(['남궁', '황보', '제갈', '사공', '선우', '서문', '독고', '동방', '어금', '망절', '소봉']);
 /** Children's names in a title become "학생 NN", by the same rule as Berry's own tools (src/modules/berry-connector/policy.ts maskNames). */
 export function masker(children) {
