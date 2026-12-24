@@ -104,7 +104,16 @@ export async function handleBerry(request: Request, segments: string[]) {
       after(() => turn.then(result => {clearTimeout(limit); return recordBerryTurn(ctx.uid, {...result, surface}, startedAt);}).catch(() => console.error('Berry usage record failed')));
       return new Response(meterBerryStream(res.body, ended), {headers: {'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'}});
     }
-    // Today's briefing, made by the brain on the first open of the day (no 07:10 job while there is no phone push).
+    // Phone notifications belong to the app: only a call with its token can add or remove a phone.
+    if (head === 'push' && method === 'POST' && ['register', 'unregister'].includes(id ?? '')) {
+      if (!bearer) return json({error: '베리 앱에서만 켤 수 있어요.', code: 'APP_ONLY'}, 403);
+      const data = await input(request);
+      return relay(call(ctx.uid, `/push/${id}`, {body: {token: data.token, platform: data.platform}}));
+    }
+    // Briefing time and notification switches; the brain accepts known fields with valid values only.
+    if (head === 'settings' && method === 'GET') return relay(call(ctx.uid, '/settings'));
+    if (head === 'settings' && method === 'POST') {const data = await input(request); return relay(call(ctx.uid, '/settings', {body: {briefing_time: data.briefing_time, briefing_push: data.briefing_push, briefing_weekend: data.briefing_weekend}}));}
+    // Today's briefing: made by the brain at the teacher's time when their phone gets notifications, otherwise on the first open of the day.
     if (head === 'briefing' && method === 'GET') return relay(call(ctx.uid, '/briefing/today', {timeout: 30_000}));
     if (head === 'inbox' && method === 'GET' && !id) {
       const status = new URL(request.url).searchParams.get('status') ?? 'open';
