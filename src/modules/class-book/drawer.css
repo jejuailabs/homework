@@ -1,0 +1,18 @@
+/* 문집 서랍 on 작품전시: the same oak and brass as the monthly cabinet above it. */
+.cbd{display:grid;grid-template-columns:minmax(280px,420px) minmax(0,1fr);margin-top:16px;border:1px solid #dcc9a6;border-radius:24px;overflow:hidden;background:#f6eedf;color:#2f281f;box-shadow:0 18px 40px -26px #4a321488;word-break:keep-all}
+.cbd-front{position:relative;display:block;min-height:190px;overflow:hidden;background:#b98a55;container-type:size;color:#33291d;text-decoration:none}
+/* The photograph is one drawer front with a blank brass card in the middle; the card keeps its place at any size. */
+.cbd-front img{position:absolute;left:50%;top:50%;width:max(127cqw,142.2cqh * 1.7778);max-width:none;aspect-ratio:16/9;translate:-50% -45%;transition:scale .3s}
+.cbd-front span{position:absolute;left:50%;top:50%;--w:max(127cqw,142.2cqh * 1.7778);width:calc(var(--w)*.35);height:calc(var(--w)*.5625*.225);translate:-50% calc(-50% - var(--w)*.5625*.0475);display:flex;align-items:center;justify-content:center;gap:.4em;transition:scale .3s;font-size:clamp(17px,calc(var(--w)*.045),27px);white-space:nowrap}
+.cbd-front b{font-family:'Nanum Myeongjo','Batang',serif;font-weight:800}.cbd-front i{font-style:normal;font-size:.7em;font-weight:700;color:#8a5a2b}
+.cbd-front:hover img,.cbd-front:hover span{scale:1.02}
+.cbd a:focus-visible,.cbd select:focus-visible{outline:3px solid #6b4a22;outline-offset:2px}
+.cbd-in{display:grid;align-content:center;gap:13px;padding:20px 24px;min-width:0}
+.cbd header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px}.cbd h2{margin:0;font-size:18px;letter-spacing:-.3px}
+.cbd select{height:40px;padding:0 10px;border:1px solid #cdb68f;border-radius:10px;background:#fff;color:inherit;font:inherit;font-size:14px;max-width:180px}
+.cbd p{margin:0;font-size:14px;line-height:1.7;color:#5f5444;max-width:560px}
+.cbd-last{display:flex;gap:9px;min-height:78px}.cbd-last img,.cbd-last span{flex:0 1 92px;min-width:0;height:74px;border-radius:5px;border:3px solid #fff;box-shadow:0 3px 8px -3px #4a321499;object-fit:cover;background:#fff}
+.cbd-last span{display:grid;place-items:center;background:#e9dcc2;font-size:14px;font-weight:700;color:#6b4a22}
+.cbd-go a{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 20px;border-radius:13px;background:#33291d;color:#fbeed6;font-size:15px;font-weight:700;text-decoration:none}.cbd-go a:hover{background:#4a3b29}
+@media(max-width:760px){.cbd{grid-template-columns:1fr;border-radius:18px}.cbd-front{min-height:0;aspect-ratio:2.1}.cbd-in{padding:16px}.cbd h2{font-size:17px}.cbd-last img,.cbd-last span{height:58px}.cbd-last{min-height:62px}.cbd-go a{width:100%;box-sizing:border-box}}
+@media(prefers-reduced-motion:reduce){.cbd-front img,.cbd-front span{transition:none}}

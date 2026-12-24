@@ -7,6 +7,7 @@ import type {ArchiveFilter, ArchiveRow} from '@/lib/exhibition-tags';
 import {coverBatches, writeHallQuery} from '@/lib/hall-index';
 import {hallName} from '@/lib/exhibition-halls';
 import {hallAssetUrl} from '@/lib/stone-hall/assets';
+import BookDrawer from '@/modules/class-book/book-drawer';
 
 const StoneHall = dynamic(() => import('./stone-hall'), {ssr: false});
 const COVERS_FRESH = 20 * 60_000;
@@ -59,5 +60,5 @@ export default function StoneHallMain({active, address, classes, startRoom, onOp
   }, []);
   if (!active) return null;
   if (!rooms) return <div className="ex-loading" role="status">{error ? <><p role="alert">전시실을 불러오지 못했어요.</p><button type="button" className="ex-button" onClick={() => void load()}><RefreshCw size={16}/>다시 불러오기</button><button type="button" className="ex-button" onClick={onManage}>관리 화면으로</button></> : <><LoaderCircle className="spin" size={24}/><p>전시실을 정리하고 있어요</p></>}</div>;
-  return <StoneHall address={address} rooms={rooms} classes={classes} today={artworkToday()} assetUrl={hallAssetUrl} startRoom={startRoom} onNeed={need} onOpen={onOpen} onHome={onHome} onManage={onManage} onCreate={onCreate} onBerry={askBerry}/>;
+  return <><StoneHall address={address} rooms={rooms} classes={classes} today={artworkToday()} assetUrl={hallAssetUrl} startRoom={startRoom} onNeed={need} onOpen={onOpen} onHome={onHome} onManage={onManage} onCreate={onCreate} onBerry={askBerry}/><BookDrawer/></>;
 }

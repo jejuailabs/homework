@@ -4,8 +4,9 @@ import {assertOrigin, requireTeacher} from '@/lib/server/auth';
 import {readBoundedJson} from '@/lib/server/ai-policy';
 import {bookHost, classList} from '@/modules/class-artbook/source';
 import {BookInputError, classBookAllowed} from '@/modules/class-book/policy';
+import {drawerCounts, drawerWorks, editDrawer} from '@/modules/class-book/drawer';
 import {addFiles, finishAdded, removeAdded} from '@/modules/class-book/added';
-import {createJob, deleteJob, downloadLink, home, jobList, preview, retryJob, savePicks, topicList, workViews} from '@/modules/class-book/server';
+import {createJob, deleteJob, downloadLink, drawerLook, home, jobList, preview, retryJob, savePicks, topicList, workViews} from '@/modules/class-book/server';
 
 /** 문집 만들기 (print file and e-book). Teachers only; CLASS_BOOK_MODE can close it. */
 export const runtime = 'nodejs', dynamic = 'force-dynamic', maxDuration = 60;
@@ -23,7 +24,7 @@ async function handle(request: Request, context: Params) {
     const ctx = await requireTeacher(request);
     if (!classBookAllowed(ctx.role)) throw missing();
     const {segments: s = []} = await context.params;
-    if (!s.length && method === 'GET') return NextResponse.json({classes: await classList(ctx)}, {headers});
+    if (!s.length && method === 'GET') return NextResponse.json({classes: await drawerCounts(ctx.uid, await classList(ctx))}, {headers});
     if (!s.length) throw missing();
     const host = await bookHost(request, id(s[0], '학급')), at = `${method} ${s.slice(1, 2)}${s.length > 2 ? '/one' : ''}${s.length > 3 ? '/' + s[3] : ''}`;
     if (s.length > 4) throw missing();
@@ -33,6 +34,8 @@ async function handle(request: Request, context: Params) {
     else if (at === 'GET topics') value = await topicList(host);
     else if (at === 'POST works') value = await workViews(host, (await body(request)).keys);
     else if (at === 'POST picks') value = await savePicks(host, (await body(request)).skip);
+    else if (at === 'GET drawer') value = new URL(request.url).searchParams.has('look') ? await drawerLook(host) : {works: await drawerWorks(host)};
+    else if (at === 'POST drawer') value = await editDrawer(host, await body(request));
     else if (at === 'POST added') value = await addFiles(host, await body(request), new URL(request.url).origin);
     else if (at === 'POST added/one/finish') value = await finishAdded(host, id(s[2]));
     else if (at === 'DELETE added/one') value = await removeAdded(host, id(s[2]));
