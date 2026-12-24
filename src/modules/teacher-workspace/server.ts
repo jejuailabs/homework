@@ -11,6 +11,8 @@ import {assertTeacherStorage} from '@/lib/server/teacher-storage';
 import {cancelUploadTransfer, createUploadTransfer} from '@/lib/server/upload-transfer';
 import {FILE_CACHE_CONTROL} from '@/lib/storage-cache';
 import {NotebookError} from '@/modules/teacher-notebook/policy';
+import {exportRows, type DayStudent} from '@/modules/class-day/policy';
+import {allDays} from '@/modules/class-day/store';
 import {logWorkspaceEvent} from './event-log';
 import {
   DEFAULT_RETENTION_DAYS, MAX_FOLDERS, MAX_LESSON_ENTRIES, WorkspaceError, assertFolderPlacement, calendarInput, calendarWindow, dayPatchInput, eventDates, folderInput,
@@ -82,6 +84,8 @@ async function touch(uid: string) {
   await space(uid).create({createdAt: now(), storageBytes: 0, reservedBytes: 0, retentionDays: DEFAULT_RETENTION_DAYS}).catch(error => {if ((error as {code?: number}).code !== 6) throw error;});
   created.add(uid);
 }
+/** For modules that keep their own records under the workspace (교실 하루). */
+export const prepareWorkspace = touch;
 async function audit(uid: string, action: string, details: Input = {}) {
   await space(uid).collection('audit').add({action, details, at: now()});
 }
@@ -261,6 +265,28 @@ async function saveLessons(uid: string, value: unknown, data: Input) {
     logWorkspaceEvent(uid, 'lesson.saved', {collection: 'lessons', id: date}, {writer: tx});
   });
   return lessonDay(await ref.get());
+}
+/**
+ * One lesson's note from 교실 하루. Only that line moves, and only if it still reads as it did on the teacher's screen;
+ * otherwise the stored note comes back as `conflict`. Clearing the note of a line without a unit removes the line.
+ */
+export async function saveLessonNote(uid: string, dateValue: unknown, data: Input): Promise<{entries: LessonEntry[]} | {conflict: string}> {
+  const date = isoDate(dateValue), {id, ...value} = lessonEntries([data])[0], before = typeof data.before === 'string' ? data.before.trim() : '';
+  await touch(uid);
+  const ref = lessons(uid).doc(date);
+  return db().runTransaction(async tx => {
+    const entries = ((await tx.get(ref)).data()?.entries ?? []) as LessonEntry[];
+    const old = id ? entries.find(entry => entry.id === id) : value.period ? entries.find(entry => entry.period === value.period) : undefined;
+    if ((old?.note ?? '') !== before && (old?.note ?? '') !== value.note) return {conflict: old?.note ?? ''};
+    let next = entries;
+    if (old) next = value.note || old.unit ? entries.map(entry => entry === old ? {...entry, note: value.note} : entry) : entries.filter(entry => entry !== old);
+    else if (value.note) next = [...entries, {...value, id: shortId(), source: 'form' as const, pending: false}].sort((a, b) => (a.period ?? 99) - (b.period ?? 99));
+    if (next === entries) return {entries};
+    if (next.length > MAX_LESSON_ENTRIES) throw new WorkspaceError(`하루 일지는 ${MAX_LESSON_ENTRIES}줄까지 쓸 수 있어요.`);
+    if (next.length) tx.set(ref, {date, entries: next, source: 'form', updatedAt: now()}); else tx.delete(ref);
+    logWorkspaceEvent(uid, 'lesson.saved', {collection: 'lessons', id: date}, {writer: tx});
+    return {entries: next};
+  });
 }
 export async function appendLessonEntry(uid: string, date: string, entry: LessonEntryInput, source: WorkspaceSource) {
   await touch(uid);
@@ -507,16 +533,26 @@ async function exportTables(uid: string, includeSensitive: boolean) {
   const itemCsv = toCsv([['폴더', '종류', '제목', '기한', '태그', '민감', '내용', '링크', '체크리스트', '파일'], ...kept.map(item => [folderNames.get(item.folderId) ?? '', ITEM_TYPE_LABELS[item.type], item.title, item.dueAt ?? '', item.tags.join(', '), item.sensitivity === 'sensitive' ? '예' : '', item.body, item.url ?? '', item.checklist.map(row => `${row.done ? '[x]' : '[ ]'} ${row.text}`).join('\n'), item.file?.fileName ?? ''])]);
   return {calendarCsv, lessonCsv, itemCsv, kept, folderNames};
 }
+/** 교실 하루 as a table. Reasons, notes and memos can be about health or family, so they follow the 민감 항목 choice. */
+async function exportClassDays(uid: string, includeSensitive: boolean) {
+  const kept = await allDays(uid), classIds = [...new Set(kept.map(day => day.classId))];
+  const classes = new Map(await Promise.all(classIds.map(async classId => {
+    const [cls, roster] = await Promise.all([db().doc(`classes/${classId}`).get(), db().collection(`classes/${classId}/students`).select('number', 'name').get()]);
+    const students = new Map<string, DayStudent>(cls.data()?.ownerUid === uid ? roster.docs.map(doc => [doc.id, {id: doc.id, number: Number(doc.data().number) || 0, name: String(doc.data().name ?? '')}]) : []);
+    return [classId, {name: cls.data()?.ownerUid === uid ? String(cls.data()!.name ?? '') : '', students}] as const;
+  })));
+  return toCsv(exportRows(kept.map(day => ({...day, className: classes.get(day.classId)!.name, students: classes.get(day.classId)!.students})), includeSensitive));
+}
 async function exportWorkspace(uid: string, params: URLSearchParams) {
   const format = params.get('format'), includeSensitive = params.get('includeSensitive') === '1';
   if (format !== 'csv' && format !== 'zip') throw new WorkspaceError('내보내기 형식을 확인해 주세요.');
-  const tables = await exportTables(uid, includeSensitive), stamp = seoulDate(Date.now());
+  const [tables, dayCsv] = await Promise.all([exportTables(uid, includeSensitive), exportClassDays(uid, includeSensitive)]), stamp = seoulDate(Date.now());
   await audit(uid, 'workspace.export', {format, includeSensitive, items: tables.kept.length});
   await logWorkspaceEvent(uid, 'workspace.exported', {collection: 'teacherWorkspaces', id: uid});
   if (format === 'csv') {
-    const type = params.get('type') ?? 'items', csv = type === 'calendar' ? tables.calendarCsv : type === 'lessons' ? tables.lessonCsv : type === 'items' ? tables.itemCsv : null;
+    const type = params.get('type') ?? 'items', csv = type === 'calendar' ? tables.calendarCsv : type === 'lessons' ? tables.lessonCsv : type === 'items' ? tables.itemCsv : type === 'days' ? dayCsv : null;
     if (csv === null) throw new WorkspaceError('내보낼 표를 확인해 주세요.');
-    const name = {calendar: '일정', lessons: '수업일지', items: '업무항목'}[type as 'calendar' | 'lessons' | 'items'];
+    const name = {calendar: '일정', lessons: '수업일지', items: '업무항목', days: '교실하루'}[type as 'calendar' | 'lessons' | 'items' | 'days'];
     return new NextResponse(csv, {headers: {'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(`${name}-${stamp}.csv`)}`, 'Cache-Control': 'private, no-store'}});
   }
   const withFiles = tables.kept.filter(item => item.file);
@@ -527,7 +563,7 @@ async function exportWorkspace(uid: string, params: URLSearchParams) {
     const path = paths.get(item.file!.fileId);
     return path ? [stableReadUrl(path).then(url => ({name: `파일/${safeFileName(tables.folderNames.get(item.folderId) ?? '폴더')}/${safeFileName(item.title)}-${safeFileName(item.file!.fileName)}`, url, size: item.file!.size}))] : [];
   }));
-  return json({zipName: `업무공간-${stamp}.zip`, tables: {'일정.csv': tables.calendarCsv, '수업일지.csv': tables.lessonCsv, '업무항목.csv': tables.itemCsv}, attachments});
+  return json({zipName: `업무공간-${stamp}.zip`, tables: {'일정.csv': tables.calendarCsv, '수업일지.csv': tables.lessonCsv, '교실하루.csv': dayCsv, '업무항목.csv': tables.itemCsv}, attachments});
 }
 
 export async function handleWorkspace(request: Request, segments: string[]) {

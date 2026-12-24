@@ -59,7 +59,9 @@ export const NOT_ON_MAP = new Set(['users', 'platformRoles', 'featureAccess', 'r
   // The works layer (works.mjs) holds the added pictures; the picks are the teacher's own list, read where it is used.
   'classBookPicks', 'classBookDrawers', 'classBookAdded',
   // One-day timetable changes: the weekly timetable node already carries the subjects.
-  'timetableDays']);
+  'timetableDays',
+  // 교실 하루: attendance and reasons are sealed and sensitive; its lessons are on the map through the lesson log.
+  'classDays']);
 
 /**
  * ctx: {path, parts, data, look} where look has async classOwner(classId), studentNumber(classId, studentId),

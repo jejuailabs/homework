@@ -8,6 +8,7 @@ import {WORKSPACE_TABS, type WorkspaceTab} from './nav';
 import WorkspaceTop, {useWorkspaceAvailable} from './top';
 import {LessonsTab} from './lessons';
 import {TimetableTab} from './timetable';
+import {ClassDayTab} from '@/modules/class-day/day';
 import './styles.css';
 
 type Tab = WorkspaceTab;
@@ -25,6 +26,7 @@ export default function TeacherWorkspace() {
       {tab === 'home' && <HomeTab onPick={choose}/>}
       {tab === 'calendar' && <CalendarTab/>}
       {tab === 'timetable' && <TimetableTab onLessons={() => choose('lessons')}/>}
+      {tab === 'day' && <ClassDayTab/>}
       {tab === 'lessons' && <LessonsTab/>}
       {tab === 'folders' && <FoldersTab/>}
     </>}

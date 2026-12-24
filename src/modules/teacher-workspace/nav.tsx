@@ -1,7 +1,7 @@
 'use client';
 import {useEffect, useState} from 'react';
 import Link from 'next/link';
-import {BookUser, CalendarDays, ClipboardList, FileStack, FolderTree, GraduationCap, LayoutDashboard, Lock, NotebookPen, Paperclip, Table} from 'lucide-react';
+import {BookUser, CalendarDays, ClipboardCheck, ClipboardList, FileStack, FolderTree, GraduationCap, LayoutDashboard, Lock, NotebookPen, Paperclip, Table} from 'lucide-react';
 import './styles.css';
 
 /** Sections inside the workspace page. They switch in place and are addressed by #hash from other pages. */
@@ -9,6 +9,7 @@ export const WORKSPACE_TABS = [
   {id: 'home', label: '홈', icon: LayoutDashboard},
   {id: 'calendar', label: '일정', icon: CalendarDays},
   {id: 'timetable', label: '시간표', icon: Table},
+  {id: 'day', label: '교실 하루', icon: ClipboardCheck},
   {id: 'lessons', label: '수업 일지', icon: NotebookPen},
   {id: 'folders', label: '업무 폴더', icon: FolderTree},
 ] as const;
