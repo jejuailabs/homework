@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {addDays, assertFolderPlacement, calendarInput, calendarWindow, eventDates, eventSummary, folderInput, importPreview, isoDate, itemInput, itemMatches, ledger, lessonEntries, mergeLessonEntries, overlaps, parseCalendarCsv, parseCsv, parseIcs, parseInstant, parseLessonLine, parseTimetableText, rangeInput, safeFileName, seoulDate, tagsInput, timetableSlots, toCsv, weekDates, weekKeyOf, workspaceAllowed, workspaceFileInput, workspaceFileMime, zonedToUtc, MAX_IMPORT} from './policy';
+import {dayPatchInput, parseDayText, addDays, assertFolderPlacement, calendarInput, calendarWindow, eventDates, eventSummary, folderInput, importPreview, isoDate, itemInput, itemMatches, ledger, lessonEntries, mergeLessonEntries, overlaps, parseCalendarCsv, parseCsv, parseIcs, parseInstant, parseLessonLine, parseTimetableText, rangeInput, safeFileName, seoulDate, tagsInput, timetableSlots, toCsv, weekDates, weekKeyOf, workspaceAllowed, workspaceFileInput, workspaceFileMime, zonedToUtc, MAX_IMPORT} from './policy';
 
 // Dates: Asia/Seoul is UTC+9 all year.
 assert.equal(isoDate('2026-11-05'), '2026-11-05');
@@ -164,3 +164,16 @@ assert.deepEqual(parseTimetableText('월요일 3교시: 체육(체육관)\n금 6
 assert.throws(() => parseTimetableText('월8 국어'), /1~7교시/);
 // A pasted grid with a weekday header still reads as a grid.
 assert.deepEqual(parseTimetableText('월\t화\n국어\t수학'), [{day: 1, period: 1, subject: '국어'}, {day: 2, period: 1, subject: '수학'}]);
+
+// 오늘만 시간표 input
+assert.deepEqual(dayPatchInput({cells: [{period: 3, text: ' 체육(강당) ', note: '보결'}, {period: 5, text: ''}, {period: 6, text: '음악', classId: null}], restore: [1]}), {cells: [{period: 3, subject: '체육', room: '강당', note: '보결'}, {period: 5, subject: ''}, {period: 6, subject: '음악', classId: null}], restore: [1]});
+assert.throws(() => dayPatchInput({}), /골라/);
+assert.throws(() => dayPatchInput({cells: [{period: 8, text: '국어'}]}), /1~7교시/);
+assert.throws(() => dayPatchInput({cells: [{period: '3', text: '국어'}]}), /1~7교시/);
+assert.throws(() => dayPatchInput({cells: [{period: 1, text: '국어'}], restore: [1]}), /두 번/);
+assert.throws(() => dayPatchInput({cells: [{period: 1, text: '국어', note: '가'.repeat(61)}]}), /60자/);
+assert.deepEqual(parseDayText('3교시 체육(강당, 1층), 5 없음, 2교시 원래대로'), {cells: [{period: 3, text: '체육(강당, 1층)'}, {period: 5, text: ''}], restore: [2]});
+assert.deepEqual(parseDayText('1교시: 수학\n2: 국어'), {cells: [{period: 1, text: '수학'}, {period: 2, text: '국어'}], restore: []});
+assert.throws(() => parseDayText('체육으로 바꿔'), /읽지 못했어요/);
+assert.throws(() => parseDayText('3 체육, 3 음악'), /두 번/);
+console.log('teacher workspace one-day timetable input tests passed');

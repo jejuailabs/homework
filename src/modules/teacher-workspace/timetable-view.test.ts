@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {DEFAULT_BELLS, bellsInput, bellsOrDefault, changedCells, daySlots, nowPeriod, schoolDay, subjectHue} from './timetable-view';
+import {DEFAULT_BELLS, applyDays, mergeDay, bellsInput, bellsOrDefault, changedCells, daySlots, nowPeriod, schoolDay, subjectHue} from './timetable-view';
 
 // Period times: seven rows, each after the one before.
 assert.deepEqual(bellsInput(DEFAULT_BELLS), DEFAULT_BELLS);
@@ -29,4 +29,19 @@ assert.deepEqual([...changedCells(base, base)], []);
 assert.deepEqual([...changedCells([], base)].sort(), ['1:1', '1:2', '2:1']);
 assert.deepEqual(daySlots([{day: 1, period: 3, subject: '사회'}, {day: 2, period: 1, subject: '영어'}, {day: 1, period: 1, subject: '국어'}], 1).map(slot => slot.period), [1, 3]);
 assert.deepEqual([schoolDay('2026-11-23'), schoolDay('2026-11-27'), schoolDay('2026-11-28'), schoolDay('2026-11-29')], [1, 5, 0, 0]);
+// 오늘만 시간표: a change belongs to its date, and the weekly table is never touched.
+const regular = [{day: 4, period: 1, subject: '국어', classId: 'c1'}, {day: 4, period: 2, subject: '수학'}, {day: 5, period: 1, subject: '영어'}];
+const frozen = JSON.stringify(regular);
+assert.deepEqual(applyDays(regular, [{date: '2026-12-24', cells: [{period: 1, subject: ''}, {period: 2, subject: '체육', room: '강당', note: '보결'}, {period: 6, subject: '회의'}]}]), [
+  {day: 4, period: 2, subject: '체육', room: '강당', once: true, note: '보결'}, {day: 4, period: 6, subject: '회의', once: true}, {day: 5, period: 1, subject: '영어'},
+]);
+assert.equal(JSON.stringify(regular), frozen);
+assert.deepEqual(applyDays(regular, []), regular);
+assert.deepEqual(applyDays(regular, [{date: '2026-12-26', cells: [{period: 1, subject: '보결'}]}]), regular, 'a weekend date changes nothing');
+const thursday = daySlots(regular, 4);
+assert.deepEqual(mergeDay([], {cells: [{period: 1, subject: '체육'}], restore: []}, thursday), [{period: 1, subject: '체육', classId: 'c1'}], 'the class of the replaced lesson is kept');
+assert.deepEqual(mergeDay([], {cells: [{period: 1, subject: '수학', classId: null}, {period: 2, subject: '국어', classId: 'c1'}], restore: []}, thursday), [{period: 1, subject: '수학'}, {period: 2, subject: '국어', classId: 'c1'}], 'a swap carries the class with the lesson');
+assert.deepEqual(mergeDay([{period: 2, subject: '체육'}], {cells: [{period: 1, subject: ''}], restore: []}, thursday), [{period: 1, subject: ''}, {period: 2, subject: '체육'}], 'other periods stay as they were');
+assert.deepEqual(mergeDay([{period: 1, subject: ''}, {period: 2, subject: '체육'}], {cells: [{period: 2, subject: '수학'}], restore: [1]}, thursday), [], 'back to the usual lesson leaves nothing stored');
+assert.deepEqual(mergeDay([], {cells: [{period: 7, subject: ''}], restore: []}, thursday), [], 'an empty period stays empty');
 console.log('teacher workspace timetable view tests passed');

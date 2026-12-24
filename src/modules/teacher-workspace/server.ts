@@ -1,5 +1,5 @@
 import 'server-only';
-import {bellsInput, bellsOrDefault} from './timetable-view';
+import {applyDays, bellsInput, bellsOrDefault, daySlots, mergeDay, schoolDay} from './timetable-view';
 import {randomBytes} from 'node:crypto';
 import {NextResponse} from 'next/server';
 import {Timestamp} from 'firebase-admin/firestore';
@@ -13,15 +13,15 @@ import {FILE_CACHE_CONTROL} from '@/lib/storage-cache';
 import {NotebookError} from '@/modules/teacher-notebook/policy';
 import {logWorkspaceEvent} from './event-log';
 import {
-  DEFAULT_RETENTION_DAYS, MAX_FOLDERS, MAX_LESSON_ENTRIES, WorkspaceError, assertFolderPlacement, calendarInput, calendarWindow, eventDates, folderInput,
+  DEFAULT_RETENTION_DAYS, MAX_FOLDERS, MAX_LESSON_ENTRIES, WorkspaceError, assertFolderPlacement, calendarInput, calendarWindow, dayPatchInput, eventDates, folderInput,
   importPreview, isoDate, itemInput, itemMatches, ledger, lessonEntries, mergeLessonEntries, overlaps, parseLessonLine, parseTimetableText, rangeInput,
-  safeFileName, safeId, seoulDate, sortEvents, sourcePending, timetableSlots, toCsv, weekKey, workspaceAllowed, workspaceFileInput,
+  safeFileName, safeId, seoulDate, sortEvents, sourcePending, timetableSlots, toCsv, weekDates, weekKey, workspaceAllowed, workspaceFileInput,
   type CalendarInput, type ItemInput, type LessonEntryInput,
 } from './policy';
 import {openItemBody, sealItemBody} from './vault';
 import {
   CALENDAR_KINDS, CALENDAR_KIND_LABELS, FOLDER_KINDS, ITEM_TYPE_LABELS,
-  type CalendarEvent, type CalendarKind, type FolderKind, type LessonDay, type LessonEntry, type Timetable, type WorkFolder, type WorkItem, type WorkItemSummary, type WorkspaceSource,
+  type CalendarEvent, type CalendarKind, type FolderKind, type LessonDay, type LessonEntry, type Timetable, type TimetableDay, type TimetableSlot, type WorkFolder, type WorkItem, type WorkItemSummary, type WorkspaceSource,
 } from './types';
 
 type Input = Record<string, unknown>;
@@ -31,6 +31,7 @@ const now = () => new Date().toISOString();
 const space = (uid: string) => db().doc(`teacherWorkspaces/${uid}`);
 const calendar = (uid: string) => space(uid).collection('calendar');
 const timetables = (uid: string) => space(uid).collection('timetable');
+const timetableDays = (uid: string) => space(uid).collection('timetableDays');
 const lessons = (uid: string) => space(uid).collection('lessons');
 const folders = (uid: string) => space(uid).collection('folders');
 const items = (uid: string) => space(uid).collection('items');
@@ -177,12 +178,45 @@ async function importCalendar(uid: string, data: Input) {
 }
 
 // ---- Timetable ----
-export async function getTimetable(uid: string, value: unknown): Promise<Timetable> {
-  const key = weekKey(value), doc = await timetables(uid).doc(key).get();
-  if (doc.exists) {const data = doc.data()!; return {weekKey: key, slots: data.slots ?? [], source: data.source ?? 'form', inheritedFrom: null, updatedAt: data.updatedAt ?? null};}
+type WeekTable = {regular: TimetableSlot[]; source: WorkspaceSource | null; inheritedFrom: string | null; updatedAt: string | null};
+async function weekTable(uid: string, key: string): Promise<WeekTable> {
+  const doc = await timetables(uid).doc(key).get();
+  if (doc.exists) {const data = doc.data()!; return {regular: data.slots ?? [], source: data.source ?? 'form', inheritedFrom: null, updatedAt: data.updatedAt ?? null};}
   // Most weeks repeat: fall back to the latest earlier week.
   const previous = (await timetables(uid).where('weekKey', '<', key).orderBy('weekKey', 'desc').limit(1).get()).docs[0];
-  return {weekKey: key, slots: previous?.data().slots ?? [], source: previous ? previous.data().source ?? 'form' : null, inheritedFrom: previous?.id ?? null, updatedAt: null};
+  return {regular: previous?.data().slots ?? [], source: previous ? previous.data().source ?? 'form' : null, inheritedFrom: previous?.id ?? null, updatedAt: null};
+}
+/** The week as taught. One-day changes live in their own collection by date, so they never reach the weekly table or a later week. */
+export async function getTimetable(uid: string, value: unknown): Promise<Timetable> {
+  const key = weekKey(value), [table, changed] = await Promise.all([weekTable(uid, key), timetableDays(uid).where('weekKey', '==', key).get()]);
+  const days: TimetableDay[] = changed.docs.map(doc => ({date: doc.id, cells: doc.data().cells ?? []})).sort((a, b) => a.date.localeCompare(b.date));
+  return {weekKey: key, ...table, slots: applyDays(table.regular, days), days};
+}
+/** The Monday-to-Friday date a one-day change is for. It must sit in the week named in the path. */
+function changedDate(key: string, value: unknown) {
+  const date = isoDate(value);
+  if (!weekDates(key).includes(date)) throw new WorkspaceError('날짜와 주차가 맞지 않아요.');
+  if (!schoolDay(date)) throw new WorkspaceError('월요일부터 금요일까지 바꿀 수 있어요.');
+  return date;
+}
+async function saveTimetableDay(uid: string, week: unknown, dateValue: unknown, data: Input) {
+  const key = weekKey(week), date = changedDate(key, dateValue), patch = dayPatchInput(data);
+  for (const classId of new Set(patch.cells.flatMap(cell => cell.classId ? [cell.classId] : []))) await assertOwnClass(uid, classId);
+  const regular = daySlots((await weekTable(uid, key)).regular, schoolDay(date)), ref = timetableDays(uid).doc(date);
+  await touch(uid);
+  await db().runTransaction(async tx => {
+    const cells = mergeDay((await tx.get(ref)).data()?.cells ?? [], patch, regular);
+    if (cells.length) tx.set(ref, {date, weekKey: key, cells, updatedAt: now()}); else tx.delete(ref);
+    logWorkspaceEvent(uid, 'timetable.saved', {collection: 'timetableDays', id: date}, {writer: tx});
+  });
+  return getTimetable(uid, key);
+}
+async function clearTimetableDay(uid: string, week: unknown, dateValue: unknown) {
+  const key = weekKey(week), date = changedDate(key, dateValue), batch = db().batch();
+  batch.delete(timetableDays(uid).doc(date));
+  logWorkspaceEvent(uid, 'timetable.saved', {collection: 'timetableDays', id: date}, {writer: batch});
+  await batch.commit();
+  return getTimetable(uid, key);
 }
 async function saveTimetable(uid: string, value: unknown, data: Input) {
   const key = weekKey(value), slots = typeof data.text === 'string' ? parseTimetableText(data.text) : timetableSlots(data.slots);
@@ -521,6 +555,10 @@ export async function handleWorkspace(request: Request, segments: string[]) {
     if (head === 'timetable' && segments.length === 2) {
       if (method === 'GET') return json(await getTimetable(uid, id));
       if (method === 'POST') return json(await saveTimetable(uid, id, await input(request)));
+    }
+    if (head === 'timetable' && segments.length === 4 && action === 'days') {
+      if (method === 'POST') return json(await saveTimetableDay(uid, id, sub, await input(request)));
+      if (method === 'DELETE') return json(await clearTimetableDay(uid, id, sub));
     }
     if (head === 'lessons') {
       if (segments.length === 1 && method === 'GET') return json(await listLessons(uid, params.get('from'), params.get('to')));

@@ -91,7 +91,7 @@ export function HomeTab({onPick}: {onPick: (tab: WorkspaceTab) => void}) {
         {notebook?.available && <div id="wsh-todos"><Todos date={selected} onChanged={setTodos}/></div>}
         <div className="wsp-card">
           <div className="wsp-row"><h3><Table size={16}/>오늘 시간표</h3><button type="button" className="nb-link" onClick={() => onPick('timetable')}>주간 보기</button></div>
-          {!slots ? <p className="wsp-muted"><LoaderCircle className="spin" size={16}/> 불러오는 중…</p> : !slots.length ? <p className="wsp-muted">오늘 시간표가 비어 있어요.</p> : <ol className="wsh-slots">{slots.map(slot => <li key={slot.period}><b>{slot.period}</b>{slot.subject}{slot.room && <small>{slot.room}</small>}</li>)}</ol>}
+          {!slots ? <p className="wsp-muted"><LoaderCircle className="spin" size={16}/> 불러오는 중…</p> : !slots.length ? <p className="wsp-muted">오늘 시간표가 비어 있어요.</p> : <ol className="wsh-slots">{slots.map(slot => <li key={slot.period}><b>{slot.period}</b>{slot.subject}{slot.room && <small>{slot.room}</small>}{slot.once && <i className="wsp-once-tag">오늘만</i>}{slot.note && <small>{slot.note}</small>}</li>)}</ol>}
         </div>
         <div className="wsp-card">
           <div className="wsp-row"><h3><ClipboardList size={16}/>곧 마감<small>업무 폴더</small></h3><button type="button" className="nb-link" onClick={() => onPick('folders')}>폴더 열기</button></div>

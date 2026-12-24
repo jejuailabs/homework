@@ -1,13 +1,13 @@
 'use client';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ArrowLeft, ArrowRight, Bell as BellIcon, BellOff, ExternalLink, Lock, LockOpen, Maximize2, Pause, Play, Plus, RotateCcw, Settings2, Shuffle, Trash2, X} from 'lucide-react';
-import {CARD_LABELS, THEMES, WIDTHS, clockLabel, dday, defaultState, draw, newCard, nowIn, parseState, periodNumber, type Card, type CardKind, type ScreenState} from './policy';
+import {CARD_LABELS, THEMES, WIDTHS, clockLabel, dday, defaultState, draw, newCard, nowIn, parseState, periodNumber, withChanges, type Card, type CardKind, type ScreenState} from './policy';
 import './styles.css';
 
 /**
  * 교실 화면. Everything lives in this browser: the layout is saved under one localStorage key and
  * mirrored to a second window (the classroom display) through a BroadcastChannel. No server is used,
- * except an optional one-time read of the teacher's own timetable.
+ * except reading the teacher's own timetable: once on request, and today's one-day changes.
  */
 const KEY = 'class-screen:v1', CHANNEL = 'class-screen';
 const DAYS = ['월', '화', '수', '목', '금'];
@@ -49,10 +49,27 @@ export default function ClassScreen({view}: {view: boolean}) {
     const key = today + moment.next.start;
     if (alerted.current !== key) {alerted.current = key; beep();}
   }, [state?.sound, moment, today]);
+  // 오늘만 시간표: only what differs today, read again on a new day and when the window comes back. It is never saved here.
+  const [once, setOnce] = useState<Record<number, string>>({});
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      if (document.visibilityState === 'hidden') return;
+      try {
+        const {call} = await import('@/modules/teacher-workspace/api'), {weekKeyOf} = await import('@/modules/teacher-workspace/shared');
+        if (!(await call<{available: boolean}>('status')).available) return;
+        const {days} = await call<{days: {date: string; cells: {period: number; subject: string}[]}[]}>(`timetable/${weekKeyOf(today)}`);
+        if (alive) setOnce(Object.fromEntries((days.find(day => day.date === today)?.cells ?? []).map(cell => [cell.period, cell.subject])));
+      } catch {}
+    };
+    setOnce({}); void load();
+    document.addEventListener('visibilitychange', load);
+    return () => {alive = false; document.removeEventListener('visibilitychange', load);};
+  }, [today]);
   if (!state || !moment) return <div className="csc csc-loading">교실 화면을 불러오는 중이에요…</div>;
 
   const theme = THEMES[state.theme] ?? THEMES.paper, scene = state.scenes.find(s => s.id === state.active) ?? state.scenes[0], editing = !view && !state.locked;
-  const todaySubjects = weekday >= 0 && weekday < 5 ? state.subjects[weekday] : [];
+  const todaySubjects = weekday >= 0 && weekday < 5 ? withChanges(state.subjects[weekday], once) : [];
   const period = periodNumber(state.bells, moment.index), subjectNow = period ? todaySubjects[period - 1] : '';
   const nextPeriod = moment.next ? periodNumber(state.bells, state.bells.indexOf(moment.next)) : 0, subjectNext = nextPeriod ? todaySubjects[nextPeriod - 1] : '';
   const setCards = (change: (cards: Card[]) => Card[]) => update(old => ({...old, scenes: old.scenes.map(s => s.id === scene.id ? {...s, cards: change(s.cards)} : s)}));
@@ -63,9 +80,9 @@ export default function ClassScreen({view}: {view: boolean}) {
   async function importTimetable() {
     try {
       const {call} = await import('@/modules/teacher-workspace/api'), {weekKeyOf} = await import('@/modules/teacher-workspace/shared');
-      const table = await call<{slots: {day: number; period: number; subject: string}[]}>(`timetable/${weekKeyOf(today)}`);
-      if (!table.slots.length) {setNote('업무 공간에 이번 주 시간표가 아직 없어요.'); return;}
-      update(old => ({...old, subjects: old.subjects.map((_, day) => {const row: string[] = []; for (const slot of table.slots) if (slot.day === day + 1 && slot.period >= 1 && slot.period <= 12) row[slot.period - 1] = slot.subject; return Array.from(row, v => v ?? '');})}));
+      const table = await call<{regular: {day: number; period: number; subject: string}[]}>(`timetable/${weekKeyOf(today)}`);
+      if (!table.regular.length) {setNote('업무 공간에 이번 주 시간표가 아직 없어요.'); return;}
+      update(old => ({...old, subjects: old.subjects.map((_, day) => {const row: string[] = []; for (const slot of table.regular) if (slot.day === day + 1 && slot.period >= 1 && slot.period <= 12) row[slot.period - 1] = slot.subject; return Array.from(row, v => v ?? '');})}));
       setNote('업무 공간의 이번 주 시간표를 가져왔어요.');
     } catch {setNote('시간표를 가져오지 못했어요. 아래 표에 직접 적어 주세요.');}
   }
