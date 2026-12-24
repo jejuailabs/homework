@@ -6,6 +6,8 @@ import {createChatEntry, notebookAvailableFor} from '@/modules/teacher-notebook/
 import {NOTEBOOK_TAGS, NOTEBOOK_TAG_LABELS, type NotebookTag} from '@/modules/teacher-notebook/types';
 import {openEnvelope, sealEnvelope, vaultKey} from '@/modules/teacher-notebook/vault';
 import {calendarInput, isoDate, itemInput, lessonEntryInput, seoulDate, weekKeyOf, type CalendarInput, type ItemInput, type LessonEntryInput} from '@/modules/teacher-workspace/policy';
+import {ATTENDANCE_LABELS, attendanceCounts} from '@/modules/class-day/policy';
+import {loadDay} from '@/modules/class-day/server';
 import {schoolDay} from '@/modules/teacher-workspace/timetable-view';
 import {appendLessonEntry, assertOwnClass, createCalendarEvent, createWorkItem, getItem, getTimetable, listCalendar, listFolders, listItems, listLessons, workspaceDisabled} from '@/modules/teacher-workspace/server';
 import {CALENDAR_KINDS, CALENDAR_KIND_LABELS, FOLDER_KINDS, FOLDER_KIND_LABELS, ITEM_TYPE_LABELS, type FolderKind} from '@/modules/teacher-workspace/types';
@@ -42,6 +44,7 @@ export const WORKSPACE_TOOLS: McpTool[] = [
   {name: 'get_timetable', scope: 'workspace:read', description: '주간 시간표(월~금, 1~7교시)를 돌려줍니다. 그 주에 저장된 표가 없으면 가장 최근 주의 표를 돌려주고 inherited_from에 표시합니다. slots는 그날만 바뀐 수업까지 반영한 실제 시간표이고, day_changes는 날짜별로 바뀐 교시(subject가 비면 수업 없음)와 원래 과목(usual)입니다.', inputSchema: {type: 'object', properties: {week_key: {type: 'string', description: 'ISO 주차, 예: 2026-W45. 없으면 이번 주'}}, additionalProperties: false}},
   {name: 'read_attachment', scope: 'workspace:read', description: `선생님이 베리 창에 붙인 파일(사진·PDF·한글·엑셀·글·녹음)을 글로 읽은 내용을 돌려줍니다. 표는 탭으로 나뉜 줄입니다. 한 번에 ${BERRY_PAGE_CHARS}자씩이며 next_offset이 있으면 offset에 넣어 이어 읽습니다. attachment_id는 대화의 "[첨부: 이름 · id]" 표시나 list_attachments에서 가져옵니다. 원본 파일은 보관돼 있고, original_link가 있으면 선생님께 [파일 이름](original_link)으로 내려받기 링크를 줄 수 있습니다.`, inputSchema: {type: 'object', properties: {attachment_id: {type: 'string'}, offset: {type: 'integer', minimum: 0}}, required: ['attachment_id'], additionalProperties: false}},
   {name: 'list_attachments', scope: 'workspace:read', description: '선생님이 최근에 붙인 파일 목록(attachment_id, 이름, 종류, 글자 수, 올린 때)을 최신순으로 돌려줍니다. 원본 파일은 보관돼 있습니다. original_link가 있으면 선생님께 [파일 이름](original_link)으로 내려받기 링크를 줄 수 있고, null이면 원본이 남아 있지 않은 예전 파일입니다.', inputSchema: {type: 'object', properties: {}, additionalProperties: false}},
+  {name: 'get_class_day', scope: 'workspace:read', description: '교실 하루: 한 학급의 하루를 한 번에 돌려줍니다. 수업과 수업 메모, 출결 인원과 출석이 아닌 학생(번호로 표시), 확인 칸별로 아직 확인하지 않은 학생, 그날 볼 과제의 안 낸 학생. 출결 사유와 업무 메모 내용은 민감 기록이라 돌려주지 않으니 화면에서 보라고 안내합니다. 출결과 확인 칸 표시는 선생님이 화면에서 합니다.', inputSchema: {type: 'object', properties: {class_id: {type: 'string', description: 'list_classes의 학급 id'}, date, reveal_names: reveal}, required: ['class_id', 'date'], additionalProperties: false}},
   {name: 'get_lesson_log', scope: 'workspace:read', description: '기간(최대 92일)의 수업 일지를 날짜별로 돌려줍니다.', inputSchema: {type: 'object', properties: {from: date, to: date, reveal_names: reveal}, required: ['from', 'to'], additionalProperties: false}},
   {name: 'search_workspace', scope: 'workspace:read', description: '업무 폴더 항목을 제목·태그·폴더 종류·기한으로 찾습니다. 본문은 돌려주지 않으며 get_work_item으로 따로 읽습니다. 민감 항목은 제외됩니다.', inputSchema: {type: 'object', properties: {query: {type: 'string', maxLength: 100}, folder_kind: {type: 'string', enum: [...FOLDER_KINDS]}, due_before: date, limit: {type: 'integer', minimum: 1, maximum: 100}}, additionalProperties: false}},
   {name: 'get_work_item', scope: 'workspace:read', description: '업무 폴더 항목 하나의 본문·체크리스트·링크를 돌려줍니다. 민감 항목은 읽을 수 없습니다.', inputSchema: {type: 'object', properties: {item_id: {type: 'string'}, reveal_names: reveal}, required: ['item_id'], additionalProperties: false}},
@@ -294,6 +297,18 @@ export async function callWorkspaceTool(name: string, args: Data, ctx: BearerCon
       const mask = table.days.length ? await masker(ctx, args) : (text: string) => text;
       const day_changes = table.days.flatMap(({date, cells}) => cells.map(cell => ({date, period: cell.period, subject: cell.subject, room: cell.room ?? null, note: cell.note ? mask(cell.note) : null, usual: table.regular.find(slot => slot.day === schoolDay(date) && slot.period === cell.period)?.subject ?? null})));
       return {week_key: table.weekKey, inherited_from: table.inheritedFrom, slots: table.slots.map(({note: _note, ...slot}) => slot), day_changes};
+    }
+    case 'get_class_day': {
+      const day = await loadDay(ctx.uid, ctx.role, safeId(args.class_id, '학급'), isoDate(args.date), {notices: false}).catch((error: {status?: number}) => {if (error?.status === 404) throw new BerryError('이 학급을 찾을 수 없어요.', 404, 'not_found'); throw error;});
+      const mask = await masker(ctx, args), label = (student: {number: number; name: string}) => studentLabel(student, ctx.scopes, args.reveal_names), {record} = day;
+      return {
+        date: day.date, class_id: day.class.id, students: day.students.length,
+        lessons: day.slots.map(slot => ({period: slot.period, subject: slot.subject, only_today: !!slot.once})), lesson_notes: day.entries.map(entry => ({period: entry.period ?? null, subject: entry.subject, unit: entry.unit ?? null, note: mask(entry.note), pending: entry.pending})),
+        attendance: {counts: attendanceCounts(record, day.students), not_present: day.students.filter(student => record.attendance[student.id]).map(student => ({student: label(student), status: ATTENDANCE_LABELS[record.attendance[student.id].status]}))},
+        checks: day.columns.map(column => ({name: mask(column.name), checked: day.students.filter(student => record.checks[column.id]?.includes(student.id)).length, not_checked: day.students.filter(student => !record.checks[column.id]?.includes(student.id)).map(label)})),
+        homework: ctx.scopes.includes('homework:read') ? day.homework.map(task => ({assignment_id: task.id, title: mask(task.title), due_today: task.dueToday, not_submitted: day.students.filter(student => task.states[student.id] === 'none').map(label)})) : [],
+        has_memo: !!record.memo, link: '/teacher/me/workspace#day',
+      };
     }
     case 'get_lesson_log': {
       const range = mcpRange(args.from, args.to), mask = await masker(ctx, args), result = await listLessons(ctx.uid, range.from, range.to);
