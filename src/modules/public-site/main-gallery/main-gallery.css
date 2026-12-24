@@ -209,8 +209,8 @@ body:has(.mg) .app-footer{max-width:none;margin:0;padding:16px 32px}
 @media(max-width:1000px){
   .mg .bg2{grid-template-columns:minmax(0,600px)}
   .mg .berryroom .in{padding:72px 0 230px}
-  .mg .berryroom .b1{left:8%;width:170px}
-  .mg .berryroom .b2{right:8%;width:140px}
+  .mg .berryroom .b1{left:8%;width:146px}
+  .mg .berryroom .b2{right:8%;width:134px}
   .mg .in{padding:64px 0 130px}
   .mg .two{flex-direction:column;align-items:stretch;gap:40px}
   .mg .desk .two{align-items:stretch}
