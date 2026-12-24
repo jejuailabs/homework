@@ -1,5 +1,6 @@
 'use client';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useRouter} from 'next/navigation';
 import dynamic from 'next/dynamic';
 import {LoaderCircle, RefreshCw} from 'lucide-react';
 import {artworkToday} from '@/lib/exhibition-metadata';
@@ -50,7 +51,7 @@ function useHallRooms(active: boolean) {
 type Props = {active: boolean; address: string; classes: {id: string; name: string}[]; startRoom: string | null; onOpen: (id: string) => void; onHome: () => void; onManage: () => void; onCreate: () => void};
 /** The teacher's 작품전시: the monthly drawers over every room they own, right on the page. */
 export default function StoneHallMain({active, address, classes, startRoom, onOpen, onHome, onManage, onCreate}: Props) {
-  const {rooms, need, error, load} = useHallRooms(active);
+  const {rooms, need, error, load} = useHallRooms(active), router = useRouter();
   const askBerry = useCallback((text: string, conditions: ArchiveFilter) => {
     const {q, tags, from, to, classId, source, hall} = conditions, params = new URLSearchParams(writeHallQuery({q, tags, from, to, classId, source}));
     params.delete('view');
@@ -60,5 +61,5 @@ export default function StoneHallMain({active, address, classes, startRoom, onOp
   }, []);
   if (!active) return null;
   if (!rooms) return <div className="ex-loading" role="status">{error ? <><p role="alert">전시실을 불러오지 못했어요.</p><button type="button" className="ex-button" onClick={() => void load()}><RefreshCw size={16}/>다시 불러오기</button><button type="button" className="ex-button" onClick={onManage}>관리 화면으로</button></> : <><LoaderCircle className="spin" size={24}/><p>전시실을 정리하고 있어요</p></>}</div>;
-  return <><StoneHall address={address} rooms={rooms} classes={classes} today={artworkToday()} assetUrl={hallAssetUrl} startRoom={startRoom} onNeed={need} onOpen={onOpen} onHome={onHome} onManage={onManage} onCreate={onCreate} onBerry={askBerry}/><BookDrawer/></>;
+  return <><StoneHall address={address} rooms={rooms} classes={classes} today={artworkToday()} assetUrl={hallAssetUrl} startRoom={startRoom} onNeed={need} onOpen={onOpen} onHome={onHome} onManage={onManage} onCreate={onCreate} onBook={() => router.push('/teacher/books')} onBerry={askBerry}/><BookDrawer/></>;
 }

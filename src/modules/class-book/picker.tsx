@@ -6,8 +6,8 @@ import AddPictures from './add-pictures';
 import type {Made, Topic, TopicWork, WorkView} from './types';
 
 const MADE: Record<Made, string> = {homework: '숙제', exhibition: '전시', added: '직접 추가'};
-const MADES: ['all' | Made, string][] = [['all', '모두'], ['homework', '숙제'], ['exhibition', '전시'], ['added', '직접 추가']];
-const SHAPES: [Shape, string][] = [['all', '모두'], ['photo', '사진'], ['video', '영상'], ['text', '글'], ['other', '기타']];
+const MADES: [Made, string][] = [['homework', '숙제'], ['exhibition', '전시'], ['added', '직접 추가']];
+const SHAPES: [Shape, string][] = [['photo', '사진'], ['video', '영상'], ['text', '글'], ['other', '기타']];
 const PAGE = 24;
 type Props = {
   url: string; topics: Topic[]; off: Set<string>; onOff: (next: Set<string>) => void; from: string; to: string; onRange: (which: 'from' | 'to', value: string) => void;
@@ -46,11 +46,11 @@ export default function Picker({url, topics, off, onOff, from, to, onRange, stud
     <div className="cbp-find">
       <label className="cbp-search"><Search size={18} aria-hidden="true"/><input type="search" value={text} maxLength={60} placeholder="제목·이름·태그 찾기 (예: 수학)" aria-label="제목, 이름, 태그로 찾기" onChange={e => setText(e.target.value)}/></label>
       {!!tags.length && <div className="cbp-chips cbp-tags" role="group" aria-label="태그"><span>태그</span><div>{tags.map(tag => <button type="button" key={tag} aria-pressed={text.trim() === '#' + tag} onClick={() => setText(text.trim() === '#' + tag ? '' : '#' + tag)}>#{tag}</button>)}</div></div>}
-      <Chips label="종류" options={SHAPES} value={shape} count={v => count(v, made)} onChange={setShape}/>
-      <Chips label="어디서 왔나요" options={MADES} value={made} count={v => count(shape, v)} onChange={setMade}/>
+      <Chips<Shape> label="종류로 보기" options={SHAPES} value={shape} count={v => count(v, made)} onChange={setShape}/>
+      <Chips<'all' | Made> label="온 곳으로 보기" options={MADES} value={made} count={v => count(shape, v)} onChange={setMade}/>
       {shape === 'video' && <p className="cbk-hint">영상은 문집에 대표 장면 한 장으로 들어가요.</p>}{shape === 'other' && <p className="cbk-hint">소리가 함께 있는 작품이에요. 문집에는 사진만 들어가요.</p>}{shape === 'text' && <p className="cbk-hint">사진과 함께 쓴 글이 있는 작품이에요.</p>}
     </div>
-    <div className="cbp-bulk"><p><b>{narrowed ? '찾은 것' : '전체'} {list.length}개 제목</b> · 작품 {shown.length.toLocaleString()}점 중 {inside.toLocaleString()}점 {drawer ? '담았어요' : '넣어요'}</p>
+    <div className="cbp-bulk"><label className="cbp-all"><Box all={!!shown.length && inside === shown.length} some={inside > 0} label={`${narrowed ? '찾은 작품' : '작품'} 모두 ${drawer ? '담기' : '넣기'}`} onChange={include => put(shown, include)}/><span><b>{inside.toLocaleString()}점 {drawer ? '담았어요' : '넣어요'}</b><small>{narrowed ? '찾은 ' : ''}{shown.length.toLocaleString()}점 중{inside < shown.length && ` · ${(shown.length - inside).toLocaleString()}점은 빠져요`}</small></span></label>
       <div><button type="button" className="cbk-button" disabled={!shown.length || inside === shown.length} onClick={() => put(shown, true)}>{(narrowed ? '찾은 것 ' : '') + (drawer ? '모두 담기' : '모두 넣기')}</button><button type="button" className="cbk-button" disabled={!inside} onClick={() => put(shown, false)}>{narrowed ? '찾은 것 모두 빼기' : '모두 빼기'}</button></div></div>
     {error && <p className="cbk-error" role="alert">{error}</p>}
     {!list.length ? <p className="cbk-empty">{narrowed ? '찾는 작품이 없어요.' : '이 기간에 담을 작품이 없어요. 아래에서 사진을 직접 추가할 수 있어요.'}</p> : <ul className="cbp-topics">
@@ -61,8 +61,9 @@ export default function Picker({url, topics, off, onOff, from, to, onRange, stud
   </div>;
 }
 
+/** Narrows what the list shows. Nothing is lit until one is pressed, so it never reads as "these are chosen"; pressing it again shows everything. */
 function Chips<T extends string>({label, options, value, count, onChange}: {label: string; options: [T, string][]; value: T; count: (v: T) => number; onChange: (v: T) => void}) {
-  return <div className="cbp-chips" role="group" aria-label={label}><span>{label}</span>{options.map(([id, name]) => <button type="button" key={id} aria-pressed={value === id} onClick={() => onChange(id)}>{name}<b>{count(id).toLocaleString()}</b></button>)}</div>;
+  return <div className="cbp-chips" role="group" aria-label={label}><span>{label}</span>{options.map(([id, name]) => <button type="button" key={id} aria-pressed={value === id} onClick={() => onChange(value === id ? 'all' as T : id)}>{name}<b>{count(id).toLocaleString()}</b>{value === id && <X size={14} aria-hidden="true"/>}</button>)}</div>;
 }
 /** A box that is also able to say "some of them". */
 function Box({all, some, label, onChange}: {all: boolean; some: boolean; label: string; onChange: (include: boolean) => void}) {
