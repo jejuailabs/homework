@@ -1,9 +1,10 @@
 'use client';
 import Link from 'next/link';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {BookOpen, Check, ChevronRight, Download, Eye, LoaderCircle, Printer, RefreshCw, Smartphone, Trash2, User, Users, WandSparkles} from 'lucide-react';
+import {Archive, BookOpen, Check, ChevronRight, Download, Eye, LoaderCircle, Printer, RefreshCw, Smartphone, Trash2, User, Users, WandSparkles} from 'lucide-react';
 import {durationLabel, offWorks, schoolYear, searchTopics, secondsLeft, toSkip} from './policy';
 import Picker from './picker';
+import {changeDrawer} from './use-drawer';
 import {sampleCover} from './print/sample-cover.mjs';
 import {TEMPLATES, type BookFileKind, type BookFormat, type BookHome, type BookInput, type BookJobView, type BookPreview, type Topic, type TopicList} from './types';
 import './styles.css';
@@ -28,34 +29,54 @@ const OLD = <p className="cbk-hint cbk-old">전에 만든 작품집을 받거나
 export default function ClassBookScreen() {
   const [state, setState] = useState<'loading' | 'ready' | 'closed'>('loading'), [classes, setClasses] = useState<ClassRow[]>([]), [classId, setClassId] = useState('');
   const [home, setHome] = useState<BookHome | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState<'' | 'preview' | 'make'>('');
-  const [input, setInput] = useState<Omit<BookInput, 'skip'>>(() => ({kind: 'class', studentId: '', template: 'gallery', ...schoolYear(today()), title: TITLES.class, teacher: '', letter: '', closing: '', formats: ['print', 'ebook']}));
+  const [input, setInput] = useState<Omit<BookInput, 'skip' | 'only'>>(() => ({kind: 'class', studentId: '', template: 'gallery', ...schoolYear(today()), title: TITLES.class, teacher: '', letter: '', closing: '', formats: ['print', 'ebook']}));
   const [shown, setShown] = useState<(BookPreview & {key: string}) | null>(null), [now, setNow] = useState(() => Date.now());
   const request = useRef({key: '', id: ''}), listTop = useRef<HTMLElement>(null), currentClass = useRef('');
   const [topics, setTopics] = useState<Topic[] | null>(null), [off, setOff] = useState<Set<string>>(new Set()), saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const set = <K extends keyof typeof input>(key: K, value: (typeof input)[K]) => setInput(v => ({...v, [key]: value}));
-  const skip = useMemo(() => toSkip(topics ?? [], off), [topics, off]);
-  const chosen = useMemo(() => searchTopics(topics ?? [], {from: input.from, to: input.to, studentId: input.studentId, shape: 'all', made: 'all', text: ''}).reduce((n, s) => n + s.works.filter(w => !off.has(w.key)).length, 0), [topics, off, input.from, input.to, input.studentId]);
-  const key = JSON.stringify([classId, input, skip]), jobs = home?.jobs ?? [], working = jobs.some(active);
+  // 문집 서랍: once something lies in it the book starts from it. `held` is what the open list shows, so a work taken out stays in sight and can go back.
+  const [drawer, setDrawer] = useState<Set<string>>(new Set()), [fromDrawer, setFromDrawer] = useState(false), [held, setHeld] = useState<Set<string> | null>(null), changing = useRef<Promise<unknown>>(Promise.resolve());
+  const listed = useMemo(() => {
+    const all = topics ?? [];
+    return !fromDrawer || !held ? all : all.map(t => ({...t, works: t.works.filter(w => held.has(w.key))})).filter(t => t.works.length);
+  }, [topics, fromDrawer, held]);
+  const out = useMemo(() => fromDrawer ? new Set((topics ?? []).flatMap(t => t.works.map(w => w.key)).filter(k => !drawer.has(k))) : off, [fromDrawer, topics, drawer, off]);
+  const picked = useMemo(() => fromDrawer ? {skip: {topics: [], works: []}, only: (topics ?? []).flatMap(t => t.works.map(w => w.key)).filter(k => drawer.has(k))} : {skip: toSkip(topics ?? [], off), only: null}, [fromDrawer, topics, drawer, off]);
+  const inDrawer = useMemo(() => (topics ?? []).reduce((n, t) => n + t.works.filter(w => drawer.has(w.key)).length, 0), [topics, drawer]);
+  const chosen = useMemo(() => searchTopics(topics ?? [], {from: input.from, to: input.to, studentId: input.studentId, shape: 'all', made: 'all', text: ''}).reduce((n, s) => n + s.works.filter(w => !out.has(w.key)).length, 0), [topics, out, input.from, input.to, input.studentId]);
+  const key = JSON.stringify([classId, input, picked]), jobs = home?.jobs ?? [], working = jobs.some(active);
   // Counted from the list, so a child who only has added pictures can be chosen too.
   const each = useMemo(() => {const n = new Map<string, number>(); for (const t of topics ?? []) for (const w of t.works) if (w.date >= input.from && w.date <= input.to) n.set(w.studentId, (n.get(w.studentId) ?? 0) + 1); return n;}, [topics, input.from, input.to]);
   const student = home?.students.find(s => s.id === input.studentId);
 
   useEffect(() => {
-    call<{classes: ClassRow[]}>(API).then(r => {setClasses(r.classes); setClassId(r.classes[0]?.id || ''); setState('ready');})
+    call<{classes: ClassRow[]}>(API).then(r => {setClasses(r.classes); const asked = new URLSearchParams(location.search).get('class'); setClassId((r.classes.find(c => c.id === asked) ?? r.classes[0])?.id || ''); setState('ready');})
       .catch(e => {setState(e.status === 404 ? 'closed' : 'ready'); if (e.status !== 404) setError(e.message);});
   }, []);
   const load = useCallback(async (id: string) => {
     currentClass.current = id; setHome(null); setTopics(null); setShown(null); setError(''); setInput(v => ({...v, studentId: ''}));
     try {
       const [data, list] = await Promise.all([call<BookHome>(`${API}/${id}`), call<TopicList>(`${API}/${id}/topics`)]);
-      if (currentClass.current === id) {setHome(data); setTopics(list.topics); setOff(offWorks(list.topics, list.skip));}
+      if (currentClass.current === id) {setHome(data); setTopics(list.topics); setOff(offWorks(list.topics, list.skip)); const mine = new Set(list.drawer); setDrawer(mine); setFromDrawer(mine.size > 0 || new URLSearchParams(location.search).has('drawer')); setHeld(mine.size ? mine : null);}
     }
     catch (e) {if (currentClass.current === id) setError((e as Error).message);}
   }, []);
   useEffect(() => {if (classId) void load(classId);}, [classId, load]);
   /** After pictures were added or deleted. What was chosen on this screen stays as it is. */
-  const reload = useCallback(async () => {const list = await call<TopicList>(`${API}/${classId}/topics`); if (currentClass.current !== classId) return; const kept = offWorks(list.topics, toSkip(topics ?? [], off)); setTopics(list.topics); setOff(kept);}, [classId, topics, off]);
+  const reload = useCallback(async () => {const list = await call<TopicList>(`${API}/${classId}/topics`); if (currentClass.current !== classId) return; const kept = offWorks(list.topics, toSkip(topics ?? [], off)); setTopics(list.topics); setOff(kept);
+    // Pictures added while the drawer is open were added for it.
+    const known = new Set((topics ?? []).flatMap(t => t.works.map(w => w.key))), fresh = fromDrawer ? list.topics.flatMap(t => t.works.map(w => w.key)).filter(k => k.startsWith('add:') && !known.has(k)) : [];
+    const next = fresh.length ? await changeDrawer(classId, {add: fresh}) : new Set(list.drawer);
+    if (currentClass.current === classId) {setDrawer(next); if (fresh.length) setHeld(h => h && new Set([...h, ...fresh]));}}, [classId, topics, off, fromDrawer]);
   const choosing = (next: Set<string>) => {
+    if (fromDrawer) {
+      const keys = (topics ?? []).flatMap(t => t.works.map(w => w.key)), add = keys.filter(k => !next.has(k) && !drawer.has(k)), remove = keys.filter(k => next.has(k) && drawer.has(k)), at = classId, before = drawer;
+      if (!add.length && !remove.length) return;
+      setDrawer(new Set([...before, ...add].filter(k => !next.has(k)))); setError('');
+      // One after another, so quick clicks cannot overtake each other.
+      changing.current = changing.current.then(() => changeDrawer(at, {add, remove})).catch(async e => {if (currentClass.current !== at) return; setError((e as Error).message); const list = await call<TopicList>(`${API}/${at}/topics`).catch(() => null); if (list && currentClass.current === at) setDrawer(new Set(list.drawer));});
+      return;
+    }
     setOff(next); clearTimeout(saving.current);
     const at = classId, value = toSkip(topics ?? [], next);
     saving.current = setTimeout(() => void call(`${API}/${at}/picks`, post({skip: value})).catch(() => {}), 700);
@@ -76,16 +97,16 @@ export default function ClassBookScreen() {
 
   const choose = (kind: BookInput['kind']) => setInput(v => ({...v, kind, studentId: '', title: v.title === TITLES[v.kind] ? TITLES[kind] : v.title}));
   const format = (name: BookFormat) => set('formats', input.formats.includes(name) ? input.formats.filter(f => f !== name) : [...input.formats, name]);
-  const missing = input.kind === 'student' && !input.studentId ? '어느 아이의 작품집인지 먼저 골라 주세요.'  : !chosen ? '문집에 넣을 작품을 골라 주세요.' : !input.title.trim() ? '책 제목을 써 주세요.' : !input.formats.length ? '인쇄용과 이북용 중 하나 이상을 골라 주세요.' : '';
+  const missing = input.kind === 'student' && !input.studentId ? '어느 아이의 작품집인지 먼저 골라 주세요.'  : !chosen ? fromDrawer ? '문집 서랍에 담을 작품을 골라 주세요.' : '문집에 넣을 작품을 골라 주세요.' : !input.title.trim() ? '책 제목을 써 주세요.' : !input.formats.length ? '인쇄용과 이북용 중 하나 이상을 골라 주세요.' : '';
 
   async function run(kind: 'preview' | 'make', work: () => Promise<void>) {
     setBusy(kind); setError('');
     try {await work();} catch (e) {setError((e as Error).message);} finally {setBusy('');}
   }
-  const showPreview = () => run('preview', async () => setShown({...await call<BookPreview>(`${API}/${classId}/preview`, post({input: {...input, skip}})), key}));
+  const showPreview = () => run('preview', async () => setShown({...await call<BookPreview>(`${API}/${classId}/preview`, post({input: {...input, ...picked}})), key}));
   const make = () => run('make', async () => {
     if (request.current.key !== key) request.current = {key, id: crypto.randomUUID()};
-    await call(`${API}/${classId}/jobs`, post({requestId: request.current.id, input: {...input, skip}}));
+    await call(`${API}/${classId}/jobs`, post({requestId: request.current.id, input: {...input, ...picked}}));
     request.current = {key: '', id: ''};
     await refresh(); setNow(Date.now());
     listTop.current?.scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -102,13 +123,18 @@ export default function ClassBookScreen() {
   return <div className="cbk">
     <header className="cbk-head"><div><h1 className="page-title">문집 만들기</h1><p className="page-description">한 해 동안 전시실에 걸린 작품을 책으로 엮어요. 인쇄용과 이북용 파일이 함께 나와요.</p></div>
       {classes.length > 1 && <label>학급<select value={classId} onChange={e => setClassId(e.target.value)}>{classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}</header>
-    <p className="cbk-notice"><BookOpen size={18}/><span><b>전시실에 걸린 작품이 먼저 모두 골라져 있어요.</b> 뺄 것만 빼면 돼요. 숙제는 숙제 화면에서 ‘전시실로 보내기’를 누르면 여기에 나와요.</span></p>
+    {!fromDrawer && <p className="cbk-notice"><BookOpen size={18}/><span><b>전시실에 걸린 작품이 먼저 모두 골라져 있어요.</b> 뺄 것만 빼면 돼요. 숙제는 숙제 화면에서 ‘전시실로 보내기’를 누르면 여기에 나와요.</span></p>}
     {error && <p className="cbk-error" role="alert">{error}</p>}
     {!classes.length ? <p className="cbk-empty">먼저 학급을 만들어 주세요.</p> : !home || !topics ? !error && <p className="cbk-status" role="status"><LoaderCircle className="spin" size={20}/>작품을 세고 있어요</p> : <>
       {!!jobs.length && <section className="cbk-jobs" ref={listTop} aria-label="내 문집"><h2>내 문집</h2>
         {working && <p className="cbk-hint">창을 닫거나 컴퓨터를 꺼도 계속 만들어져요. 나중에 이 화면에서 받으면 돼요.</p>}
         {jobs.map(job => <Job key={job.id} job={job} now={now} onDownload={file => void download(job, file)} onRetry={() => void act(() => call(`${API}/${classId}/jobs/${job.id}/retry`, post()))} onRemove={() => remove(job)}/>)}
         <p className="cbk-hint">완성된 문집은 {home.keepDays}일 동안 보관해요. 받은 파일은 계속 쓸 수 있어요.</p></section>}
+
+      {fromDrawer && inDrawer > 0 && <section className="cbk-ready" aria-label="문집 서랍"><Archive size={26}/><div><h2>문집 서랍에 {inDrawer.toLocaleString()}점이 담겨 있어요</h2>
+        <p>{TEMPLATES.find(t => t.id === input.template)?.name} 디자인 · {input.kind === 'class' ? '우리 반 문집' : `${student?.name ?? '아이'} 작품집`} · {input.formats.map(f => f === 'print' ? '인쇄용' : '이북용').join('·') || '파일 종류를 골라 주세요'}. 아래에서 바꿀 수 있어요.</p>
+        {chosen < inDrawer && <p>기간이나 아이에 맞는 {chosen.toLocaleString()}점이 들어가요.</p>}</div>
+        <button type="button" className="cbk-button is-main" disabled={!!busy || !!missing || !home.ready} onClick={() => void make()}>{busy === 'make' ? <LoaderCircle className="spin" size={18}/> : <BookOpen size={18}/>}{busy === 'make' ? '작품을 모으는 중' : '이대로 문집 만들기'}</button></section>}
 
       <section className="cbk-step"><h2><i>1</i>어떤 책을 만들까요?</h2>
         <div className="cbk-kinds">
@@ -119,7 +145,12 @@ export default function ClassBookScreen() {
       </section>
 
       <section className="cbk-step"><h2><i>2</i>넣을 작품을 골라요<small className="cbk-chosen">{chosen.toLocaleString()}점 골랐어요</small></h2>
-        <Picker key={classId} url={`${API}/${classId}`} topics={topics} off={off} onOff={choosing} from={input.from} to={input.to} onRange={set} studentId={input.studentId} students={home.students} call={call} onReload={reload}/>
+        <div className="cbk-from" role="group" aria-label="어디서 고를까요">
+          <button type="button" aria-pressed={fromDrawer} onClick={() => {setFromDrawer(true); setHeld(drawer.size ? drawer : null);}}><Archive size={18}/><span><b>문집 서랍에서</b><small>담아 둔 {inDrawer.toLocaleString()}점만</small></span></button>
+          <button type="button" aria-pressed={!fromDrawer} onClick={() => setFromDrawer(false)}><BookOpen size={18}/><span><b>전시 작품 모두에서</b><small>뺄 것만 빼기</small></span></button>
+        </div>
+        {fromDrawer && <p className="cbk-hint">{held ? <>체크를 풀면 서랍에서 빠져요. 전시실 작품은 그대로 남아요. <button type="button" className="cbk-link" onClick={() => setHeld(null)}>전시 작품에서 더 담기</button></> : <>담을 작품에 체크해 주세요. 바로 서랍에 담겨요.{drawer.size > 0 && <> <button type="button" className="cbk-link" onClick={() => setHeld(drawer)}>담은 것만 보기</button></>}</>}</p>}
+        <Picker key={classId} url={`${API}/${classId}`} drawer={fromDrawer} topics={listed} off={out} onOff={choosing} from={input.from} to={input.to} onRange={set} studentId={input.studentId} students={home.students} call={call} onReload={reload}/>
       </section>
 
       {!!home.works && <Link className="cbk-entry cbk-tidy" href={`/teacher/books/photos?class=${encodeURIComponent(classId)}`}><WandSparkles size={22}/><span><strong>사진 다듬기</strong><small>책상이 보이거나 비뚤고 뿌연 사진을 문집에 넣기 전에 고쳐요</small></span><ChevronRight size={18}/></Link>}

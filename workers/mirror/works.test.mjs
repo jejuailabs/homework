@@ -12,7 +12,7 @@ function load(file, imports = {}) {
   new Function('require', 'module', 'exports', code)(name => imports[name] ?? {}, module, module.exports);
   return module.exports;
 }
-const {findWorks, mapState} = load('find.ts', {'./policy': load('policy.ts')});
+const {findWorks, listWorks, mapState} = load('find.ts', {'./policy': load('policy.ts')});
 const room = (title, more = {}) => ({ownerUid: 't1', classId: 'c1', status: 'open', title, createdAt: '2026-05-02T00:00:00Z', ...more});
 const art = (title, studentId, more = {}) => ({classId: 'c1', status: 'approved', displayPath: 'x', title, studentId, createdAt: '2026-05-02T00:00:00Z', ...more});
 const from = assignmentId => ({source: {assignmentId}});
@@ -72,4 +72,9 @@ test('a work the map has not caught up with is counted, not passed over', async 
 test('an older version never replaces a newer row, and repeating changes nothing', async () => {
   const f = await open(); await f.all(); const before = JSON.stringify(await f.sql.unsafe('select id, title, seen from ourclass.ontology_works order by id')); await f.all(); assert.equal(JSON.stringify(await f.sql.unsafe('select id, title, seen from ourclass.ontology_works order by id')), before);
   await f.pg.query(`update ourclass.docs set fs_update = '000000000', data = data || '{"title":"옛것"}' where path = 'exhibitions/r1/artworks/a1'`); await applyWorks(f.sql, ['exhibitions/r1/artworks/a1']); assert.equal((await f.find({words: ['옛것']})).works.length, 0);
+});
+test('the teacher’s list has every work with its name and hashtags', async () => {
+  const f = await open({...BASE, 'exhibitions/r2/artworks/b2': art('모둠 벽화', '', {artistName: '우리 모둠'})}); await f.all(); const {works, map} = await listWorks(f.sql, {uid: 't1', classId: 'c1'}), one = key => works.find(w => w.key === key);
+  assert.deepEqual(works.map(w => w.key).sort(), ['add:n1', 'r1:a1', 'r1:a2', 'r1:a3', 'r2:b1', 'r2:b2']); assert.equal(map.complete, true);
+  assert.equal(one('r1:a1').who, '김하늘'); assert.equal(one('r2:b2').who, '우리 모둠'); assert.equal(one('add:n1').who, ''); assert.ok(one('r1:a1').tags.includes('수학')); assert.equal(one('r1:a3').hasText, true); assert.equal(one('r2:b1').kind, 'video');
 });

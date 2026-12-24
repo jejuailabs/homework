@@ -57,7 +57,7 @@ export const NOT_ON_MAP = new Set(['users', 'platformRoles', 'featureAccess', 'r
   'cardMisses', 'cardSpeaking', 'cardGameScores', 'readingQuotes', 'readingAlerts', 'pointLedger', 'todos', 'studentSummaries',
   'lessonReviewItems', 'votes', 'teacherAttachments', 'classNotices', 'classNoticeReads', 'classNoticeShares', 'classNoticeShareLinks', 'exhibitionVisits', 'exhibitionHalls', 'playRooms', 'selftest', 'learners', 'log',
   // The works layer (works.mjs) holds the added pictures; the picks are the teacher's own list, read where it is used.
-  'classBookPicks', 'classBookAdded',
+  'classBookPicks', 'classBookDrawers', 'classBookAdded',
   // One-day timetable changes: the weekly timetable node already carries the subjects.
   'timetableDays']);
 

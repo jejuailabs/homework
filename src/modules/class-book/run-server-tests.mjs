@@ -18,6 +18,7 @@ const mocks = {
   'server-only': '', '@/lib/server/admin': g + 'export const db = T.db, bucket = () => ({file: path => ({getSignedUrl: async () => ["https://signed/" + path]})}), classBookBucket = T.bucket, cloudAccessToken = async () => "token";',
   '@/lib/server/policy': g + 'export const ApiError = T.ApiError, id = v => {if (typeof v !== "string" || !/^[\\w-]{1,128}$/.test(v)) throw new ApiError(400, "id"); return v;};',
   '@/lib/server/signed-urls': 'export const stableReadUrl = async p => "https://thumb/" + p;',
+  '@/lib/exhibition-tags': 'export const autoTags = () => [], effectiveTags = () => [];', '../work-map/server': 'export const listClassWorks = async () => null;', './drawer': 'export const drawerWorks = async () => [];',
   './added': g + 'export const addedItems = async () => T.added, addedStale = async () => T.addedGone, isAdded = i => !!i.ref?.startsWith("classBookAdded/");',
   '../class-artbook/source': g + 'export const gather = async (h, s, o) => {T.asked = [s, o]; return T.works.filter(w => s.roomIds.includes(w.roomId)).filter(w => !s.studentIds.length || s.studentIds.includes(w.studentId));}, staleReasons = async (h, items) => items.map(i => T.stale.includes(i.artworkId) ? "x" : ""), overview = async () => ({students: [], rooms: []}), hash = v => v;',
 };

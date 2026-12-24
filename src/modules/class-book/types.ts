@@ -6,14 +6,18 @@ export type BookInput = {
   kind: BookKind; studentId: string; template: string; from: string; to: string;
   title: string; teacher: string; letter: string; closing: string; formats: BookFormat[];
   skip: Skip;
+  /** Only these works (the 문집 서랍); null takes everything that is not skipped. */
+  only: string[] | null;
 };
 /** What the teacher left out: whole topics (later works of the topic stay out too) and single works. */
 export type Skip = {topics: string[]; works: string[]};
 export type Made = 'homework' | 'exhibition' | 'added';
 /** One homework or one exhibition, or pictures added together. Works carry short names: there can be 2,000. */
 export type TopicWork = {key: string; title: string; who: string; studentId: string; date: string; video?: true; text?: true; sound?: true};
-export type Topic = {key: string; title: string; room: string; made: Made; date: string; works: TopicWork[]};
-export type TopicList = {topics: Topic[]; skip: Skip};
+export type Topic = {key: string; title: string; room: string; made: Made; date: string; works: TopicWork[]; tags?: string[]};
+export type TopicList = {topics: Topic[]; skip: Skip; drawer: string[]};
+/** What lies in a class's 문집 서랍, for its picture on 작품전시. */
+export type DrawerLook = {count: number; latest: WorkView[]};
 export type WorkView = {key: string; thumb: string; full: string; video: string; text: string};
 export type AddFile = {type: string; size: number; studentId: string};
 export type AddSlot = {id: string; uploadUrl: string; uploadHeaders: Record<string, string>};

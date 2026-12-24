@@ -36,8 +36,9 @@ function fixture() {
   const signed = {stableReadUrl: async p => 'signed:' + p}, admin = {db: () => db, bucket: () => bucket}, asked = [];
   const source = load('../class-artbook/source.ts', {'node:crypto': crypto, '@/lib/server/admin': admin, '@/lib/server/policy': serverPolicy, '@/lib/server/signed-urls': signed, '@/lib/exhibition-metadata': metadata, '@/lib/video-storage': {isR2Path: () => false}, './access': {}, './policy': artbookPolicy, './types': artbookTypes});
   const added = load('./added.ts', {'node:crypto': crypto, sharp: {default: sharp, __esModule: true}, '@/lib/server/admin': admin, '@/lib/server/exhibition-policy': exhibitionPolicy, '@/lib/server/policy': serverPolicy, '@/lib/server/teacher-storage': {assertTeacherStorage: async (uid, bytes) => {asked.push([uid, bytes]);}}, '@/lib/server/upload-transfer': {createUploadTransfer: async path => ({uploadUrl: 'put:' + path, uploadHeaders: {}})}, '@/lib/exhibition-metadata': metadata, '@/lib/storage-cache': {FILE_CACHE_CONTROL: 'x'}, './policy': policy});
-  const server = load('./server.ts', {'@/lib/server/admin': admin, '@/lib/server/policy': serverPolicy, '@/lib/server/signed-urls': signed, '../class-artbook/source': source, './added': added, './print/layout.mjs': layout, './print/book-html.mjs': html, './policy': policy});
-  return {data, files, asked, added, server, host: {ctx: {uid: 't1', role: 'teacher'}, classId: 'c1', className: '2반'}, other: {ctx: {uid: 't2', role: 'teacher'}, classId: 'c1', className: '2반'}};
+  const drawer = load('./drawer.ts', {'@/lib/server/admin': admin, '@/lib/server/policy': serverPolicy, './policy': policy}), map = {works: null}, tagging = load('../../lib/exhibition-tags.ts', {'./exhibition-halls': {hallOf: () => ''}});
+  const server = load('./server.ts', {'@/lib/exhibition-tags': tagging, '../work-map/server': {listClassWorks: async () => map.works}, './drawer': drawer, '@/lib/server/admin': admin, '@/lib/server/policy': serverPolicy, '@/lib/server/signed-urls': signed, '../class-artbook/source': source, './added': added, './print/layout.mjs': layout, './print/book-html.mjs': html, './policy': policy});
+  return {data, files, asked, added, server, drawer, map, host: {ctx: {uid: 't1', role: 'teacher'}, classId: 'c1', className: '2반'}, other: {ctx: {uid: 't2', role: 'teacher'}, classId: 'c1', className: '2반'}};
 }
 const input = {kind: 'class', studentId: '', template: 'gallery', from: '2026-03-01', to: '2027-02-28', title: '우리 책', teacher: '', letter: '', closing: '', formats: ['ebook']}, none = {topics: [], works: []};
 const status = code => e => e.status === code;
@@ -106,4 +107,30 @@ test('wrong files, children, titles and unfinished uploads are refused; an uploa
   f.files.set(path, Buffer.alloc(f.data.get('classBookAdded/' + slot.id).size)); await assert.rejects(f.added.finishAdded(f.host, slot.id), status(400));
   assert.equal(f.data.get('exhibitionStorage/t1').usedBytes, 100);
   f.data.get('classBookAdded/' + slot.id).createdAt = '2026-01-01T00:00:00Z'; await add(f); assert.equal(f.data.has('classBookAdded/' + slot.id), false); assert.equal(f.files.has(path), false);
+});
+
+test('the 문집 서랍 holds keys only, keeps what a teacher took out in mind, and refuses works that are not theirs', async () => {
+  const f = fixture(); await f.drawer.editDrawer(f.host, {add: ['r1:m1', 'r2:v1', 'r1:m1']});
+  assert.deepEqual(await f.drawer.drawerWorks(f.host), ['r1:m1', 'r2:v1']); assert.deepEqual(await f.drawer.drawerWorks(f.other), []);
+  assert.deepEqual((await f.drawer.editDrawer(f.host, {add: ['r1:p1'], remove: ['r1:m1']})).works, ['r2:v1', 'r1:p1']); assert.deepEqual(f.data.get('classBookDrawers/c1').out, ['r1:m1']);
+  await f.drawer.editDrawer(f.host, {add: ['r1:m1']}); assert.deepEqual(f.data.get('classBookDrawers/c1').out, []);
+  for (const add of [['x1:o1'], ['nowhere:1'], ['add:none']]) await assert.rejects(f.drawer.editDrawer(f.host, {add}), status(404));
+  await assert.rejects(f.drawer.editDrawer(f.host, {}), status(400)); for (const add of ['r1:m1', ['../x'], [1]]) await assert.rejects(f.drawer.editDrawer(f.host, {add}), policy.BookInputError);
+  assert.deepEqual((await f.drawer.drawerCounts('t1', [{id: 'c1'}, {id: 'c2'}])).map(c => c.drawer), [3, 0]); assert.deepEqual((await f.server.topicList(f.host)).drawer, ['r2:v1', 'r1:p1', 'r1:m1']);
+});
+test('a book from the drawer holds the drawer’s works that still hang, whatever was skipped, and nothing else', async () => {
+  const f = fixture(), only = ['r1:m1', 'r2:v1', 'r1:gone', 'x1:o1', 'r2:w1'];
+  assert.equal((await f.server.preview(f.host, {...input, only, skip: {topics: ['r2'], works: ['r1:m1']}})).works, 2);
+  await assert.rejects(f.server.preview(f.host, {...input, only: []}), status(400)); await assert.rejects(f.server.preview(f.host, {...input, only: 'all'}), policy.BookInputError);
+  await f.drawer.editDrawer(f.host, {add: ['r1:m1', 'r2:v1', 'r2:w1']}); const look = await f.server.drawerLook(f.host); assert.equal(look.count, 2, 'a waiting work is not counted'); assert.deepEqual(look.latest.map(v => v.key), ['r2:v1', 'r1:m1']);
+});
+test('the list off the ontology and the list off the rooms are the same list', async () => {
+  const f = fixture(), plain = await f.server.topicList(f.host), rows = plain.topics.flatMap(t => t.works.map(w => ({key: w.key, topic: t.key, topicTitle: t.title, room: t.room, title: w.title, made: t.made, kind: w.video ? 'video' : 'photo', date: w.date, studentId: w.studentId, number: 0, who: w.who, hasText: !!w.text, hasSound: !!w.sound, tags: t.tags})));
+  f.map.works = rows; assert.deepEqual(await f.server.topicList(f.host), plain);
+  assert.ok(plain.topics.find(t => t.key === 'r1~math').tags.includes('수학'));
+});
+test('search also reads hashtags, and a month is not found inside another', () => {
+  const w = key => ({key, title: 'x', who: '하늘', studentId: 's1', date: '2026-11-02'}), topics = [{key: 'a', title: '리코더 연습', room: '방', made: 'homework', date: '', works: [w('a:1')], tags: ['음악', '11월']}, {key: 'b', title: '받아쓰기', room: '방', made: 'homework', date: '', works: [w('b:1')], tags: ['국어', '1월']}];
+  const find = text => policy.searchTopics(topics, {from: '2026-01-01', to: '2027-01-01', studentId: '', shape: 'all', made: 'all', text}).map(s => s.topic.key);
+  assert.deepEqual(find('음악'), ['a']); assert.deepEqual(find('#국어'), ['b']); assert.deepEqual(find('1월'), ['b']); assert.deepEqual(find('11월 하늘'), ['a']); assert.deepEqual(find('받아 쓰기'), ['b']); assert.deepEqual(find(''), ['a', 'b']);
 });

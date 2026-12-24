@@ -24,7 +24,7 @@ async function api<T>(url: string, data?: unknown): Promise<T> {
 export default function HomeworkExhibit({assignment, students, submissions}: {assignment: {id: string; classId: string; title: string; sync?: {exhibitionId: string | null}}; students: {id: string; name: string; number: number}[]; submissions: Answer[]}) {
   const en = useLocale() === "en", linked = assignment.sync?.exhibitionId || "";
   const [open, setOpen] = useState(false), [choice, setChoice] = useState<RoomChoice>({room: linked || "new", theme: DEFAULT_HALL}), [title, setTitle] = useState(assignment.title.slice(0, 120));
-  const [picked, setPicked] = useState<string[]>([]), [withText, setWithText] = useState(true), [sent, setSent] = useState<number | null>(null), [error, setError] = useState("");
+  const [picked, setPicked] = useState<string[]>([]), [withText, setWithText] = useState(true), [withDrawer, setWithDrawer] = useState(false), [put, setPut] = useState(0), [sent, setSent] = useState<number | null>(null), [error, setError] = useState("");
   const [result, setResult] = useState<{room: {id: string; title: string}; outcomes: Record<string, Outcome>} | null>(null);
   const roomList = useClassRooms(assignment.classId, open), roomId = choice.room;
   const requestId = useRef(crypto.randomUUID()), busy = sent !== null;
@@ -38,15 +38,16 @@ export default function HomeworkExhibit({assignment, students, submissions}: {as
 
   async function send() {
     if (busy || !picked.length) return;
-    setSent(0); setError(""); setResult(null);
+    setSent(0); setError(""); setResult(null); setPut(0);
     const queue = sendable.filter(row => picked.includes(row.answer.id)).map(row => ({id: row.answer.id, version: row.answer.attemptId})), outcomes: Record<string, Outcome> = {};
     let target = roomId === "new" ? "" : roomId;
     try {
       // Small batches: every picture is redrawn for the room, and the count moves as they finish.
       for (let start = 0; start < queue.length; start += BATCH) {
         const batch = queue.slice(start, start + BATCH);
-        const done = await api<{exhibition: {id: string; title: string}; results: {id: string; outcome: Outcome}[]}>(`/api/assignments/${encodeURIComponent(assignment.id)}/exhibit`, {submissions: batch, includeText: withText, ...(target ? {exhibitionId: target} : {newRoom: {title: title.trim(), theme: choice.theme, requestId: requestId.current}})});
+        const done = await api<{exhibition: {id: string; title: string}; results: {id: string; outcome: Outcome}[]; drawer?: number}>(`/api/assignments/${encodeURIComponent(assignment.id)}/exhibit`, {submissions: batch, includeText: withText, ...(withDrawer ? {drawer: true} : {}), ...(target ? {exhibitionId: target} : {newRoom: {title: title.trim(), theme: choice.theme, requestId: requestId.current}})});
         if (!target) {target = done.exhibition.id; roomList.add({...done.exhibition, status: "open"}); setChoice(old => ({...old, room: target})); requestId.current = crypto.randomUUID();}
+        setPut(n => n < 0 || done.drawer === -1 ? -1 : n + (done.drawer ?? 0));
         done.results.forEach(row => {outcomes[row.id] = row.outcome;});
         setSent(Math.min(start + BATCH, queue.length)); setResult({room: done.exhibition, outcomes: {...outcomes}});
       }
@@ -80,10 +81,13 @@ export default function HomeworkExhibit({assignment, students, submissions}: {as
           </label></li>;
         })}</ul>}
         <label className="hx-check"><input type="checkbox" checked={withText} disabled={busy} onChange={event => setWithText(event.target.checked)}/>{en ? "Show what the student wrote as the caption" : "학생이 쓴 글도 작품 설명으로 넣기"}</label>
+        <label className="hx-check"><input type="checkbox" checked={withDrawer} disabled={busy} onChange={event => setWithDrawer(event.target.checked)}/>{en ? "Also put them in the class book drawer" : "문집 서랍에도 함께 담기"}</label>
         <button type="button" className="ws-button ws-button-primary" disabled={busy || !picked.length || (roomId === "new" && !title.trim())} onClick={() => void send()}>{busy ? <LoaderCircle className="ws-spin" size={16}/> : <Images size={16}/>}{busy ? (en ? `Sending ${sent}/${picked.length}` : `보내는 중 ${sent}/${picked.length}`) : en ? "Send to the exhibition" : "전시실로 보내기"}</button>
       {error && <p className="ws-form-error" role="alert">{error}</p>}
       {result && !busy && <div className="hx-result" role="status">
         <p><CheckCircle2 size={16}/>{en ? `${good} hung in "${result.room.title}"` : `"${result.room.title}"에 ${good}점을 걸었어요`} <Link href={`/teacher/exhibitions?exhibition=${encodeURIComponent(result.room.id)}`}>{en ? "Open" : "전시실 열기"}</Link></p>
+        {put > 0 && <p><CheckCircle2 size={16}/>{en ? `${put} put in the class book drawer` : `문집 서랍에 ${put}점을 담았어요`} <Link href={`/teacher/books?class=${encodeURIComponent(assignment.classId)}&drawer=1`}>{en ? "Open" : "문집 서랍 열기"}</Link></p>}
+        {put < 0 && <p>{en ? "They hang in the room, but could not be put in the class book drawer. Use 'Add to the class book' in the room." : "전시실에는 걸었지만 문집 서랍에는 담지 못했어요. 전시실에서 ‘문집에 담기’를 눌러 주세요."}</p>}
         {notes.map(([who, note]) => <p key={note}><strong>{who.join(", ")}</strong>: {note}</p>)}
       </div>}
     </div>}

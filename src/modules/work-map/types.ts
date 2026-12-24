@@ -13,6 +13,8 @@ export type WorkCondition = {
 };
 /** `key` is the class book's work key, `topic` its topic key, so a result can go straight into the book's choices. */
 export type FoundWork = {key: string; topic: string; topicTitle: string; room: string; title: string; made: 'homework' | 'exhibition' | 'added'; kind: 'photo' | 'video'; date: string; studentId: string; number: number};
+/** A work as the teacher's own list shows it. */
+export type ListedWork = FoundWork & {who: string; hasText: boolean; hasSound: boolean; tags: string[]};
 /** Whether the map holds everything the originals hold. `behind` works are missing from the map or older than their original. */
 export type MapState = {complete: boolean; originals: number; behind: number};
 export type Found = {works: FoundWork[]; total: number; map: MapState};
