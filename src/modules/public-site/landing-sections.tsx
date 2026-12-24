@@ -236,6 +236,7 @@ export default function LandingSections() {
         <nav aria-label="가이드 바로가기">
           {FEATURES.map(f => <Link key={f.guide} href={guidePath(f.guide)}>{f.tag}</Link>)}
           <Link href="/blog">블로그</Link>
+          <Link href="/privacy">개인정보처리방침</Link>
         </nav>
         <p>{SITE_NAME} (교실닷컴 · 교실.com · ourclass.co.kr · Our Classroom) — 작은 도전, 함께 자라는 하루.</p>
       </footer>

@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { auth, db } from './admin';
 import { ApiError, validSessionAuthentication, validStudentSession, viewAsMode, type Role } from './policy';
 import { createContextCache } from './context-cache';
+import { appleLoginOn, teacherSignInAllowed } from '../teacher-providers';
 
 export type Context = { uid: string; email: string | null; displayName: string | null; role: Role; studentId?: string; classId?: string; authVersion?: number; viewedBy?: string };
 export const cookieName = '__session';
@@ -41,8 +42,8 @@ export async function contextForUid(uid: string, authVersion?: unknown, sessionA
     if (!validStudentSession(authVersion, user.authVersion ?? 0)) throw new ApiError(401, '새 학생 코드로 다시 로그인해 주세요.', 'CODE_RESET');
     const student = await db().doc(`classes/${user.classId}/students/${user.studentId}`).get();
     if (!student.exists || student.data()?.authUid !== uid || student.data()?.disabled) throw new ApiError(403, '학생 코드를 선생님께 다시 확인해 주세요.');
-  } else if (!userRecord.emailVerified || !userRecord.providerData.some(p => p.providerId === 'google.com')) {
-    throw new ApiError(403, '선생님은 Google 계정으로 로그인해 주세요.', 'GOOGLE_REQUIRED');
+  } else if (!teacherSignInAllowed(userRecord.emailVerified, userRecord.providerData.map(p => p.providerId))) {
+    throw new ApiError(403, appleLoginOn() ? '선생님은 Google 또는 Apple 계정으로 로그인해 주세요.' : '선생님은 Google 계정으로 로그인해 주세요.', 'GOOGLE_REQUIRED');
   }
   return { uid, email: userRecord.email ?? null, displayName: userRecord.displayName ?? user?.displayName ?? null, role, ...(role === 'student' ? { studentId: user!.studentId, classId: user!.classId, authVersion: authVersion as number } : {}) };
 }

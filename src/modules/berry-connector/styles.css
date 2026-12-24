@@ -43,3 +43,6 @@
 .bcx-title{margin:0;font-size:20px}.bcx-fine{display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px!important;color:var(--muted,#6b746f)}.bcx-center .bcx-alert{text-align:left;width:100%;box-sizing:border-box}
 
 .bcx-all{margin-left:auto;padding:3px 9px;border:1px solid var(--border,#e6e0d6);border-radius:999px;background:none;color:var(--accent,#b64c86);font-size:11.5px;font-weight:700;cursor:pointer}
+.bcx-apple{background:#000;color:#fff;border-color:#000}
+.bcx-textlink{border:0;background:none;color:var(--muted,#6b746f);font:inherit;font-size:13px;text-decoration:underline;min-height:44px;cursor:pointer}
+.bcx-links{display:flex;justify-content:center;gap:16px;font-size:13px}.bcx-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--muted,#6b746f);text-decoration:underline}
