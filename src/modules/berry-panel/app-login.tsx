@@ -1,8 +1,8 @@
 'use client';
 import {useEffect, useState} from 'react';
-import {GoogleAuthProvider, signInWithPopup} from 'firebase/auth';
+import Link from 'next/link';
 import {LoaderCircle, ShieldAlert, Smartphone} from 'lucide-react';
-import {auth} from '@/lib/firebase-client';
+import TeacherSignIn from '@/components/teacher-sign-in';
 import '@/modules/berry-connector/styles.css';
 
 type State = 'checking' | 'signin' | 'ready' | 'unavailable' | 'invalid' | 'done';
@@ -26,16 +26,6 @@ export default function BerryAppLogin() {
     setState(status.available ? 'ready' : 'unavailable');
   }
   useEffect(() => {check().catch(() => setState('signin'));}, []);
-  async function google() {
-    setBusy(true); setError('');
-    try {
-      await signInWithPopup(auth, new GoogleAuthProvider());
-      const res = await fetch('/api/auth/session', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({idToken: await auth.currentUser?.getIdToken()})});
-      if (!res.ok) throw Error();
-      await check();
-    } catch (e) {setError(`로그인을 완료하지 못했어요. (${(e as {code?: string}).code?.replace(/^auth\//, '') ?? 'session'})`);}
-    finally {setBusy(false);}
-  }
   async function approve() {
     setBusy(true); setError('');
     const params = new URLSearchParams(window.location.search), back = params.get('return')!;
@@ -56,7 +46,7 @@ export default function BerryAppLogin() {
       {state === 'unavailable' && <p className="bcx-alert" role="alert"><ShieldAlert size={16}/>이 계정은 아직 베리를 쓸 수 없어요.</p>}
       {state === 'signin' && <>
         <p>모두의 교실 선생님 계정으로 로그인해 주세요.</p>
-        <button type="button" className="button google-button" onClick={google} disabled={busy}>{busy ? <LoaderCircle className="spin" size={16}/> : <span className="google-letter">G</span>} Google로 로그인</button>
+        <TeacherSignIn onDone={check}/>
       </>}
       {state === 'ready' && <>
         <p><b>{name || '선생님'}</b> 계정으로<br/>휴대폰의 베리 앱에 로그인할까요?</p>
@@ -65,6 +55,7 @@ export default function BerryAppLogin() {
       </>}
       {state === 'done' && <p>베리 앱으로 돌아가는 중이에요…</p>}
       {error && <p className="bcx-alert" role="alert"><ShieldAlert size={16}/>{error}</p>}
+      <nav className="bcx-links"><Link href="/privacy">개인정보처리방침</Link><Link href="/contact">문의</Link></nav>
     </section>
   </main>;
 }

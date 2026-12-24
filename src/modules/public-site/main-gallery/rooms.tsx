@@ -68,6 +68,6 @@ export default function GalleryRooms({FAQ}: {FAQ: {q: string; a: string}[]}) {
 <section className="room end" id="contact" style={{background: '#2f7658'}}>
 <div className="in" style={{textAlign: 'center'}}><h2 style={{color: '#ffffff'}}>다음 작품은 우리 반에서</h2><div className="cta"><a href="#main" style={{background: '#ffe08a', color: '#3f2e05'}}>우리 반 열기</a><a href="/contact?from=landing" style={{background: '#ffffff', color: '#24483a'}}>정식 사용·문의</a></div><img className="buddy" src={galleryArt('blue-kite')} alt="" style={{left: '6%', width: '172px'}} loading="lazy"/><img className="buddy" src={galleryArt('rasp-kite')} alt="" style={{right: '6%', width: '165px'}} loading="lazy"/></div>
 <div className="floor"></div></section>
-<footer className="mg-foot"><nav aria-label="가이드 바로가기"><Link href="/blog">블로그</Link><Link href="/try">로그인 없이 체험</Link><Link href={guidePath('student-privacy')}>개인정보 보호</Link><Link href="/contact?from=landing">정식 사용·문의</Link></nav><p>모두의 교실 (교실닷컴 · 교실.com · ourclass.co.kr · Our Classroom)</p></footer>
+<footer className="mg-foot"><nav aria-label="가이드 바로가기"><Link href="/blog">블로그</Link><Link href="/try">로그인 없이 체험</Link><Link href={guidePath('student-privacy')}>개인정보 보호</Link><Link href="/contact?from=landing">정식 사용·문의</Link><Link href="/privacy">개인정보처리방침</Link></nav><p>모두의 교실 (교실닷컴 · 교실.com · ourclass.co.kr · Our Classroom)</p></footer>
   </>;
 }
