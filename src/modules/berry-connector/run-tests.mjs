@@ -7,6 +7,7 @@ const policy = moduleUrl(compile('./policy.ts').replace("'./types'", JSON.string
 await import(moduleUrl(compile('./policy.test.ts').replace("'./policy'", JSON.stringify(policy))));
 const abilities = moduleUrl(compile('../berry-panel/abilities.ts').replace("'@/modules/berry-connector/types'", JSON.stringify(types)));
 await import(moduleUrl(compile('../berry-panel/abilities.test.ts').replace("'../berry-connector/types'", JSON.stringify(types)).replace("'./abilities'", JSON.stringify(abilities))));
+await import(moduleUrl(compile('../berry-panel/history.test.ts').replace("'./history'", JSON.stringify(moduleUrl(compile('../berry-panel/history.ts'))))));
 await import(moduleUrl(compile('../berry-panel/links.test.ts').replace("'./links'", JSON.stringify(moduleUrl(compile('../berry-panel/links.ts'))))));
 await import(moduleUrl(compile('../berry-panel/greetings.test.ts').replace("'./greetings'", JSON.stringify(moduleUrl(compile('../berry-panel/greetings.ts'))))));
 await import(moduleUrl(compile('../berry-panel/usage-meter.test.ts').replace("'./usage-meter'", JSON.stringify(moduleUrl(compile('../berry-panel/usage-meter.ts'))))));

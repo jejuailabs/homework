@@ -107,3 +107,12 @@
   .bp-tabs button{gap:2px;padding:6px 5px;font-size:11.5px}
   .bp-head .icon-button{min-width:30px;padding:6px}
 }
+
+/* 이전 대화 보기 */
+.bp-talks{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;padding:8px 12px 0}.bp-talks strong{font-size:12.5px;color:var(--muted)}
+.bp-talks button{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:0 12px;border:1px solid #d8c7ea;border-radius:12px;background:#f3ebfa;color:#6f4d8c;font-size:12.5px;font-weight:700;white-space:nowrap;cursor:pointer}.bp-talks button:disabled{opacity:.5}
+.bp-past{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;flex:none}.bp-past h3{margin:6px 2px 0;font-size:12px;font-weight:700;color:var(--muted)}
+.bp-past button{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:10px 12px;border:1px solid var(--border);border-radius:13px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer}
+.bp-past span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}.bp-past small{flex:none;color:var(--muted);font-size:11.5px}.bp-past svg{flex:none;color:var(--muted)}
+.bp-goon{flex:none;padding:8px 12px 12px}
+[data-mode=dark] .bp-talks button{border-color:#5a4770;background:#3a2d47;color:#dcc8ef}
