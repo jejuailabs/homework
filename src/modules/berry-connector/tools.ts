@@ -13,6 +13,8 @@ import {CURRICULUM_TOOLS, CURRICULUM_TOOL_NAMES, callCurriculumTool} from '@/mod
 import {curriculumAvailableFor} from '@/modules/curriculum/server';
 import {NOTICE_TOOLS, NOTICE_TOOL_NAMES, callNoticeTool} from '@/modules/class-notice/berry-tools';
 import {noticeOpenFor} from '@/modules/class-notice/access';
+import {PAPER_TOOLS, PAPER_TOOL_NAMES, callPaperTool} from '@/modules/rolling-paper/berry-tools';
+import {paperOpenFor} from '@/modules/rolling-paper/access';
 import {ASSIGNMENT_KINDS, ASSIGNMENT_ORDERS, findAssignments} from '@/lib/assignment-finder';
 import type {BearerContext, McpTool} from './types';
 
@@ -37,12 +39,13 @@ export const TOOLS: McpTool[] = [
   ...MANAGE_TOOLS,
   ...CURRICULUM_TOOLS,
   ...NOTICE_TOOLS,
+  ...PAPER_TOOLS,
 ];
 
-/** Tools this connection may see: its scopes, plus the curriculum and class notice menus only for teachers they are opened to (hidden pilots). */
+/** Tools this connection may see: its scopes, plus the curriculum, class notice and rolling paper menus only for teachers they are opened to (hidden pilots). */
 export async function visibleTools(ctx: BearerContext) {
-  const [curriculum, notice] = await Promise.all([curriculumAvailableFor(ctx.uid, ctx.role).catch(() => false), noticeOpenFor(ctx.uid, ctx.role).catch(() => false)]);
-  return TOOLS.filter(tool => toolAllowed(tool, ctx.scopes) && (curriculum || !CURRICULUM_TOOL_NAMES.has(tool.name)) && (notice || !NOTICE_TOOL_NAMES.has(tool.name)));
+  const [curriculum, notice, paper] = await Promise.all([curriculumAvailableFor(ctx.uid, ctx.role).catch(() => false), noticeOpenFor(ctx.uid, ctx.role).catch(() => false), paperOpenFor(ctx.uid, ctx.role).catch(() => false)]);
+  return TOOLS.filter(tool => toolAllowed(tool, ctx.scopes) && (curriculum || !CURRICULUM_TOOL_NAMES.has(tool.name)) && (notice || !NOTICE_TOOL_NAMES.has(tool.name)) && (paper || !PAPER_TOOL_NAMES.has(tool.name)));
 }
 
 const seoulDate = (iso: string) => new Intl.DateTimeFormat('sv-SE', {timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date(iso));
@@ -95,6 +98,7 @@ export async function callTool(name: string, args: Data, ctx: BearerContext) {
   }
   if (CURRICULUM_TOOL_NAMES.has(name)) return callCurriculumTool(name, args, ctx);
   if (NOTICE_TOOLS.includes(tool)) return callNoticeTool(name, args, ctx);
+  if (PAPER_TOOLS.includes(tool)) return callPaperTool(name, args, ctx);
   if (CLASSROOM_TOOLS.includes(tool)) return callClassroomTool(name, args, ctx);
   if (WORKSPACE_TOOLS.includes(tool) || MANAGE_TOOLS.includes(tool)) return callWorkspaceTool(name, args, ctx);
   switch (name) {

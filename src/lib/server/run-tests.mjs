@@ -127,6 +127,7 @@ await import('../../modules/class-book/run-pick-tests.mjs');
 await import('../../modules/work-map/run-tests.mjs');
 await import('../../modules/photo-tidy/run-tests.mjs');
 await import('../../modules/class-notice/run-server-tests.mjs');
+await import('../../modules/rolling-paper/run-tests.mjs');
 await import('../../modules/failure-log/run-tests.mjs');
 await import('../../modules/teacher-notebook/run-tests.mjs');
 await import('../../modules/student-log/run-tests.mjs');

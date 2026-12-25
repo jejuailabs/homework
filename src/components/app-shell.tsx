@@ -15,6 +15,7 @@ import {useVerifiedViewer} from './viewer-context';
 import MyPageLink from '@/modules/teacher-notebook/my-page-link';
 import WorkspaceNavLink from '@/modules/teacher-today/nav-link';
 import NoticeNavLink from '@/modules/class-notice/nav-link';
+import PaperNavLink from '@/modules/rolling-paper/nav-link';
 import ActivityTracker from './activity-tracker';
 import {cardsMenuVisible} from '@/lib/menu-visibility';
 import {berryAssetUrl} from '@/lib/berry-brand';
@@ -57,6 +58,7 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
         {!isStudent&&!isAdmin&&<Link href="/teacher" className={`nav-dashboard ${path==='/teacher'?'active':''}`} aria-current={path==='/teacher'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><LayoutDashboard size={18}/></span>{locale==='en'?'Home':'홈'}</Link>}
         <Link className={`nav-homework ${path===homeworkPath?'active':''}`} aria-current={path===homeworkPath?'page':undefined} href={homeworkPath}><span className="nav-pictogram" aria-hidden="true">{isAdmin?<ShieldCheck size={18}/>:<BookOpen size={18}/>}</span>{isAdmin?t('admin'):t('homework')}</Link>
         {!isStudent&&!isAdmin&&<NoticeNavLink active={path==='/teacher/notices'} label={locale==='en'?'Class notice':'알림장'}/>}
+        {!isAdmin&&<PaperNavLink href={isStudent?'/student/rolling-paper':'/teacher/rolling-paper'} active={path.endsWith('/rolling-paper')} label={locale==='en'?'Rolling paper':'롤링페이퍼'}/>}
         {!isAdmin&&<Link href={`${workspacePath}/exhibitions`} className={`nav-gallery ${path.includes('/exhibitions')?'active':''}`} aria-current={path.includes('/exhibitions')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Images size={18}/></span>{t('exhibitions')}</Link>}
         {isStudent&&<Link href="/student/my-exhibition" className={path==='/student/my-exhibition'?'active':''} aria-current={path==='/student/my-exhibition'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Images size={18}/></span>{locale==='en'?'My gallery':'나의 전시실'}</Link>}
         {!isAdmin&&<Link href={`${workspacePath}/boards`} className={`nav-boards ${path.includes('/boards')?'active':''}`} aria-current={path.includes('/boards')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><PanelsTopLeft size={18}/></span>{t('boards')}</Link>}
