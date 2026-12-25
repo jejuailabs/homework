@@ -4,6 +4,8 @@
  * everything that document contributed before (links carry `src` = the document path).
  * Invariants: students only as "학생 NN"; no body text (titles cut to 80, fixed summaries); sensitive records skipped.
  */
+import {effectiveTags} from './topic-tags.mjs';
+
 export const NODE_TYPES = ['class', 'student', 'assignment', 'exhibition', 'board', 'book', 'quiz', 'review', 'subject', 'unit', 'playground', 'point_goal',
   'card_set', 'canvas', 'poll', 'neighborhood', 'event', 'date', 'lesson', 'timetable', 'work_item', 'official_doc', 'note', 'school_event', 'guestbook', 'voice', 'artbook', 'attachment', 'concept'];
 export const RELATIONS = ['belongs_to', 'assigned_to', 'submitted', 'late', 'missed', 'reviewed', 'redo', 'made', 'shown_in', 'linked_to', 'posted', 'reading', 'finished',
@@ -25,6 +27,11 @@ const rate = answers => {
 };
 /** A rule link "weak at" when a score is under 60 (scores are 0-100). */
 const weak = (from, to, score, why) => typeof score === 'number' && score < 60 ? [e(from, 'weak_at', to, why, {score})] : [];
+/** A room's hashtags for the map, without any that hold a child's name. */
+async function safeTags(data, look) {
+  const names = data.classId && look.names ? await look.names(data.classId) : [];
+  return effectiveTags(data).filter(tag => !names.some(name => tag.includes(name.toLowerCase()))).slice(0, 5);
+}
 const classNode = c => stub(`class:${c}`, 'class', '학급');
 const dateNode = d => stub(`date:${d}`, 'date', d);
 const unitNodes = (subject, unit) => {
@@ -48,7 +55,13 @@ export const NOT_ON_MAP = new Set(['users', 'platformRoles', 'featureAccess', 'r
   'players', 'rounds', 'answers', 'settlements', 'spelling', 'daily', 'days', 'active', 'settings', 'lessonReviewUploads', 'lessonRecords', 'teacherReports', 'changes',
   'sources', 'schoolInfo', 'classArtbookOwners', 'moduleArtbookOwners', 'teacherEvents', 'workspaceFiles', 'folders', 'recordings', 'attempts', 'tests',
   'cardMisses', 'cardSpeaking', 'cardGameScores', 'readingQuotes', 'readingAlerts', 'pointLedger', 'todos', 'studentSummaries',
-  'lessonReviewItems', 'votes', 'teacherAttachments', 'classNotices', 'classNoticeReads', 'classNoticeShares', 'classNoticeShareLinks', 'rollingPaperNotes', 'exhibitionVisits', 'exhibitionHalls', 'playRooms', 'selftest', 'learners', 'log']);
+  'lessonReviewItems', 'votes', 'teacherAttachments', 'classNotices', 'classNoticeReads', 'classNoticeShares', 'classNoticeShareLinks', 'rollingPaperNotes', 'exhibitionVisits', 'exhibitionHalls', 'playRooms', 'selftest', 'learners', 'log',
+  // The works layer (works.mjs) holds the added pictures; the picks are the teacher's own list, read where it is used.
+  'classBookPicks', 'classBookDrawers', 'classBookAdded',
+  // One-day timetable changes: the weekly timetable node already carries the subjects.
+  'timetableDays',
+  // 교실 하루: attendance and reasons are sealed and sensitive; its lessons are on the map through the lesson log.
+  'classDays']);
 
 /**
  * ctx: {path, parts, data, look} where look has async classOwner(classId), studentNumber(classId, studentId),
@@ -101,9 +114,10 @@ export const RULES = {
   },
   async exhibitions({parts, data, look}) {
     if (parts.length !== 2) return null;
-    const x = `exhibition:${parts[1]}`, c = data.classId, nodes = [n(x, 'exhibition', data.title || '전시', {ref: parts[1], meta: {theme: data.theme ?? null, artworks: data.artworkCount ?? null, approved: data.approvedCount ?? null, status: data.status ?? null}})], edges = [];
+    const x = `exhibition:${parts[1]}`, c = data.classId, nodes = [n(x, 'exhibition', data.title || '전시', {ref: parts[1], meta: {theme: data.theme ?? null, artworks: data.artworkCount ?? null, approved: data.approvedCount ?? null, status: data.status ?? null, tags: await safeTags(data, look)}})], edges = [];
     if (c) {nodes.push(classNode(c)); edges.push(e(x, 'for_class', `class:${c}`, '학급 전시'));}
-    if (data.linkedAssignmentId) {nodes.push(stub(`assignment:${data.linkedAssignmentId}`, 'assignment', '숙제')); edges.push(e(`assignment:${data.linkedAssignmentId}`, 'shown_in', x, '숙제가 전시로 넘어감'));}
+    // Every homework that hangs here, not only the one the room was opened for.
+    for (const a of new Set([data.linkedAssignmentId, ...(Array.isArray(data.linkedAssignmentIds) ? data.linkedAssignmentIds : [])].filter(v => typeof v === 'string' && v))) {nodes.push(stub(`assignment:${a}`, 'assignment', '숙제')); edges.push(e(`assignment:${a}`, 'shown_in', x, '숙제가 전시로 넘어감'));}
     return {uid: data.ownerUid || await look.classOwner(c), nodes, edges};
   },
   async artworks({parts, data, look}) {
@@ -347,6 +361,14 @@ export const RULES = {
     if (parts.length !== 2 || !data.classId) return null;
     const v = `voice:${parts[1]}`;
     return {uid: data.ownerUid || await look.classOwner(data.classId), nodes: [classNode(data.classId), n(v, 'voice', data.title || '목소리 설명', {meta: {recordings: (data.recordIds ?? []).length}})], edges: [e(v, 'for_class', `class:${data.classId}`, '학급 목소리 설명')]};
+  },
+  // A child's book is titled with the child's name, so books carry a fixed label.
+  async classBooks({parts, data, look}) {
+    if (parts.length !== 2 || !data.classId) return null;
+    const b = `artbook:${parts[1]}`, child = data.kind === 'student', number = child ? await look.studentNumber(data.classId, data.studentId) : null;
+    const nodes = [classNode(data.classId), n(b, 'artbook', child ? '아이 작품집' : '학급 문집', {ref: parts[1], summary: data.status ?? null, meta: {works: data.works ?? null, createdAt: day(data.createdAt)}})], edges = [e(b, 'for_class', `class:${data.classId}`, '문집')];
+    if (Number.isInteger(number)) {const s = `student:${data.classId}:${String(number).padStart(2, '0')}`; nodes.push(stub(s, 'student', alias(number))); edges.push(e(b, 'related_to', s, '이 아이의 작품집'));}
+    return {uid: data.ownerUid || await look.classOwner(data.classId), nodes, edges};
   },
   async classArtbooks({parts, data, look}) {
     if (parts.length !== 2 || !data.classId) return null;

@@ -128,3 +128,16 @@ test('low scores become "weak at" links; good scores do not', async () => {
   const quiz = await run('classes/c1/students/s1/dailyQuizScores/2026', {grade: 3, entries: {'2026-10-27_math': {date: '2026-10-27', correct: 8}, '2026-10-28_math': {date: '2026-10-28', correct: 6}}});
   assert.equal(quiz.edges.find(edge => edge.relation === 'quiz_scored').metadata.avg_math, 7);
 });
+
+test('a room carries its hashtags without children’s names, and is linked to every homework that hangs in it', async () => {
+  const named = {...look, names: async () => ['김실명', '실명']}, {rule, parts} = ruleFor('exhibitions/e1');
+  const got = await rule({path: 'exhibitions/e1', parts, look: named, data: {classId: 'c1', ownerUid: 't1', title: '1학기 모음', linkedAssignmentId: 'a1', linkedAssignmentIds: ['a1', 'a2', null], tags: ['수학', '김실명작품', '5월']}});
+  assert.deepEqual(got.nodes[0].metadata.tags, ['수학', '5월']);
+  assert.deepEqual(got.edges.filter(edge => edge.relation === 'shown_in').map(edge => edge.from_node), ['assignment:a1', 'assignment:a2']);
+});
+test('a class book is on the map; a child’s book never carries the child’s name', async () => {
+  const child = await run('classBooks/b1', {ownerUid: 't1', classId: 'c1', kind: 'student', studentId: 's1', title: '김실명의 작품집', status: 'ready', works: 12, createdAt: '2026-12-23T00:00:00Z'});
+  assert.equal(text(child).includes('실명'), false); assert(child.edges.some(edge => edge.to_node === 'student:c1:07')); assert.equal(child.nodes[1].node_type, 'artbook');
+  assert.equal((await run('classBooks/b2', {ownerUid: 't1', classId: 'c1', kind: 'class', title: '우리 책'})).nodes[1].label_masked, '학급 문집');
+  for (const path of ['classBookPicks/c1', 'classBookAdded/n1']) assert.equal(ruleFor(path).unmapped, undefined);
+});

@@ -5,7 +5,8 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {ArrowLeft, ChevronLeft, ChevronRight, DoorOpen, Eye, Images, LocateFixed, Presentation, X} from "lucide-react";
 import ExhibitionScreen from "./exhibition-screen";
 import WorldJoystick from "./world-joystick";
-import {SPACE_THEME_TEXT, spaceCatUrl, spaceThemeImages, type SpaceTheme} from "@/lib/space-exhibition/themes";
+import {SPACE_THEME_TEXT, spaceCatUrl, spaceThemeImages} from "@/lib/space-exhibition/themes";
+import {isStoneTheme, STONE_THEME_TEXT, stonePhotoUrls, type WalkTheme} from "@/lib/stone-exhibition/themes";
 import catRects from "@/lib/space-exhibition/cat-rects.json";
 import type {WorldArtwork} from "./exhibition-world";
 import "@/styles/space-exhibition.css";
@@ -21,7 +22,7 @@ type RuntimeState = {
 };
 
 export type SpaceExhibitionWorldProps = {
-  theme: SpaceTheme;
+  theme: WalkTheme;
   roomTitle?: string;
   artworks: WorldArtwork[];
   locale?: string;
@@ -34,7 +35,7 @@ export type SpaceExhibitionWorldProps = {
   startInside?: boolean;
 };
 
-/** Space-mode exhibition: the 3D runtime and Three.js load only when a space room opens. */
+/** Space museum and 돌담 너머 미술관 rooms: the 3D runtime and Three.js load only when such a room opens. */
 export default function SpaceExhibitionWorld(props: SpaceExhibitionWorldProps) {
   const {theme, roomTitle, artworks, locale = "ko", paused = false} = props;
   const walkerUrl = walkerModelUrl(props.companion?.pet);
@@ -44,7 +45,7 @@ export default function SpaceExhibitionWorld(props: SpaceExhibitionWorldProps) {
   const [state, setState] = useState<RuntimeState | null>(null), [error, setError] = useState(false), [listOpen, setListOpen] = useState(false), [screen, setScreen] = useState({signal: 0, start: 0}), [screenOpen, setScreenOpen] = useState(false);
   const works = artworks.filter(work => work.url || work.thumbnailUrl);
   const worksKey = JSON.stringify(works.map(work => [work.id, work.title, work.url, work.thumbnailUrl, work.width, work.height, work.artistName || work.studentName || ""]));
-  const text = SPACE_THEME_TEXT[theme];
+  const text = isStoneTheme(theme) ? STONE_THEME_TEXT : SPACE_THEME_TEXT[theme];
 
   useEffect(() => { callbacks.current = props; });
   useEffect(() => { pausedRef.current = paused || listOpen || screenOpen; runtime.current?.refresh(); }, [paused, listOpen, screenOpen]);
@@ -55,11 +56,17 @@ export default function SpaceExhibitionWorld(props: SpaceExhibitionWorldProps) {
     let cancelled = false;
     setError(false); setState(null);
     const list = JSON.parse(worksKey) as [string, string, string | undefined, string | undefined, number | undefined, number | undefined, string][];
-    void Promise.all([import("three"), import("@/lib/space-exhibition/runtime.js")]).then(([T, module]) => {
+    // 돌담: its photographs load first, because the scene is shaped from them.
+    const loadKit = async () => {
+      if (!isStoneTheme(theme)) return null;
+      const {createStoneKit, loadStonePhotos} = await import("@/lib/stone-exhibition/kit.js");
+      return createStoneKit(await loadStonePhotos(stonePhotoUrls(), `돌담 너머 미술관 BEYOND THE STONE WALL Beyond the Stone Wall ${callbacks.current.roomTitle || ""}`), {english, roomTitle: callbacks.current.roomTitle});
+    };
+    void Promise.all([import("three"), import("@/lib/space-exhibition/runtime.js"), loadKit()]).then(([T, module, kit]) => {
       if (cancelled) return;
       runtime.current = module.createSpaceRuntime({
-        T, host, theme, english,
-        images: spaceThemeImages(theme),
+        T, host, theme, english, kit,
+        images: isStoneTheme(theme) ? {} : spaceThemeImages(theme),
         cat: {url: spaceCatUrl(), rects: catRects}, walkerUrl,
         artworks: list.map(([id, title, url, thumbnailUrl, width, height, artist]) => ({id, title, artist, image: thumbnailUrl || url || "", hero: url || thumbnailUrl || "", width, height})),
         isActive: () => {
@@ -116,7 +123,7 @@ export default function SpaceExhibitionWorld(props: SpaceExhibitionWorldProps) {
       <button type="button" onClick={() => runtime.current?.turn(1)} aria-label={english ? "Look right" : "오른쪽 보기"} title={english ? "Look right" : "오른쪽 보기"}><ChevronRight size={18}/></button>
       <button type="button" className="sx-view-home" onClick={() => runtime.current?.reset()} aria-label={english ? "Back to start" : "처음 위치로"} title={english ? "Back to start" : "처음 위치로"}><LocateFixed size={16}/></button>
     </div>
-    {(!state || state.loading) && !failed && <p className="sx-glass sx-status" role="status">{english ? "Opening the space gallery…" : "우주 전시실을 여는 중…"}</p>}
+    {(!state || state.loading) && !failed && <p className="sx-glass sx-status" role="status">{isStoneTheme(theme) ? (english ? "Opening the gallery…" : "전시실을 여는 중…") : english ? "Opening the space gallery…" : "우주 전시실을 여는 중…"}</p>}
     {failed && <p className="sx-glass sx-status" role="alert">{english ? "This device cannot show the 3D gallery. Use the grid view instead." : "이 기기에서는 3D 전시를 열 수 없어요. 목록 보기로 감상해 주세요."}</p>}
     {stage === "gallery" && !works.length && state && <p className="sx-glass sx-status">{english ? "No works are on display yet." : "아직 전시된 작품이 없어요."}</p>}
     {listOpen && <div className="sx-list" role="dialog" aria-modal="true" aria-label={english ? "Works" : "작품 목록"} onKeyDown={event => {if (event.key === "Escape") setListOpen(false);}}>

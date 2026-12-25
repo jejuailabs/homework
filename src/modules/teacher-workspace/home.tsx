@@ -7,6 +7,7 @@ import type {NotebookDaySummary, NotebookStatus, NotebookTodo} from '@/modules/t
 import {call, message, seoulTime, seoulToday, shortDate} from './api';
 import {covers, monthCells, shiftMonth} from './calendar';
 import type {WorkspaceTab} from './nav';
+import {QuickLineBox} from './quick-box';
 import {addDays, weekKeyOf} from './shared';
 import {CALENDAR_KIND_LABELS, type CalendarEvent, type Timetable, type WorkItemSummary} from './types';
 
@@ -22,12 +23,14 @@ export function HomeTab({onPick}: {onPick: (tab: WorkspaceTab) => void}) {
   const [events, setEvents] = useState<CalendarEvent[] | null>(null), [todayEvents, setTodayEvents] = useState<CalendarEvent[] | null>(null);
   const [slots, setSlots] = useState<Timetable['slots'] | null>(null), [due, setDue] = useState<WorkItemSummary[] | null>(null);
   const [todos, setTodos] = useState<NotebookTodo[]>([]), [notebook, setNotebook] = useState<NotebookStatus | null>(null), [records, setRecords] = useState<Record<string, NotebookDaySummary>>({});
+  // Raised after 한 줄 적기 saves, so the calendar, today's count and the to-do list read again.
+  const [round, setRound] = useState(0);
   const days = useMemo(() => monthCells(month), [month]);
   useEffect(() => {
     let alive = true;
     call<{events: CalendarEvent[]}>(`calendar?from=${days[0]}&to=${days[days.length - 1]}`).then(data => {if (alive) setEvents(data.events);}).catch(e => {if (alive) {setEvents([]); setError(message(e));}});
     return () => {alive = false;};
-  }, [days]);
+  }, [days, round]);
   useEffect(() => {
     let alive = true;
     const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
@@ -36,7 +39,7 @@ export function HomeTab({onPick}: {onPick: (tab: WorkspaceTab) => void}) {
     call<{items: WorkItemSummary[]}>(`items?dueBefore=${addDays(today, 7)}`).then(data => {if (alive) setDue(data.items.filter(item => item.dueAt).sort((a, b) => (a.dueAt ?? '').localeCompare(b.dueAt ?? '')).slice(0, 6));}).catch(() => {if (alive) setDue([]);});
     notebookApi<NotebookStatus>('status').then(status => {if (alive && status) setNotebook(status);});
     return () => {alive = false;};
-  }, [today]);
+  }, [today, round]);
   // Record counts are notebook data: they show only while the notebook is unlocked on this device.
   const notebookOpen = !!notebook?.unlocked;
   useEffect(() => {
@@ -54,6 +57,7 @@ export function HomeTab({onPick}: {onPick: (tab: WorkspaceTab) => void}) {
   const count = (value: unknown[] | null) => value === null ? '–' : String(value.length);
 
   return <section className="wsp-panel wsh">
+    <QuickLineBox canTodo={!!notebook?.available} onSaved={({as, date}) => {setRound(round + 1); if (as === 'event' && date) {setMonth(date.slice(0, 7)); setSelected(date);}}}/>
     <div className="wsh-stats">
       <button type="button" className="wsh-stat" onClick={() => onPick('timetable')}><span><Table size={14}/>오늘 수업</span><strong>{count(slots)}<small>교시</small></strong></button>
       <button type="button" className="wsh-stat" onClick={() => {setMonth(today.slice(0, 7)); setSelected(today);}}><span><CalendarDays size={14}/>오늘 일정</span><strong>{count(todayEvents)}<small>건</small></strong></button>
@@ -88,10 +92,10 @@ export function HomeTab({onPick}: {onPick: (tab: WorkspaceTab) => void}) {
         </div>
       </div>
       <div className="wsh-col">
-        {notebook?.available && <div id="wsh-todos"><Todos date={selected} onChanged={setTodos}/></div>}
+        {notebook?.available && <div id="wsh-todos"><Todos date={selected} round={round} onChanged={setTodos}/></div>}
         <div className="wsp-card">
           <div className="wsp-row"><h3><Table size={16}/>오늘 시간표</h3><button type="button" className="nb-link" onClick={() => onPick('timetable')}>주간 보기</button></div>
-          {!slots ? <p className="wsp-muted"><LoaderCircle className="spin" size={16}/> 불러오는 중…</p> : !slots.length ? <p className="wsp-muted">오늘 시간표가 비어 있어요.</p> : <ol className="wsh-slots">{slots.map(slot => <li key={slot.period}><b>{slot.period}</b>{slot.subject}{slot.room && <small>{slot.room}</small>}</li>)}</ol>}
+          {!slots ? <p className="wsp-muted"><LoaderCircle className="spin" size={16}/> 불러오는 중…</p> : !slots.length ? <p className="wsp-muted">오늘 시간표가 비어 있어요.</p> : <ol className="wsh-slots">{slots.map(slot => <li key={slot.period}><b>{slot.period}</b>{slot.subject}{slot.room && <small>{slot.room}</small>}{slot.once && <i className="wsp-once-tag">오늘만</i>}{slot.note && <small>{slot.note}</small>}</li>)}</ol>}
         </div>
         <div className="wsp-card">
           <div className="wsp-row"><h3><ClipboardList size={16}/>곧 마감<small>업무 폴더</small></h3><button type="button" className="nb-link" onClick={() => onPick('folders')}>폴더 열기</button></div>

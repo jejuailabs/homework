@@ -84,7 +84,7 @@ const STEPS = [
   {t: '첫 숙제 내기', d: '제출 방식을 고르고 “과제 나누기”. 제출물은 전시실·참여보드에 자동으로 걸 수 있습니다.'},
 ];
 
-const FAQ = [
+export const FAQ = [
   {q: '모두의 교실(ourclass)은 어떤 서비스인가요?', a: SITE_ONE_LINER},
   {q: '교실닷컴(교실.com)과 모두의 교실은 같은 곳인가요?', a: '네. 교실닷컴(교실.com)은 모두의 교실의 한글 주소입니다. 주소창에 교실.com을 치면 ourclass.co.kr로 연결되고, 어느 주소로 들어와도 같은 모두의 교실입니다.'},
   {q: '학생은 어떻게 로그인하나요?', a: '첫 화면에서 “학생 입장”을 누르고 선생님이 나눠 준 숫자 6자리 입장 코드를 입력합니다. 학생은 이메일이나 비밀번호가 필요 없고, 코드를 잃어버리면 선생님이 다시 발급합니다.'},
@@ -92,12 +92,12 @@ const FAQ = [
   {q: '보호자도 가입해야 하나요?', a: '아니요. 보호자 계정은 없습니다. 선생님이 켠 전시실 QR이나 공유 링크로 로그인 없이 볼 수 있고, 공유를 끄면 바로 볼 수 없게 됩니다.'},
   {q: 'AI 비서 베리가 학생 정보를 함부로 바꾸지 않나요?', a: '베리는 무엇을 저장하든 먼저 확인 카드를 보여 주고, 선생님이 [저장]을 눌러야 반영합니다. 학생 이름은 가명으로 다루고 일기 본문이나 사진·영상 원본은 보지 않습니다.'},
   {q: '휴대폰에서도 쓸 수 있나요?', a: '네. 휴대폰·태블릿·PC 브라우저에서 모두 쓸 수 있고, 홈 화면에 바로가기를 만들면 앱처럼 열 수 있습니다.'},
-  {q: '학생 사진과 작품은 안전하게 보관되나요?', a: '파일은 비공개로 저장되어 잠시만 유효한 주소로만 열리고, 관람용 사진은 위치 정보를 지웁니다. 공유 페이지는 검색에 노출되지 않으며 데이터는 서울 리전에 보관됩니다.'},
+  {q: '학생 사진과 작품은 안전하게 보관되나요?', a: '파일은 비공개로 저장되어 잠시만 유효한 주소로만 열리고, 관람용 사진은 위치 정보를 지웁니다. 공유 페이지는 검색에 노출되지 않으며 글과 기록은 서울에, 새로 올리는 파일은 아시아·태평양 지역 저장소에 보관됩니다.'},
 ];
 
 const FEATURED = ['what-is-ourclass', 'teacher-getting-started', 'homework-check-feedback', 'berry-commands', 'parent-qr-gallery', 'ai-classroom-guide'];
 
-function landingJsonLd() {
+export function landingJsonLd() {
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -191,7 +191,7 @@ export default function LandingSections() {
                 <tr><td>공유 링크가 퍼지는 일</td><td>선생님이 언제든 끄거나 새 링크로 교체. 공유 페이지는 검색에 노출되지 않음</td></tr>
                 <tr><td>AI가 학생 정보를 다루는 일</td><td>베리는 가명만 사용, 일기·원본 파일·민감 기록 제외, 저장 전 선생님 확인</td></tr>
                 <tr><td>학생 글에 개인 연락처</td><td>자유 글은 선생님 승인 뒤 공개, 연락처·링크는 걸러냄</td></tr>
-                <tr><td>데이터 보관 위치</td><td>서울 리전에 저장. 일기와 교무수첩은 암호화</td></tr>
+                <tr><td>데이터 보관 위치</td><td>글과 기록은 서울, 새로 올리는 파일은 아시아·태평양 지역 저장소. 일기와 교무수첩은 암호화</td></tr>
               </tbody>
             </table>
           </div>
@@ -236,6 +236,7 @@ export default function LandingSections() {
         <nav aria-label="가이드 바로가기">
           {FEATURES.map(f => <Link key={f.guide} href={guidePath(f.guide)}>{f.tag}</Link>)}
           <Link href="/blog">블로그</Link>
+          <Link href="/privacy">개인정보처리방침</Link>
         </nav>
         <p>{SITE_NAME} (교실닷컴 · 교실.com · ourclass.co.kr · Our Classroom) — 작은 도전, 함께 자라는 하루.</p>
       </footer>

@@ -46,7 +46,7 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
   const resolvedAppearance=appearance==='system'?(systemDark?'dark':'light'):appearance;
   const nextAppearance=resolvedAppearance==='dark'?'light':'dark';
   const appearanceLabel=t('appearanceToggle',{current:t(appearance==='system'?(systemDark?'systemDark':'systemLight'):appearance),next:t(nextAppearance)});
-  const isLogin=path==='/',isPublicGallery=path.startsWith('/gallery/')||path.startsWith('/reading-shelf/')||path.startsWith('/board/')||path.startsWith('/family/')||path==='/blog'||path.startsWith('/blog/')||path==='/contact',isAdmin=path.startsWith('/admin'),isStudent=path.startsWith('/student');
+  const isLogin=path==='/',isPublicGallery=path.startsWith('/gallery/')||path.startsWith('/reading-shelf/')||path.startsWith('/board/')||path.startsWith('/family/')||path==='/blog'||path.startsWith('/blog/')||path==='/contact'||path==='/privacy'||path==='/account/delete'||path.startsWith('/berry/'),isAdmin=path.startsWith('/admin'),isStudent=path.startsWith('/student');
   const workspacePath=isAdmin?'/admin':isStudent?'/student':'/teacher';
   const homeworkPath=isAdmin?'/admin':isStudent?'/student':'/teacher/homework';
   async function logout(){clearClassMetadata(true);window.dispatchEvent(new Event('homework-session-ended'));setBusy(true);try{await fetch('/api/auth/session',{method:'DELETE'});await signOut(auth);router.replace('/');router.refresh();}finally{setBusy(false);}}
@@ -72,9 +72,10 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
         {!isStudent&&!isAdmin&&kidsDailyMenuVisible&&<Link href="/teacher/diary" className={path==='/teacher/diary'?'active':''} aria-current={path==='/teacher/diary'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><BookOpen size={18}/></span>Kids Daily</Link>}
         {!isStudent&&!isAdmin&&<Link href="/teacher/tools" className={`nav-tools ${path.includes('tools')?'active':''}`} aria-current={path.includes('tools')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Sparkles size={18}/></span>{t('tools')}</Link>}
         {!isStudent&&!isAdmin&&<Link href="/teacher/points" className={`nav-points ${path.includes('/points')?'active':''}`} aria-current={path.includes('/points')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Shell size={18}/></span>{locale==='en'?'Points':'보말'}</Link>}
-        {!isStudent&&!isAdmin&&<WorkspaceNavLink active={path.startsWith('/teacher/me')} label={locale==='en'?'Workspace':'업무 공간'}/>}
+        {!isStudent&&!isAdmin&&<WorkspaceNavLink active={(path.startsWith('/teacher/me')||path.startsWith('/teacher/curriculum'))} label={locale==='en'?'Workspace':'업무 공간'}/>}
       </nav>}
       <div className="header-actions">
+        {isLogin&&<><a className="icon-button header-home-link" href="#tour"><span>{locale==='en'?'Look around':'둘러보기'}</span></a><Link className="icon-button header-home-link" href="/contact?from=landing"><span>{locale==='en'?'Contact':'정식 사용·문의'}</span></Link></>}
         {(isLogin||path=='/blog'||path.startsWith('/blog/'))&&<Link className="icon-button header-blog-link" href="/blog" aria-current={path.startsWith('/blog')?'page':undefined}><BookOpen size={17}/><span>{locale==='en'?'Blog':'블로그'}</span></Link>}
         <button className="icon-button" aria-label={t('language')} onClick={()=>setPreference({locale:locale==='ko'?'en':'ko'})}><Globe2 size={18}/><span>{locale==='ko'?'KO':'EN'}</span></button>
         <button className="icon-button" title={appearanceLabel} aria-label={appearanceLabel} onClick={()=>setPreference({appearance:nextAppearance})}>{resolvedAppearance==='dark'?<Moon size={19}/>:<Sun size={19}/>}</button>
@@ -85,7 +86,7 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
     </div></header>
     {settings&&<div className="settings-backdrop" onClick={()=>setSettings(false)}><section className="settings-panel" role="dialog" aria-modal="true" aria-label={t('settings')} onClick={e=>e.stopPropagation()}><div className="section-heading"><h2>{t('settings')}</h2><button className="icon-button" aria-label={t('close')} onClick={()=>setSettings(false)}><X size={20}/></button></div><label>{t('appearance')}</label><div className="segmented">{(['light','dark','system'] as const).map(value=><button key={value} className={appearance===value?'selected':''} onClick={()=>setPreference({appearance:value})}>{t(value)}</button>)}</div><label>{t('palette')}</label><div className="palette-grid">{(['mint','coral','sky','lavender','apricot','rose'] as Palette[]).map(value=><button key={value} className={palette===value?'selected':''} onClick={()=>setPreference({palette:value})} aria-pressed={palette===value}><span className={'swatch '+value}/>{t(value)}</button>)}</div><label htmlFor="locale-select">{t('language')}</label><select id="locale-select" value={locale} onChange={e=>setPreference({locale:e.target.value as 'ko'|'en'})}><option value="ko">{t('localeKorean')}</option><option value="en">{t('localeEnglish')}</option></select></section></div>}
     <main id="main" className={isLogin?'login-main':'app-main'}>{children}</main>
-    <footer className="app-footer"><span>{t('brand')}</span><InstallShortcut/><span>{t('tagline')}</span></footer>
+    <footer className="app-footer"><span>{t('brand')}</span><InstallShortcut/><span>{t('tagline')}</span><Link href="/privacy">{locale==='en'?'Privacy':'개인정보처리방침'}</Link></footer>
     <ActivityTracker/>
     {isStudent&&mySpaceEnabled&&<StudentCompanion/>}
     {viewer&&['teacher','admin','superadmin'].includes(viewer.role)&&/^\/(teacher|admin)(\/|$)/.test(path)&&<TestZone key={`${path}:${viewer.uid}`}/>}

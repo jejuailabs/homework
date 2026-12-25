@@ -30,6 +30,7 @@ const GROUPS: GroupSource[] = [
     {label: '제출 방식 바꾸기', prompt: '[숙제 이름] 제출 방식을 [사진/글/동영상/녹음]으로 바꿔 줘', write: true},
     {label: '전시실·보드 연동', prompt: '[숙제 이름] [전시실/참여보드] 연동을 [켜/꺼] 줘', write: true},
     {label: '검사 완료 한꺼번에', prompt: '[숙제 이름] 제출한 학생 모두 검사 완료로 해 줘', write: true},
+    {label: '코멘트 써 주기', prompt: '[숙제 이름] 제출한 글이랑 사진 보고 학생마다 코멘트 써 줘', write: true},
     {label: '다시 하기 요청', prompt: '[숙제 이름]에서 [번호]번 학생 다시 하기로 돌려 줘. 피드백: [내용]', write: true},
     {label: '숙제 숨기기', prompt: '[숙제 이름] 학생 화면에서 숨겨 줘', write: true},
   ]},

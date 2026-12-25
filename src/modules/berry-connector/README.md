@@ -29,7 +29,7 @@ ourclass 데이터를 **베리 에이전트 서버, Claude, ChatGPT** 같은 외
 
 ## 도구 (읽기)
 
-`list_classes`, `get_roster`, `list_assignments`, `get_missing_submissions`, `get_submission_times`(학생별 제출·고친·검사 시각, 마감 뒤 제출, 선생님 피드백), `get_student_homework`(학생×숙제 상태를 서버에서 정확히 거름: all·none 조건), `get_homework_report`(기간별 완료율·내기까지 걸린 시간·주로 내는 시각·챙겨 볼 학생), `get_review_queue`, `list_deadlines`, `search_notebook`, `get_calendar`, `get_timetable`, `get_lesson_log`, `search_workspace`(제목·태그·기한만), `get_work_item`. 각 도구는 소유권을 매번 서버에서 확인하고, 호출마다 `berryAudit`에 기록되며, 연결당 분 60회·교사당 일 2,000회 한도를 둔다.
+`list_classes`, `get_roster`, `get_class_day`(교실 하루: 출결 인원·확인 칸·과제, 사유와 메모 제외), `list_assignments`, `get_missing_submissions`, `get_submission_times`(학생별 제출·고친·검사 시각, 마감 뒤 제출, 선생님 피드백), `get_student_homework`(학생×숙제 상태를 서버에서 정확히 거름: all·none 조건), `get_homework_report`(기간별 완료율·내기까지 걸린 시간·주로 내는 시각·챙겨 볼 학생), `get_review_queue`, `list_deadlines`, `search_notebook`, `get_calendar`, `get_timetable`, `get_lesson_log`, `search_workspace`(제목·태그·기한만), `get_work_item`. 각 도구는 소유권을 매번 서버에서 확인하고, 호출마다 `berryAudit`에 기록되며, 연결당 분 60회·교사당 일 2,000회 한도를 둔다.
 
 ## 도구 (쓰기, 2단계 확인)
 
@@ -69,3 +69,10 @@ featureAccess/berryConnector   {mode: 'off'|'allowlist'|'all', teacherUids: []}
 - Firestore TTL: `berryConfirmations.expiresAt`(firestore.indexes.json에 포함, 배포 필요)과 기존 `berryTokens`·`berryAuthCodes`.
 - 동의 시 최근 로그인 재확인. 지금은 5일 세션 쿠키만 요구한다.
 - 토큰 보관 키 회전, 운영자 화면의 연결 집계.
+
+## 숙제 코멘트 초안 (`manage_homework` `draft_comments`)
+
+- 선생님이 시키면 제출된 글·사진(학생당 4장까지)을 읽어 학생마다 코멘트 초안을 만들고 확인 카드에 보인다. [발행]을 누르면 기존 검사 경로(`review-batch`)로 코멘트 저장 + 검사 완료가 된다. 그 전에는 학생에게 보이지 않는다.
+- 영상·녹음·PDF는 읽지 않는다. 못 읽은 제출물과 어른이 직접 살펴야 할 내용(폭력·자해 등)은 코멘트를 만들지 않고 카드에 뺀 학생으로 적는다.
+- 베리 두뇌가 도구를 20초만 기다리므로 초안은 14초 안에 끊고 `submissions/{id}/commentDrafts/{attemptId}`에 하나씩 보관한다. 다시 부르면 남은 학생만 이어서 만든다. 학생이 제출물을 고치면 새 초안을 쓴다.
+- AI가 읽은 원문(`reading`)은 이 문서에만 있고 카드·두뇌로 나가지 않는다. 사용량은 학급 한 묶음에 `homework-comment` 한 건으로 남는다. 모델은 `HOMEWORK_COMMENT_MODEL`(없으면 `OPENAI_MODEL`).

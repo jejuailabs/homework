@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {WORKSPACE_FILE_BYTES, WORKSPACE_FILE_TYPES, WorkspaceError, addDays, daysBetween, isoDate, seoulDate, seoulMidnight} from './shared';
+import type {DayPatch} from './timetable-view';
 import {CALENDAR_KINDS, CALENDAR_KIND_LABELS, FOLDER_KINDS, ITEM_TYPES, type CalendarEvent, type CalendarKind, type ChecklistItem, type FolderKind, type ItemType, type LessonEntry, type Sensitivity, type TimetableSlot, type WorkItemSummary, type WorkspaceEventType, type WorkspaceSource, type WorkspaceStudentRef} from './types';
 
 export const MAX_TITLE = 120, MAX_FOLDER_NAME = 80, MAX_ITEM_BODY = 8000, MAX_LESSON_NOTE = 500, MAX_SUBJECT = 40, MAX_UNIT = 80;
@@ -168,6 +169,44 @@ export function timetableSlots(value: unknown): TimetableSlot[] {
     return {day, period, subject, ...(room ? {room} : {}), ...(classId ? {classId} : {})};
   });
   return slots.sort((a, b) => a.day - b.day || a.period - b.period);
+}
+
+// ---- One-day timetable changes ----
+export const MAX_DAY_NOTE = 60;
+/** Screen body {cells: [{period, text: "과학(과학실)" | "" for no lesson, note?, classId?}], restore: [period]} → a checked patch. */
+export function dayPatchInput(value: Record<string, unknown>): DayPatch {
+  const rawCells = value.cells ?? [], rawRestore = value.restore ?? [];
+  if (!Array.isArray(rawCells) || !Array.isArray(rawRestore) || rawCells.length + rawRestore.length > 7) throw new WorkspaceError('바꿀 교시를 확인해 주세요.');
+  if (!rawCells.length && !rawRestore.length) throw new WorkspaceError('바꿀 교시를 골라 주세요.');
+  const seen = new Set<number>();
+  const period = (raw: unknown) => {
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || raw > 7) throw new WorkspaceError('시간표는 1~7교시까지 바꿀 수 있어요.');
+    if (seen.has(raw)) throw new WorkspaceError('같은 교시를 두 번 바꿀 수 없어요.');
+    seen.add(raw);
+    return raw;
+  };
+  return {
+    cells: rawCells.map(raw => {
+      const cell = (raw ?? {}) as Record<string, unknown>, at = period(cell.period);
+      const lesson = cellSlot(oneLine(cell.text, '과목', MAX_SUBJECT * 2 + 2, true)) ?? {subject: ''}, note = oneLine(cell.note, '메모', MAX_DAY_NOTE, true);
+      return {period: at, ...lesson, ...(note ? {note} : {}), ...(cell.classId === undefined ? {} : {classId: optionalId(cell.classId, '학급')})};
+    }),
+    restore: rawRestore.map(period),
+  };
+}
+/** How Berry writes a day: "3 체육(강당), 5 없음, 2 원래대로" → the body dayPatchInput reads. */
+export function parseDayText(value: unknown): {cells: {period: number; text: string}[]; restore: number[]} {
+  if (typeof value !== 'string' || value.length > 1000) throw new WorkspaceError('바꿀 수업을 확인해 주세요.');
+  const cells: {period: number; text: string}[] = [], restore: number[] = [];
+  for (const piece of value.split(/[,;\n](?![^(（]*[)）])/).map(part => part.trim()).filter(Boolean)) {
+    const match = /^(\d{1,2})\s*(?:교시\s*[:：]?|[:：]|\s)\s*(\S.*)$/.exec(piece);
+    if (!match) throw new WorkspaceError(`“${piece.slice(0, 30)}”을(를) 읽지 못했어요. “3 체육, 5 없음”처럼 적어 주세요.`);
+    const period = Number(match[1]), text = match[2].trim();
+    if (/^(원래대로|원래)$/.test(text)) restore.push(period);
+    else cells.push({period, text: /^(없음|수업\s*없음|-)$/.test(text) ? '' : text});
+  }
+  dayPatchInput({cells, restore});
+  return {cells, restore};
 }
 
 // ---- Lesson log ----

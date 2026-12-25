@@ -1,5 +1,7 @@
 import {seahorseTestImports} from '../../../scripts/seahorse-test-imports.mjs';
 import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
 const compile = filename => ts.transpileModule(fs.readFileSync(new URL(filename, import.meta.url), 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
@@ -7,7 +9,13 @@ const compile = filename => ts.transpileModule(fs.readFileSync(new URL(filename,
 const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(seahorseTestImports(code)).toString('base64');
 await import('../../modules/region-quest/tests/run-tests.mjs');
 await import('./run-developer-mailbox-tests.mjs');
+await import('../gallery-image.test.mjs');
+await import('../stone-entrance.test.mjs');
+await import('../stone-hall/layout.test.mjs');
 await import(moduleUrl(compile('../exhibition-halls.test.ts').replace("'./exhibition-halls'", JSON.stringify(moduleUrl(compile('../exhibition-halls.ts'))))));
+const hallKindsUrl = moduleUrl(compile('../exhibition-halls.ts')), hallTagsUrl = moduleUrl(compile('../exhibition-tags.ts').replace("'./exhibition-halls'", JSON.stringify(hallKindsUrl)));
+await import(moduleUrl(compile('../hall-index.test.ts').replace("'./hall-index'", JSON.stringify(moduleUrl(compile('../hall-index.ts').replace("'./exhibition-tags'", JSON.stringify(hallTagsUrl)).replace("'./exhibition-halls'", JSON.stringify(hallKindsUrl)))))));
+await import(moduleUrl(compile('../wall-exhibition/layout.test.ts').replace("'./layout'", JSON.stringify(moduleUrl(compile('../wall-exhibition/layout.ts'))))));
 await import(moduleUrl(compile('../blog-writer.test.ts').replace("'./blog-writer'", JSON.stringify(moduleUrl(compile('../blog-writer.ts'))))));
 await import(moduleUrl(compile('../../modules/blog/materials.test.ts').replace("'./materials'", JSON.stringify(moduleUrl(compile('../../modules/blog/materials.ts'))))));
 const exhibitionDateUrl = moduleUrl(compile('../exhibition-date.ts'));
@@ -19,6 +27,7 @@ await import(moduleUrl(compile('../body-scroll-lock.test.ts').replace("'./body-s
 const windowLayoutUrl=moduleUrl(compile('../tool-window-layout.ts'));
 const toolCatalogUrl=moduleUrl(compile('../tool-catalog.ts'));
 await import(moduleUrl(compile('../tool-window-layout.test.ts').replace("'./tool-window-layout'",JSON.stringify(windowLayoutUrl)).replace("'./tool-catalog'",JSON.stringify(toolCatalogUrl))));
+await import(moduleUrl(compile('../youtube-links.test.ts').replace("'./youtube-links'", JSON.stringify(moduleUrl(compile('../youtube-links.ts'))))));
 const materialsUrl = moduleUrl(compile('../assignment-materials.ts'));
 await import(moduleUrl(compile('../assignment-materials.test.ts').replace("'./assignment-materials'", JSON.stringify(materialsUrl))));
 const exportNamesUrl = moduleUrl(compile('../storage-export.ts')), zipStoreUrl = moduleUrl(compile('../zip-store.ts'));
@@ -64,12 +73,13 @@ await import('data:text/javascript;base64,' + Buffer.from(testCode).toString('ba
 await import(moduleUrl(compile('../activity.test.ts').replace("'./activity'", JSON.stringify(moduleUrl(compile('../activity.ts'))))));
 await import(moduleUrl(compile('../assignment-finder.test.ts').replace("'./assignment-finder'", JSON.stringify(moduleUrl(compile('../assignment-finder.ts'))))));
 await import(moduleUrl(compile('../photo-taken-date.test.ts').replace("'./photo-taken-date'", JSON.stringify(moduleUrl(compile('../photo-taken-date.ts'))))));
-const homeworkSyncPolicyUrl = moduleUrl(compile('./homework-sync-policy.ts').replace("'./policy'", JSON.stringify(policyUrl)));
+const homeworkSyncPolicyUrl = moduleUrl(compile('./homework-sync-policy.ts').replace("'./policy'", JSON.stringify(policyUrl)).replace("'./exhibition-policy'", JSON.stringify(moduleUrl(compile('./exhibition-policy.ts').replace("'./policy'", JSON.stringify(policyUrl))))));
 await import(moduleUrl(compile('./homework-sync-policy.test.ts').replace("'./homework-sync-policy'", JSON.stringify(homeworkSyncPolicyUrl))));
 await import('./run-ai-tests.mjs');
 await import('./run-tts-tests.mjs');
 await import('./run-upload-transfer-tests.mjs');
 await import('./run-assignment-visibility-tests.mjs');
+await import('./run-homework-exhibit-tests.mjs');
 await import('./run-video-tests.mjs');
 await import('./run-exhibition-tests.mjs');
 await import('./run-teacher-dashboard-tests.mjs');
@@ -79,6 +89,8 @@ await import('data:text/javascript;base64,' + Buffer.from(dashboardPeriodTest).t
 const loginDestinationUrl = 'data:text/javascript;base64,' + Buffer.from(compile('../login-destination.ts')).toString('base64');
 const loginDestinationTest = compile('../login-destination.test.ts').replace("'./login-destination'", JSON.stringify(loginDestinationUrl));
 await import('data:text/javascript;base64,' + Buffer.from(loginDestinationTest).toString('base64'));
+// Next's config testing utilities need their own Node test process.
+execFileSync(process.execPath, ['--test', fileURLToPath(new URL('../google-redirect-login.test.mjs', import.meta.url))], {stdio:'inherit'});
 await import('./run-participation-tests.mjs');
 await import('./run-cards-tests.mjs');
 await import('./run-cards-import-tests.mjs');
@@ -104,13 +116,22 @@ await import('../../modules/my-space/run-seahorse-view-tests.mjs');
 await import('../../modules/daily-quiz/run-tests.mjs');
 await import('../../modules/playground/run-tests.mjs');
 await import('../../modules/lesson-review/run-tests.mjs');
+await import(moduleUrl(compile('../teacher-providers.test.ts').replace("'./teacher-providers'", JSON.stringify(moduleUrl(compile('../teacher-providers.ts'))))));
 await import('../../modules/inquiry/run-tests.mjs');
+await import('../../modules/berry-account/run-tests.mjs');
+await import('../../../scripts/purge-teacher/plan.test.mjs');
 await import('../../modules/class-notice/run-tests.mjs');
+await import('../../modules/class-book/run-tests.mjs');
+await import('../../modules/class-book/run-server-tests.mjs');
+await import('../../modules/class-book/run-pick-tests.mjs');
+await import('../../modules/work-map/run-tests.mjs');
+await import('../../modules/photo-tidy/run-tests.mjs');
 await import('../../modules/class-notice/run-server-tests.mjs');
 await import('../../modules/rolling-paper/run-tests.mjs');
 await import('../../modules/failure-log/run-tests.mjs');
 await import('../../modules/teacher-notebook/run-tests.mjs');
 await import('../../modules/student-log/run-tests.mjs');
+await import('../../modules/class-day/run-tests.mjs');
 await import('../../modules/reading-log/run-tests.mjs');
 await import('../../modules/official-docs/run-tests.mjs');
 await import('../../modules/teacher-workspace/run-tests.mjs');

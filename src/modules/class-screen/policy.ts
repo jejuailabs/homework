@@ -14,6 +14,12 @@ export const THEMES: Record<string, {name: string; bg: string; card: string; ink
   sky: {name: '하늘', bg: '#dcebfa', card: '#ffffff', ink: '#223f5e'},
   night: {name: '밤', bg: '#20263d', card: '#2d3554', ink: '#f2f4ff'},
 };
+/** Today's subjects with the one-day changes laid over them (period → subject, empty for no lesson). */
+export function withChanges(subjects: string[], once: Record<number, string>): string[] {
+  const row = [...subjects];
+  for (const [period, subject] of Object.entries(once)) row[Number(period) - 1] = subject;
+  return Array.from(row, value => value ?? '');
+}
 export const WIDTHS = [2, 3, 4, 6] as const;
 const KINDS = Object.keys(CARD_LABELS) as CardKind[];
 

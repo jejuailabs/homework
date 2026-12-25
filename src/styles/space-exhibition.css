@@ -91,3 +91,18 @@ button.sx-glass{padding:9px 15px;min-height:42px;font-size:.87rem;font-weight:65
  .sx-world .ex-screen-dock.is-controls-open>.ex-screen-mobile-toggle{width:100%;min-height:36px;padding:5px 8px}
  .sx-world .ex-screen-dock .ex-screen-buttons{flex-wrap:nowrap;gap:3px}.sx-world .ex-screen-dock .ex-screen-buttons button{flex:0 0 40px;min-height:44px;min-width:40px;padding:7px;font-size:12px}.sx-world .ex-screen-dock .ex-screen-buttons button>span{display:none}
 }
+
+/* 돌담 너머 미술관: cream controls, so nothing is darker than the basalt around the works. */
+.sx-theme-stone{background:#d5c8ac;color:#38342b}
+.sx-theme-stone .sx-glass{color:#38342b;border-color:#e6dfcf;background:rgba(253,250,241,.93);box-shadow:0 3px 14px #3b322014}
+.sx-theme-stone .sx-location span,.sx-theme-stone .sx-view-label,.ex-visit-content .sx-theme-stone .sx-location span{color:#6b6353}
+.sx-theme-stone .sx-pages button:not(:disabled):hover,.sx-theme-stone .sx-view button:hover{background:#6f675b1c}
+.sx-theme-stone .sx-view-home{border-left-color:#d9d0bc!important}
+.sx-theme-stone button:focus-visible{outline-color:#5b7f6b}
+.sx-theme-stone .sx-action{background:#4b4438;border-color:#4b4438;color:#fffaf0!important}
+.sx-world.sx-theme-stone .ex-world-joystick{background:radial-gradient(circle,#fdfaf1c9 0 45%,#f4eee0a8 46% 100%);border-color:#fffdf6c9;color:#5d5646}
+.sx-theme-stone .sx-list{background:#fbf7ecf7;border-color:#ddd3c0}
+.sx-theme-stone .sx-list-head button{border-color:#cfc5b1}
+.sx-theme-stone .sx-list-items button{background:#fffdf8;border-color:#e3dac8}
+.sx-theme-stone .sx-list-items img{background:#efe8d9}
+.sx-theme-stone .sx-list-items small{color:#6b6353}

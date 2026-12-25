@@ -18,12 +18,13 @@ async function call<T>(path: string, init?: {method?: string; body?: object}): P
 /**
  * To-dos on the workspace home: unfinished first (earliest due date first), finished ones folded at the bottom.
  * `date` is the day picked on the calendar beside it; `onChanged` hands the fresh list back so the calendar can mark due days.
+ * A new `round` means a to-do was added elsewhere on the page, so the list is read again.
  */
-export default function Todos({date, onChanged}: {date: string; onChanged?: (todos: NotebookTodo[]) => void}) {
+export default function Todos({date, round = 0, onChanged}: {date: string; round?: number; onChanged?: (todos: NotebookTodo[]) => void}) {
   const [list, setList] = useState<NotebookTodo[] | null>(null), [text, setText] = useState(''), [due, setDue] = useState(''), [error, setError] = useState('');
   const [editing, setEditing] = useState<{id: string; text: string; due: string} | null>(null), [busy, setBusy] = useState(false);
   const load = useCallback(() => call<{todos: NotebookTodo[]}>('todos').then(d => {setList(d.todos); onChanged?.(d.todos);}).catch(e => setError((e as Error).message)), [onChanged]);
-  useEffect(() => {void load();}, [load]);
+  useEffect(() => {void load();}, [load, round]);
   async function save(id: string | null, body: {text: string; due: string | null; done: boolean}) {
     setBusy(true); setError('');
     try {await call(id ? `todos/${id}` : 'todos', {body}); await load(); return true;} catch (e) {setError((e as Error).message); return false;} finally {setBusy(false);}

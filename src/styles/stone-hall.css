@@ -1,0 +1,129 @@
+@import url('https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@800&display=swap');
+/* 돌담 너머 미술관: the drawer cabinet, the walkable months and the plain list. */
+.sh-root{--ink:#2f281f;--soft:#75695a;--oak:#a87a47;--line:#d9c7a8;--paper:#fbf7ee;--moss:#5f7350;--clay:#a8623d;position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;background:#d9c5a5;color:var(--ink);overflow:hidden;font-family:'Pretendard','Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif}
+.sh-root button,.sh-root select{font:inherit;color:inherit}
+.sh-root button:focus-visible,.sh-root select:focus-visible{outline:3px solid #6b4a22;outline-offset:2px}
+.sh-nav{flex:none;display:flex;align-items:center;gap:12px;height:56px;padding:0 18px;background:#33291d;color:#f5ead6;z-index:6}
+.sh-nav button{border:0;background:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 10px;border-radius:9px;font-size:14px;white-space:nowrap}
+.sh-nav button:hover:not(:disabled){background:#ffffff1c}.sh-nav button:disabled{opacity:.35}
+.sh-nav .sh-back{background:#ffffff17;font-weight:700;padding:0 14px}
+.sh-crumbs{list-style:none;margin:0;padding:0;display:flex;align-items:center;min-width:0;font-size:14px}.sh-crumbs li{display:flex;align-items:center;min-width:0;white-space:nowrap}.sh-crumbs li+li::before{content:'›';opacity:.5;margin:0 2px}.sh-crumbs b{padding:0 10px;font-weight:700}
+.sh-crumbs button{opacity:.82}
+.sh-months{margin-left:auto;display:flex;align-items:center}.sh-months b{min-width:46px;text-align:center;font-family:'Nanum Myeongjo','Batang',serif;font-size:18px}
+.sh-views{margin-left:auto;display:flex;background:#ffffff14;border-radius:11px;padding:3px}.sh-months+.sh-views{margin-left:4px}.sh-views button{min-height:34px}.sh-views button[aria-pressed=true]{background:#f5ead6;color:#33291d;font-weight:700}
+.sh-find{flex:none;display:flex;align-items:center;gap:12px;padding:9px 18px;background:#f6eedf;border-bottom:1px solid var(--line);z-index:5}
+.sh-ask{flex:0 1 400px;display:flex;align-items:center;gap:8px;height:44px;padding:0 6px 0 14px;border:1.5px solid #c9b18a;border-radius:12px;background:#fff}.sh-ask:focus-within{border-color:#7f5a2d;box-shadow:0 0 0 3px #a87a4733}.sh-ask svg{flex:none;color:var(--oak)}
+.sh-ask input{flex:1;min-width:0;height:40px;border:0;padding:0;background:none;color:var(--ink);font-size:15px;outline:0}.sh-ask input::placeholder{color:#97886f}
+.sh-ask button{border:0;background:none;display:grid;place-items:center;min-width:34px;height:34px;border-radius:8px}.sh-ask .sh-berry{display:flex;gap:5px;align-items:center;padding:0 11px;background:#33291d;color:#fbeed6;font-size:13px;font-weight:700;white-space:nowrap}.sh-berry svg{color:#f0c67f}
+.sh-chips{display:flex;align-items:center;gap:7px;min-width:0;overflow-x:auto;scrollbar-width:none;padding:3px}.sh-chips::-webkit-scrollbar{display:none}.sh-chips>*{flex:none}
+.sh-source{display:flex;border:1px solid #cdb68f;border-radius:10px;overflow:hidden;background:#fff}.sh-source button{border:0;background:none;height:38px;padding:0 12px;font-size:13.5px;display:flex;align-items:center;gap:6px}.sh-source button+button{border-left:1px solid #e4d6bb}.sh-source i{font-style:normal;font-size:12px;color:var(--soft)}.sh-source button[aria-pressed=true]{background:#33291d;color:#fff;font-weight:700}.sh-source button.is-homework[aria-pressed=true]{background:var(--moss)}.sh-source button.is-direct[aria-pressed=true]{background:var(--clay)}.sh-source button[aria-pressed=true] i{color:#fff}
+.sh-chips select{width:auto;max-width:150px;height:40px;padding:0 10px;border:1px solid #cdb68f;border-radius:10px;background:#fff;color:var(--ink);font-size:13.5px}
+.sh-cond,.sh-reset{height:36px;display:flex;align-items:center;gap:5px;border:0;border-radius:18px;padding:0 12px;background:#e6d3af;font-size:13.5px;font-weight:700}.sh-reset{background:none;text-decoration:underline;text-underline-offset:3px;font-weight:500}
+
+/* The wall and the cabinet: one photograph, live frames and drawers on top. */
+.sh-stage{flex:1;min-height:0;position:relative;overflow:hidden;container-type:size;background:linear-gradient(90deg,#3f3730 0,#cdb48d 12%,#dcc7a6 50%,#cdb48d)}
+.sh-plate{position:absolute;left:50%;bottom:0;translate:-50% 0;aspect-ratio:var(--ratio);width:min(max(100cqw,calc(100cqh*var(--ratio))),calc(112cqh*var(--ratio)));max-width:none;transition:transform .55s cubic-bezier(.5,0,.3,1);}
+.sh-plate.is-zooming{transform:scale(5.2)}
+.sh-plate-img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+.sh-frame{position:absolute;border:0;padding:0;background:none;display:flex;flex-direction:column;text-align:left;mix-blend-mode:multiply;overflow:hidden}
+button.sh-frame:hover .sh-pic img{transform:scale(1.025)}
+.sh-pic{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;padding:5% 5% 0;overflow:hidden}.sh-pic img{width:100%;height:100%;object-fit:contain;transition:transform .35s}.sh-pic em{font-style:normal;font-size:12px;color:#8b7d69}
+.sh-cap{flex:none;display:block;padding:3.5% 6% 4.5%;min-width:0}.sh-cap strong{display:block;font-family:'Nanum Myeongjo','Batang',serif;font-weight:800;font-size:clamp(12.5px,1.02cqw,17px);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh-cap small{display:block;margin-top:2px;font-size:clamp(10.5px,.78cqw,13px);line-height:1.45;color:#665a4a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh-frame.is-large .sh-cap strong{font-size:clamp(17px,1.75cqw,29px)}.sh-frame.is-large .sh-cap small{font-size:clamp(12px,1cqw,16px)}
+.sh-tag{display:inline-block;font-style:normal;font-weight:700;color:#fff;background:var(--clay);border-radius:4px;padding:0 5px;margin-right:5px;font-size:.92em}.sh-tag.is-homework{background:var(--moss)}
+.sh-enter{position:absolute;left:50%;bottom:22%;transform:translate(-50%,8px);display:flex;gap:6px;align-items:center;padding:8px 13px;border-radius:20px;background:#33291df0;color:#fff6e4;font-size:13px;font-weight:700;white-space:nowrap;opacity:0;transition:.2s}button.sh-frame:hover .sh-enter,button.sh-frame:focus-visible .sh-enter{opacity:1;transform:translate(-50%,0)}
+.sh-frame.is-empty{display:grid;place-items:center;color:#75695a;font-size:15px;text-align:center;padding:5%}
+.sh-plaque{position:absolute;left:13%;top:63.6%;width:33%;display:flex;align-items:center;gap:14px}.sh-plaque h1{margin:0;font-family:'Nanum Myeongjo','Batang',serif;font-weight:800;font-size:clamp(17px,1.75cqw,30px);letter-spacing:.02em;color:#3f3428;text-shadow:0 1px 0 #fff6}.sh-plaque h1 b{color:#8c4d25}
+.sh-pager{display:flex;align-items:center;gap:2px}.sh-pager button,.sh-year button{width:38px;height:38px;border:0;border-radius:50%;background:#fff8e9b8;display:grid;place-items:center}.sh-pager button:disabled,.sh-year button:disabled{opacity:.35}.sh-pager small{min-width:46px;text-align:center;font-size:13px;color:#5d5040}
+.sh-year{position:absolute;right:23.5%;top:63.6%;display:flex;align-items:center;gap:6px}.sh-year b{font-size:clamp(13px,1cqw,16px);min-width:88px;text-align:center}
+.sh-drawer{position:absolute;border:0;background:none;padding:0;transition:filter .2s,transform .25s}
+.sh-drawer:not(:disabled):hover{transform:translateY(2.5%) scale(1.018);box-shadow:0 10px 18px -8px #3a230c99,inset 0 0 0 1px #ffe9bd66;background:#ffdca015}.sh-drawer:disabled{cursor:default;opacity:1}
+.sh-label{position:absolute;left:50%;top:51%;transform:translate(-50%,-50%);height:74%;aspect-ratio:2.39;display:flex;align-items:center;justify-content:center;gap:.34em;background:var(--label) center/100% 100%;color:#33291d;filter:drop-shadow(0 2px 2px #3a230c66);font-size:clamp(13px,1.28cqw,22px)}
+.sh-label b{font-family:'Nanum Myeongjo','Batang',serif;font-weight:800}.sh-label i{font-style:normal;font-size:.68em;font-weight:700;color:#8a5a2b}
+.sh-drawer:disabled .sh-label b{opacity:.38}
+.sh-split{position:absolute;left:50%;bottom:6%;width:34%;height:3px;transform:translateX(-50%);display:flex;gap:2px}.sh-split i{flex-basis:0;border-radius:2px;background:var(--clay)}.sh-split .is-homework{background:var(--moss)}
+.is-phone .sh-plate{width:max(100cqw,calc(86cqh*var(--ratio)));}
+.is-phone.sh-stage{background:#c99c60}
+.is-phone .sh-plaque{left:7.5%;top:56.5%;width:auto;gap:8px}.is-phone .sh-plaque h1{font-size:18px;white-space:nowrap}.is-phone .sh-year{right:5%;top:56.5%;gap:0}.is-phone .sh-year b{min-width:70px;font-size:12.5px}.is-phone .sh-pager small{display:none}.is-phone .sh-pager button,.is-phone .sh-year button{width:34px;height:34px}
+.is-phone .sh-cap strong{font-size:12px}.is-phone .sh-cap small{font-size:10.5px}.is-phone .sh-frame.is-large .sh-cap{padding:2% 4% 2.4%}.is-phone .sh-frame.is-large .sh-cap strong{font-size:16px}.is-phone .sh-frame.is-large .sh-cap small{font-size:12px}
+.is-phone .sh-label{height:78%;font-size:16px}.is-phone .sh-enter{display:none}
+
+/* The opening drawer. */
+.sh-opening{position:absolute;inset:0;z-index:8;overflow:hidden;background:#a9793f;display:grid;place-items:center;animation:sh-fade .32s both;cursor:pointer}
+@keyframes sh-fade{from{opacity:0}}
+.sh-shot{position:relative;flex:none;width:max(100vw,calc(100dvh*16/9));aspect-ratio:16/9;transform-origin:50% 36%;transition:transform .75s cubic-bezier(.55,0,.35,1),filter .75s}.is-phone .sh-shot{width:max(100vw,calc(100dvh*9/16));aspect-ratio:9/16;transform-origin:50% 46%}
+.sh-shot img,.sh-shot video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sh-shot-open{animation:sh-fade .5s both}
+.sh-card{position:absolute;left:32.5%;top:30%;width:35%;height:22%;display:grid;place-items:center;font-family:'Nanum Myeongjo','Batang',serif;font-weight:800;color:#33291d;container-type:size}.sh-card{font-size:min(7vh,5vw)}.is-phone .sh-card{font-size:11vw}
+.sh-opening.is-in .sh-shot{transform:scale(1.95);filter:brightness(1.18)}.sh-opening.is-in .sh-card{opacity:0;transition:opacity .2s}
+.sh-opening.is-leaving{opacity:0;transition:opacity .6s ease;pointer-events:none}
+.sh-skip{position:absolute;right:20px;bottom:20px;height:42px;padding:0 16px;border:0;border-radius:21px;background:#2b2118b8;color:#fff!important;font-size:14px}
+
+/* Walking. */
+.sh-walk{flex:1;min-height:0;position:relative;background:#cdb28c;overflow:hidden}.sh-canvas,.sh-canvas canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}.sh-canvas{opacity:0;transition:opacity .55s}.is-ready .sh-canvas{opacity:1}
+.sh-canvas canvas:focus-visible{box-shadow:inset 0 0 0 3px #f1cf93}
+.sh-wait{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);margin:0;display:flex;gap:9px;align-items:center;padding:12px 18px;border-radius:24px;background:#fbf4e6f0;font-size:15px;white-space:nowrap}
+.sh-side{position:absolute;left:18px;top:16px;display:flex;gap:8px;flex-wrap:wrap}.sh-index-btn{height:42px;display:flex;align-items:center;gap:7px;padding:0 14px;border:0;border-radius:21px;background:#fbf4e6f0;font-size:14px;font-weight:700;box-shadow:0 3px 12px #2b211833}
+.sh-sections{display:flex;border-radius:21px;overflow:hidden;background:#fbf4e6f0}.sh-sections button{border:0;background:none;height:42px;padding:0 14px;font-size:14px}.sh-sections button[aria-pressed=true]{background:#33291d;color:#fff}
+.sh-hint{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);margin:0;padding:11px 18px;border-radius:22px;background:#2b2118cc;color:#fff6e4;font-size:14px;white-space:nowrap;pointer-events:none}
+.sh-door{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:calc(100% - 28px);padding:9px;border-radius:18px;background:#fbf4e6f7;box-shadow:0 8px 28px #2b211855}
+.sh-door>div{min-width:150px;max-width:330px}.sh-door strong{display:block;font-family:'Nanum Myeongjo','Batang',serif;font-size:17px;font-weight:800;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sh-door small{display:block;font-size:12.5px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sh-door .sh-go{display:flex;align-items:center;gap:7px;height:48px;padding:0 18px;border:0;border-radius:12px;background:#7a4a1f;color:#fff;font-weight:700;font-size:15px;white-space:nowrap}.sh-door .sh-go:hover{background:#633a16}.sh-step{width:44px;height:48px;border:0;border-radius:12px;background:#ecdcbd;display:grid;place-items:center;flex:none}
+.sh-index{position:absolute;left:18px;top:68px;bottom:18px;width:310px;display:flex;flex-direction:column;border-radius:16px;background:#fdf8edf7;box-shadow:0 12px 40px #2b211855;overflow:hidden;z-index:3}.sh-index header{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 8px 16px;border-bottom:1px solid #e6d8bd;font-size:14px}.sh-index header button{width:40px;height:40px;border:0;background:none;display:grid;place-items:center}
+.sh-index ol{list-style:none;margin:0;padding:6px;overflow:auto;flex:1}.sh-index li button{width:100%;display:flex;gap:11px;align-items:center;padding:7px;border:0;border-radius:10px;background:none;text-align:left}.sh-index li button:hover{background:#f1e4ca}.sh-index li button[aria-current]{background:#ecdab6}.sh-index li img,.sh-index li button>span:first-child:not(:only-child){width:56px;height:44px;object-fit:cover;border-radius:5px;background:#e9dfcd;flex:none}.sh-index li span{min-width:0}.sh-index li strong{display:block;font-size:14px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sh-index li small{font-size:12px;color:var(--soft)}
+.sh-index-all{display:flex;align-items:center;justify-content:center;gap:7px;height:48px;border:0;border-top:1px solid #e6d8bd;background:none;font-size:14px;font-weight:700}
+.sh-root .ex-world-joystick{display:none}
+@media (pointer:coarse),(max-width:760px){.sh-root .ex-world-joystick{display:block;left:50%;margin-left:-52px;bottom:16px;width:104px;height:104px;opacity:.86}.sh-hint{bottom:134px}.sh-door{bottom:134px}}
+
+/* List. */
+.sh-list{flex:1;min-height:0;overflow:auto;padding:22px clamp(16px,4vw,56px) 60px;background:#f3eadb}.sh-list section{max-width:1400px;margin:0 auto 34px}.sh-list h2{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-family:'Nanum Myeongjo','Batang',serif;font-size:21px;font-weight:800}.sh-list h2 small{font:600 14px sans-serif;color:var(--soft)}.sh-list h2 button{margin-left:auto;display:flex;align-items:center;gap:3px;height:40px;border:0;background:none;font:600 14px 'Pretendard','Malgun Gothic',sans-serif;color:#7a4a1f}
+.sh-list section>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}.sh-item{display:flex;flex-direction:column;border:7px solid #c39a63;border-radius:2px;background:#fffdf8;padding:0;text-align:left;aspect-ratio:1/.92;box-shadow:0 6px 14px -6px #3a230c66;min-width:0;transition:transform .18s}.sh-item:hover{transform:translateY(-3px)}.sh-item .sh-cap strong{font-size:15px}.sh-item .sh-cap small{font-size:12px}.sh-none{text-align:center;padding:70px 0;color:var(--soft)}
+.sh-fallback{flex:1;min-height:0;display:flex;flex-direction:column;background:#f3eadb}.sh-fallback>p{margin:14px auto 0}
+
+@media (max-width:1180px){.sh-find{flex-direction:column;align-items:stretch;gap:6px;padding:8px 14px}.sh-ask{flex:none}}
+@media (max-width:760px){.sh-nav{height:50px;padding:0 8px;gap:4px}.sh-nav .sh-back span,.sh-crumbs li:nth-last-child(n+2){display:none}.sh-nav .sh-back{padding:0 11px}.sh-crumbs li::before{display:none}.sh-crumbs b{padding:0 6px;font-size:15px}.sh-walk~*,.is-courtyard .sh-crumbs,.is-corridor .sh-crumbs{display:none}.sh-views button{padding:0 9px;font-size:13px}.sh-months{margin-left:0}
+.sh-find{padding:7px 10px 6px}.sh-ask{height:42px}.sh-ask input{font-size:16px}
+.sh-door{left:12px;right:12px;transform:none;flex-wrap:wrap;gap:8px;max-width:none}.sh-door>div{order:-1;flex:1 0 100%;max-width:none;padding:2px 6px 0}.sh-door .sh-go{flex:1;justify-content:center}.sh-hint{font-size:13px;padding:9px 16px;white-space:normal;width:max-content;max-width:270px;text-align:center;line-height:1.5;word-break:keep-all}.sh-index{left:10px;right:10px;width:auto;top:64px;bottom:12px}.sh-side{left:10px;top:12px}
+.sh-list section>div{grid-template-columns:1fr 1fr;gap:11px}.sh-item{border-width:5px}.sh-item .sh-cap strong{font-size:13px}.sh-item .sh-cap small{font-size:11px}}
+@media (prefers-reduced-motion:reduce){.sh-opening,.sh-plate,.sh-shot,.sh-canvas,.sh-pic img{transition:none}}
+.sh-tools{display:flex;gap:6px}.sh-tools .is-main{background:#a8623d;font-weight:700}.sh-nav .sh-tools .is-main:hover{background:#bb7049}
+@media (max-width:760px){.sh-tools{gap:2px}.sh-tools span{display:none}.sh-nav .sh-tools button{padding:0 9px}}
+@media (max-width:760px){.sh-views:has(+.sh-tools) svg{display:none}.sh-views:has(+.sh-tools) button{padding:0 8px}.sh-crumbs{flex:1 1 0}.sh-crumbs li:last-child{overflow:hidden}.sh-crumbs b{overflow:hidden;text-overflow:ellipsis}.sh-views{flex:none}}
+/* 테마별로 보기: one row of small hall pictures under the search. */
+.sh-find:has(.sh-themes){flex-wrap:wrap;row-gap:7px}.sh-themes{flex:1 0 100%;display:flex;gap:7px;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px 3px 3px}.sh-themes::-webkit-scrollbar{display:none}
+.sh-root .sh-themes button{flex:none;display:flex;align-items:center;gap:8px;height:40px;padding:0 13px 0 5px;border:1px solid #cdb68f;border-radius:10px;background:#fff;font-size:13.5px;white-space:nowrap}.sh-root .sh-themes button:first-child{padding-left:13px}
+.sh-themes i{font-style:normal;font-size:12px;opacity:.68}.sh-root .sh-themes button[aria-pressed=true]{background:#33291d;border-color:#33291d;color:#fbeed6;font-weight:700}
+.sh-themes .ex-hall-thumb{width:48px;height:30px;border-radius:6px}
+@media (max-width:1180px){.sh-find:has(.sh-themes){flex-wrap:nowrap}.sh-themes{flex:none}}
+/* A wide screen: the frames and all twelve drawers stay whole, and the stone wall and the plaster run on to the edges of the window. */
+.sh-stage:not(.is-phone){display:flex;flex-direction:column;overflow:hidden auto;scrollbar-width:none}
+.sh-stage:not(.is-phone) .sh-plate{--w:max(74cqw,min(max(100cqw,100cqh*var(--ratio)),122cqh*var(--ratio)));--h:calc(var(--w)/var(--ratio));position:relative;flex:none;bottom:auto;width:var(--w);margin-top:calc(-1*min(max(0px,var(--h)*.95 - 100cqh),var(--h)*.13));margin-bottom:calc(-1*min(max(0px,var(--h) - 100cqh),var(--h)*.05))}
+.sh-side-l,.sh-side-r{position:absolute;top:0;height:100%;display:none}.sh-side-l{right:96.354%;width:21.354%}.sh-side-r{left:calc(100% - 1px);width:17.708%}
+@container (min-aspect-ratio:213/100){.sh-side-l,.sh-side-r{display:block}}
+/* A phone scrolls the wall instead of cutting the top frame off. */
+.is-phone.sh-stage{display:flex;flex-direction:column;overflow:hidden auto}.is-phone .sh-plate{position:relative;flex:none;bottom:auto;margin-top:auto}
+/* On the 작품전시 page the drawers are part of the page: the wall keeps its own shape and the page scrolls. */
+.sh-root.is-inline{position:static;inset:auto;z-index:auto;border:1px solid #dcc9a6;border-radius:24px;background:#f6eedf;box-shadow:0 18px 40px -26px #4a321488}
+.is-inline .sh-find,.is-inline .sh-find:has(.sh-themes){flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px;padding:14px 18px 12px}.is-inline .sh-themes{flex:1 1 0}
+.sh-top,.sh-low{display:flex;align-items:center;gap:10px}.sh-low{justify-content:flex-end}.sh-top h2{flex:none;display:flex;align-items:center;gap:8px;margin:0 6px 0 0;font-size:21px;white-space:nowrap}.is-inline .sh-ask{flex:1 1 200px;min-width:0}.is-inline .sh-chips{flex:0 1 auto}
+.is-inline .sh-views{margin:0;background:#e9dcc2}.is-inline .sh-views button,.sh-manage{display:inline-flex;align-items:center;gap:6px;border:0;background:none;border-radius:9px;min-height:38px;padding:0 11px;font-size:14px;white-space:nowrap}.is-inline .sh-views button[aria-pressed=true]{background:#33291d;color:#fbeed6}.sh-manage:hover{background:#e9dcc2}
+.is-inline .sh-stage,.is-inline .sh-stage:not(.is-phone){flex:none;display:block;overflow:hidden;aspect-ratio:2/1}.is-inline .sh-stage .sh-plate,.is-inline .sh-stage:not(.is-phone) .sh-plate{position:absolute;bottom:0;width:100cqw;margin:0}
+.is-inline .sh-stage.is-phone{aspect-ratio:9/15}
+.sh-opening{position:fixed;z-index:41}
+/* A small wall: the little frames keep their picture and leave the name to the large one. */
+@container (max-width:860px) and (min-aspect-ratio:1/1){.sh-frame:not(.is-large) .sh-cap{display:none}.sh-frame:not(.is-large) .sh-pic{padding:5%}.sh-plaque{gap:6px}.sh-pager button,.sh-year button{width:32px;height:32px}}
+@media (max-width:1180px){.sh-top{flex-wrap:wrap}.is-inline .sh-chips{flex:1 0 100%}}
+@media (max-width:760px){.sh-root.is-inline{border-radius:18px}.is-inline .sh-find,.is-inline .sh-find:has(.sh-themes){flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 12px 10px}.sh-top,.sh-low{display:contents}.sh-top h2{order:1;flex:1;margin:0;font-size:19px}.is-inline .sh-views{order:2}.sh-manage{order:3;min-width:40px;justify-content:center;padding:0}.is-inline .sh-ask{order:4;flex:1 0 100%}.is-inline .sh-chips{order:5;flex:1 0 100%}.is-inline .sh-themes{order:6;flex:1 0 100%}.is-inline .sh-views button{padding:0 9px;font-size:13px}.is-inline .sh-views svg,.sh-manage span{display:none}
+.is-inline .is-phone .sh-plaque{left:8%;gap:3px}.is-inline .is-phone .sh-plaque h1{font-size:15px}.is-inline .is-phone .sh-pager button,.is-inline .is-phone .sh-year button{width:30px;height:32px}.is-inline .is-phone .sh-year{right:2.5%}.is-inline .is-phone .sh-year b{min-width:62px;font-size:12px}}
+/* From the open drawer into the hall: the visitor keeps moving towards the courtyard or corridor inside it while everything turns white, and the white thins out over the real hall. */
+.sh-opening.is-in .sh-shot{transform:scale(2.7);filter:none;transition:transform 2.8s cubic-bezier(.35,0,.35,1)}
+.sh-white{position:absolute;inset:0;display:grid;place-items:center}
+.sh-white::before,.sh-white::after{content:'';position:absolute;inset:0;background:#fffdf8;opacity:0}.sh-white::before{animation:sh-whiten 2s cubic-bezier(.5,0,.7,.6) both}@keyframes sh-whiten{to{opacity:.86}}
+.sh-white::after{transition:opacity .3s}.is-leaving .sh-white::after{opacity:1}
+.sh-white p{position:relative;z-index:1;margin:0;color:#3f3428;text-shadow:0 0 6px #fffdf8,0 0 18px #fffdf8,0 0 40px #fffdf8;font-family:'Nanum Myeongjo','Batang',serif;font-weight:800;font-size:clamp(20px,2vmax,32px);letter-spacing:.05em;animation:sh-fade .7s .65s both}.is-leaving .sh-white p{opacity:0;transition:opacity .2s;animation:none}
+.sh-opening.is-leaving:has(.sh-white){transition:opacity .75s .25s ease}
+@media (prefers-reduced-motion:reduce){.sh-opening.is-in .sh-shot{transform:none}.sh-white::before,.sh-white p{animation:none}}
+/* Making the class book is a main thing to do here, so it stays in sight at every width. */
+.sh-root .sh-book{background:#2f5d46;color:#fff;font-weight:700;padding:0 15px;min-height:42px;border-radius:11px}.sh-root .sh-book:hover{background:#264d3a}
+@media (max-width:760px){.sh-root .sh-book{order:7;flex:1 0 100%;min-height:46px;font-size:15px}}

@@ -2,6 +2,7 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {ChevronLeft, ChevronRight, LoaderCircle, Pencil, Plus, Trash2, Upload, X} from 'lucide-react';
 import {BerryPending, call, message, seoulTime, seoulToday, shortDate} from './api';
+import {QuickLineBox} from './quick-box';
 import {addDays, weekDates, weekKeyOf} from './shared';
 import {CALENDAR_KINDS, CALENDAR_KIND_LABELS, type CalendarEvent, type CalendarKind} from './types';
 import VoiceButton from '@/modules/attachments/voice-button';
@@ -62,6 +63,18 @@ export function CalendarTab() {
     try {setEvents((await call<{events: CalendarEvent[]}>(`calendar?from=${days[0]}&to=${days[days.length - 1]}`)).events);} catch (e) {setError(message(e));}
   }, [days]);
   useEffect(() => {void load();}, [load]);
+  // To-dos live with the notebook, which has its own gate; without it 한 줄 적기 only makes schedule entries.
+  const [canTodo, setCanTodo] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/teacher-notebook/status', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(data => {if (alive) setCanTodo(!!data?.available);}).catch(() => {});
+    return () => {alive = false;};
+  }, []);
+  function quickSaved({as, date}: {as: string; date: string | null}) {
+    if (as !== 'event' || !date) return;
+    setSelected(date);
+    if (days.includes(date)) void load(); else {setMonth(date.slice(0, 7)); setWeek(weekKeyOf(date));}
+  }
   const move = (delta: number) => view === 'month' ? setMonth(shiftMonth(month, delta)) : setWeek(weekKeyOf(addDays(weekDates(week)[0], delta * 7)));
   const dayEvents = (date: string) => (events ?? []).filter(event => covers(event, date));
   async function save() {
@@ -77,6 +90,7 @@ export function CalendarTab() {
   const edit = (event: CalendarEvent) => setDraft({id: event.id, title: event.title, kind: event.kind, allDay: event.allDay, startDate: event.startDate, startTime: event.allDay ? '09:00' : seoulTime(event.start), endDate: event.endDate, endTime: event.allDay ? '10:00' : seoulTime(event.end)});
   const title = view === 'month' ? `${Number(month.slice(0, 4))}년 ${Number(month.slice(5, 7))}월` : `${shortDate(days[0])} ~ ${shortDate(days[6])}`;
   return <section className="wsp-panel">
+    <QuickLineBox canTodo={canTodo} onSaved={quickSaved}/>
     <div className="wsp-toolbar">
       <div className="wsp-nav"><button type="button" className="icon-button" onClick={() => move(-1)} aria-label="이전"><ChevronLeft size={18}/></button><strong>{title}</strong><button type="button" className="icon-button" onClick={() => move(1)} aria-label="다음"><ChevronRight size={18}/></button></div>
       <div className="segmented wsp-seg"><button type="button" className={view === 'month' ? 'selected' : ''} onClick={() => setView('month')}>월</button><button type="button" className={view === 'week' ? 'selected' : ''} onClick={() => setView('week')}>주</button></div>

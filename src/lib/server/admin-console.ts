@@ -97,10 +97,35 @@ async function definition(section:string,p:URLSearchParams) {
   const direction=sort==='createdAt'?'desc':'asc';
   return{collection,sort,generation,query:sort==='__name__'?query.orderBy(FieldPath.documentId()):query.orderBy(sort,direction).orderBy(FieldPath.documentId(),direction)};
 }
+function accountItem(doc:FirebaseFirestore.QueryDocumentSnapshot,ctx:Context,roles:Map<string,any>,classes:Map<string,any>,joinedAt=''){const v=doc.data(),role=roles.get(doc.id)||v.role||'teacher';return{id:doc.id,version:doc.updateTime.valueOf(),uid:doc.id,name:v.displayName||v.email||'이름 없는 계정',email:role==='student'?'':v.email||'',role,status:v.disabled?'suspended':'active',classId:v.classId||'',className:classes.get(v.classId)||'',number:v.directoryNumber||0,canDisable:canDisableUser(ctx.role,ctx.uid,doc.id,role),disabled:!!v.disabled,...(joinedAt?{joinedAt}:{})};}
+// 가입일 = Firebase 로그인 계정이 처음 만들어진 시각. 교사 문서에는 가입일 칸이 없어서 로그인 계정 정보에서 읽고 10분간 재사용한다.
+const joinedCache=new Map<string,{value:string;expires:number}>();
+async function joinedAt(uids:string[]){
+  const result=new Map<string,string>(),now=Date.now(),missing:string[]=[];
+  for(const uid of uids){const hit=joinedCache.get(uid);if(hit&&hit.expires>now)result.set(uid,hit.value);else missing.push(uid);}
+  for(let i=0;i<missing.length;i+=100){
+    try{const found=await auth().getUsers(missing.slice(i,i+100).map(uid=>({uid})));for(const user of found.users){const value=user.metadata.creationTime?new Date(user.metadata.creationTime).toISOString():'';result.set(user.uid,value);if(joinedCache.size>=5000)joinedCache.delete(joinedCache.keys().next().value!);joinedCache.set(user.uid,{value,expires:now+600_000});}}
+    catch{console.error('Teacher join dates unavailable');}
+  }
+  return result;
+}
+// 교사 목록은 가입일·이름순 정렬을 위해 조건에 맞는 교사(최대5000명)를 한 번에 읽어 정렬한 뒤 페이지로 자른다. 추가 색인이 필요 없다.
+async function teacherRows(base:FirebaseFirestore.Query,p:URLSearchParams,ctx:Context,size:number,scope:string,withTotal:boolean,readTime?:Timestamp){
+  const sort=p.get('sort')||'joined-desc';if(!['joined-desc','joined-asc','name'].includes(sort))throw new ApiError(400,'정렬 방식을 확인해 주세요.');
+  const query=base.limit(5000),snap=readTime?await db().runTransaction(tx=>tx.get(query),{readOnly:true,readTime}):await query.get();
+  const joined=await joinedAt(snap.docs.map(d=>d.id)),label=(d:FirebaseFirestore.QueryDocumentSnapshot)=>String(d.data().displayName||d.data().email||'');
+  const docs=[...snap.docs].sort((a,b)=>{if(sort==='name')return label(a).localeCompare(label(b),'ko')||a.id.localeCompare(b.id);const x=joined.get(a.id)||'',y=joined.get(b.id)||'';if(x!==y){if(!x)return 1;if(!y)return -1;return sort==='joined-asc'?x.localeCompare(y):y.localeCompare(x);}return a.id.localeCompare(b.id);});
+  let offset=0;const raw=p.get('cursor');if(raw){const after=cursor(raw,scope);offset=Number(after[0]);if(!Number.isInteger(offset)||offset<0||after[1]!=='offset')throw new ApiError(400,'조건이 달라졌어요. 첫 페이지부터 다시 열어 주세요.','INVALID_CURSOR');}
+  const page=docs.slice(offset,offset+size),roles=page.length?new Map((await db().getAll(...page.map(d=>db().doc('platformRoles/'+d.id)))).map(d=>[d.id,d.data()?.role])):new Map();
+  const items:Data[]=page.map(doc=>accountItem(doc,ctx,roles,new Map(),joined.get(doc.id)||''));
+  if(withTotal&&!readTime){const stats=await teacherStats(items.filter(v=>v.role!=='student').map(v=>v.id as string));for(const item of items)item.stats=stats.get(item.id as string)??null;}
+  return{items,total:docs.length,countedAt:stamp(),pageSize:size,nextCursor:offset+size<docs.length?token(scope,[String(offset+size),'offset']):null,checkedAt:stamp()};
+}
 async function rows(section:string,p:URLSearchParams,ctx:Context,size=50,withTotal=true,readTime?:Timestamp) {
   if(size===50&&p.get('limit')){const limit=Number(p.get('limit'));if(![20,50].includes(limit))throw new ApiError(400,'페이지 크기를 확인해 주세요.');size=limit;}
   if(section==='accounts'&&p.get('kind')!=='students'&&size===50)size=20;
   const def=await definition(section,p),scope=hash(JSON.stringify([ctx.uid,section,def.generation,[...p].filter(([k])=>!['cursor','export'].includes(k)).sort()]));
+  if(section==='accounts'&&p.get('kind')==='teachers')return teacherRows(def.query,p,ctx,size,scope,withTotal,readTime);
   let query=def.query;const raw=p.get('cursor');if(raw){const after=cursor(raw,scope);query=def.sort==='__name__'?query.startAfter(after[1]):query.startAfter(...after);}
   let cached=countCache.get(scope);if(cached&&cached.expires<Date.now())cached=undefined;
   const [snap,total]=await Promise.all([readTime?db().runTransaction(tx=>tx.get(query.limit(size+1)),{readOnly:true,readTime}):query.limit(size+1).get(),withTotal&&!cached?def.query.count().get():Promise.resolve(null)]);
@@ -109,17 +134,13 @@ async function rows(section:string,p:URLSearchParams,ctx:Context,size=50,withTot
   const roles=section==='accounts'&&docs.length?new Map((await db().getAll(...docs.map(d=>db().doc('platformRoles/'+d.id)))).map(d=>[d.id,d.data()?.role])):new Map();
   const items=docs.map(doc=>{
     const v=doc.data(),base={id:doc.id,version:doc.updateTime.valueOf()};
-    if(section==='accounts'){const role=roles.get(doc.id)||v.role||'teacher';return{...base,uid:doc.id,name:v.displayName||v.email||'이름 없는 계정',email:role==='student'?'':v.email||'',role,status:v.disabled?'suspended':'active',classId:v.classId||'',className:classes.get(v.classId)||'',number:v.directoryNumber||0,canDisable:canDisableUser(ctx.role,ctx.uid,doc.id,role),disabled:!!v.disabled};}
+    if(section==='accounts')return accountItem(doc,ctx,roles,classes);
     if(section==='classes')return{...base,name:v.name,ownerUid:v.ownerUid,ownerName:owners.get(v.ownerUid)||'소속 교사 확인 필요',year:v.year,grade:v.grade,studentCount:v.studentCount||0,status:v.adminStatus||'active'};
     if(section==='content')return{...base,name:v.title,ownerUid:v.ownerUid,ownerName:owners.get(v.ownerUid)||'담당 교사 확인 필요',classId:v.classId||'',className:classes.get(v.classId)||'',status:def.collection==='assignments'?(v.visibility==='hidden'?'hidden':'published'):def.collection==='cardSets'?(v.archived?'archived':'active'):def.collection==='cardClassSets'?(v.active?'open':'closed'):v.status||'published',createdAt:iso(v.createdAt),count:v.artworkCount??v.postCount??v.cardCount??v.targetCount??v.assetCount??0};
     if(section==='audit')return{...base,action:v.action,actorUid:v.actorUid,actorName:owners.get(v.actorUid)||'삭제된 계정',target:v.target||'',kind:v.kind||(/\.(view|list)$/.test(v.action)?'read':'change'),outcome:v.outcome||'success',createdAt:iso(v.createdAt),details:safeAuditDetails(v.details)};
     if(section==='jobs')return{...base,name:v.name||v.tool||v.kind,actorUid:v.actorUid,actorName:owners.get(v.actorUid)||'계정 확인 필요',status:v.status,createdAt:iso(v.createdAt),updatedAt:iso(v.updatedAt||v.completedAt),processed:v.processed||0,total:v.total??null,error:v.error||v.code||'',tool:v.tool||'',model:v.model||'',durationMs:v.durationMs??null,result:v.result||null,retryAllowed:def.collection==='adminJobs'&&['failed','paused','running'].includes(v.status)};
     return{...base,name:v.name,type:v.type,ownerUid:v.ownerUid||'',ownerName:owners.get(v.ownerUid)||'소속 미확인',classId:v.classId||'',className:classes.get(v.classId)||'',size:v.size||0,status:v.status||'unknown',checkedAt:v.checkedAt||'',sourceStatus:v.sourceStatus||'',canQuarantine:v.canQuarantine===true,canRestore:!!v.quarantinePath&&!!v.quarantineJob};
   });
-  if(section==='accounts'&&p.get('kind')==='teachers'&&withTotal&&!readTime){
-    const stats=await teacherStats((items as Data[]).filter(v=>v.role!=='student').map(v=>v.id as string));
-    for(const item of items)(item as Data).stats=stats.get(item.id as string)??null;
-  }
   const last=docs.at(-1);
   return{items,total:cached?.value??null,countedAt:cached?.at??null,pageSize:size,nextCursor:snap.size>size&&last?token(scope,[def.sort==='__name__'?last.id:last.data()[def.sort],last.id]):null,checkedAt:stamp(),scope:section==='storage'?'마지막 버킷 조사에서 확인된 실제 파일; 현재 사용량과 차이가 있을 수 있습니다.':undefined};
 }
@@ -218,7 +239,7 @@ async function changeAccount(ctx:Context,uid:string,input:Data,receipt:FirebaseF
     await audit(ctx,'user.state-failed',uid,{reason,code:authApplied?'AUTH_APPLIED_DATABASE_PENDING':'FAILED'},authApplied?'partial':'failed');throw new ApiError(503,authApplied?'인증 계정 상태는 변경됐지만 관리 기록을 마치지 못했어요. 새로고침 후 상태를 확인해 주세요.':'계정 상태를 변경하지 못했어요. 다시 시도해 주세요.','ACCOUNT_CHANGE_FAILED');}
 }
 
-function csvHeaders(section:string){return section==='audit'?['id','createdAt','action','actorUid','target','kind','outcome','details']:section==='accounts'?['id','name','email','role','className','number','status']:section==='storage'?['id','name','type','ownerName','className','size','status','checkedAt']:section==='jobs'?['id','name','actorName','status','createdAt','processed','total','error']:['id','name','ownerName','className','year','status','createdAt'];}
+function csvHeaders(section:string){return section==='audit'?['id','createdAt','action','actorUid','target','kind','outcome','details']:section==='accounts'?['id','name','email','role','className','number','status','joinedAt']:section==='storage'?['id','name','type','ownerName','className','size','status','checkedAt']:section==='jobs'?['id','name','actorName','status','createdAt','processed','total','error']:['id','name','ownerName','className','year','status','createdAt'];}
 async function combineCsv(paths:string[],target:string){
   try{await bucket().combine(paths,target);}
   catch(e){if((e as {code?:number}).code!==501)throw e;

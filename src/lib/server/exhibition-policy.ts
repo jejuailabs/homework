@@ -18,6 +18,10 @@ export function reserveExhibitionBytes(usage: ExhibitionStorageUsage, bytes: num
   if (usage.usedBytes + usage.reservedBytes + bytes > usage.limitBytes) throw new ApiError(413, '전시 저장 공간이 가득 찼어요. 대기 중인 사진을 정리하거나 저장 공간 설정을 확인해 주세요.', 'STORAGE_QUOTA');
   return { ...usage, reservedBytes: usage.reservedBytes + bytes };
 }
+/** Every picture file of an artwork: what is shown now and, after 사진 다듬기, the picture it was made from. */
+export function artworkPictures(old: {displayPath?: string; thumbnailPath?: string; tidy?: {original?: {displayPath?: string; thumbnailPath?: string}}}): string[] {
+  return [...new Set([old.displayPath, old.thumbnailPath, old.tidy?.original?.displayPath, old.tidy?.original?.thumbnailPath].filter((path): path is string => !!path))];
+}
 export function settleExhibitionBytes(usage: ExhibitionStorageUsage, reserved: number, stored: number) {
   if (![reserved, stored].every(value => Number.isSafeInteger(value) && value >= 0) || usage.reservedBytes < reserved) throw new ApiError(500, '저장 공간을 계산하지 못했어요.', 'STORAGE_ACCOUNTING');
   const next = { ...usage, reservedBytes: usage.reservedBytes - reserved, usedBytes: usage.usedBytes + stored };
@@ -104,7 +108,7 @@ export function exhibitionStatus(value: unknown): ExhibitionStatus {
   if (value !== 'draft' && value !== 'open' && value !== 'closed') throw new ApiError(400, '전시 상태를 확인해 주세요.');
   return value;
 }
-const EXHIBITION_THEMES: readonly ExhibitionTheme[] = ['cozy', 'forest', 'sky', 'ocean', 'earth', 'moon', 'saturn', 'coral', 'kelp', 'abyss', 'lagoon'];
+const EXHIBITION_THEMES: readonly ExhibitionTheme[] = ['stone', 'wall-classic', 'wall-white', 'wall-hanok', 'wall-dark', 'cozy', 'forest', 'sky', 'ocean', 'earth', 'moon', 'saturn', 'coral', 'kelp', 'abyss', 'lagoon'];
 export function exhibitionTheme(value: unknown): ExhibitionTheme {
   if (typeof value !== 'string' || !EXHIBITION_THEMES.includes(value as ExhibitionTheme)) throw new ApiError(400, '전시실 테마를 선택해 주세요.');
   return value as ExhibitionTheme;

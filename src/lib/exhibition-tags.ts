@@ -6,12 +6,17 @@ export const EXHIBITION_TAG_LIMIT = 10;
 export const EXHIBITION_TAG_LENGTH = 20;
 export const ARCHIVE_DOWNLOAD_LIMIT = 20;
 
+import {hallOf, type HallKind} from './exhibition-halls';
+import type {ExhibitionTheme} from './exhibition-types';
+
 export type ArchiveSource = 'direct' | 'homework';
 export type ArchiveRow = {
   id: string; title: string; description: string; classId: string; className: string; status: string;
   tags: string[]; createdAt: string; source: ArchiveSource; artworkCount: number; approvedCount: number;
+  /** The room's saved look; rooms from before themes have none and belong to 포근한 미술실. */
+  theme?: ExhibitionTheme;
 };
-export type ArchiveFilter = {q?: string; tags?: string[]; from?: string; to?: string; classId?: string; source?: ArchiveSource | ''};
+export type ArchiveFilter = {q?: string; tags?: string[]; from?: string; to?: string; classId?: string; source?: ArchiveSource | ''; hall?: HallKind | ''};
 
 // Long particles always come off; one-letter ones only from 3+ letter words, so 가을·사과·고양이 stay whole.
 const LONG_PARTICLES = /(으로부터|에게서|한테서|에서는|에서도|으로는|으로|에서|에게|한테|까지|부터|처럼|이랑|하고|보다)$/;
@@ -78,7 +83,7 @@ export function archiveDay(value: unknown, end = false) {
 }
 
 /** Words must all appear in the title, description or tags; picked tags must all be on the room. */
-export function filterArchive(rows: ArchiveRow[], filter: ArchiveFilter) {
+export function filterArchive<Row extends ArchiveRow>(rows: Row[], filter: ArchiveFilter) {
   const words = String(filter.q ?? '').toLowerCase().split(/\s+/).map(word => word.replace(/^#+/, '')).filter(Boolean);
   const tags = normalizeTags(filter.tags ?? []);
   const from = archiveDay(filter.from), to = archiveDay(filter.to, true);
@@ -87,7 +92,7 @@ export function filterArchive(rows: ArchiveRow[], filter: ArchiveFilter) {
     const haystack = `${row.title} ${row.description} ${row.tags.join(' ')}`.toLowerCase();
     return words.every(word => haystack.includes(word)) && tags.every(tag => row.tags.includes(tag))
       && (!from || day >= from) && (!to || day <= to)
-      && (!filter.classId || row.classId === filter.classId) && (!filter.source || row.source === filter.source);
+      && (!filter.classId || row.classId === filter.classId) && (!filter.source || row.source === filter.source) && (!filter.hall || hallOf(row.theme) === filter.hall);
   });
 }
 

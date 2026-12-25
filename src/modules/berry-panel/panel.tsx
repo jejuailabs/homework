@@ -9,6 +9,7 @@ import {useVoiceInput} from './voice';
 import {pickGreeting, remember, seoul, type Greeting, type GreetingHistory} from './greetings';
 import {AttachButton, AttachChips, useAttachments} from '@/modules/attachments/client';
 import {ACCEPT_HINT, MAX_PER_MESSAGE, attachmentLink} from '@/modules/attachments/policy';
+import {lockBodyScrollWhen} from '@/lib/body-scroll-lock';
 import './styles.css';
 
 type Card = {inbox_id: string; tool: string; preview: Record<string, unknown> | null; state: 'open' | 'saving' | 'saved' | 'rejected' | 'error'; note?: string};
@@ -16,12 +17,12 @@ type Message = {role: 'user' | 'assistant'; text: string; cards?: Card[]; files?
 type InboxItem = {id: string; kind: string; rule: string | null; title_generic: string; payload: Record<string, unknown>; status: string; created_at: string};
 const TOOL_LABELS: Record<string, string> = {
   add_calendar_event: '일정 추가', add_lesson_log: '수업 일지 추가', add_work_item: '업무 항목 추가', add_notebook_entry: '교무수첩에 기록할까요?', create_assignment: '숙제방 열기', create_exhibition: '전시실 열기', create_board: '참여보드 열기', approve_artworks: '작품 승인', approve_posts: '게시물 공개', publish_review: '복습 배포', get_signals: '현황 확인', get_catalog: '메뉴 살펴보기', get_storage: '저장 공간 확인', list_exhibitions: '전시실 확인', search_exhibitions: '전시 보관함 찾기', list_boards: '보드 확인', get_moderation_queue: '승인 대기 확인', get_quiz_status: '퀴즈 확인', get_review_status: '복습 확인', get_playground_status: '말놀이터 확인', get_points: '보말 확인', list_card_sets: '카드 확인', find_base_vocab: '기본 어휘 찾기', list_class_tools: '수업 도구 확인', list_neighborhood_packs: '동네 탐험 자료 찾기', get_neighborhood_pack: '동네 탐험 자료 열기',
-  get_calendar: '일정 확인', get_timetable: '시간표 확인', read_attachment: '붙인 파일 읽기', list_attachments: '붙인 파일 확인', get_lesson_log: '수업 일지 확인', search_workspace: '업무 폴더 찾기', get_work_item: '업무 항목 열기',
+  get_calendar: '일정 확인', get_timetable: '시간표 확인', read_attachment: '붙인 파일 읽기', list_attachments: '붙인 파일 확인', get_lesson_log: '수업 일지 확인', get_class_day: '교실 하루 확인', search_workspace: '업무 폴더 찾기', get_work_item: '업무 항목 열기',
   list_classes: '학급 확인', get_roster: '명단 확인', list_assignments: '숙제 확인', get_missing_submissions: '미제출 확인', get_submission_times: '제출 시간 확인', get_student_homework: '학생별 숙제 확인', get_homework_report: '숙제 리포트 확인', get_review_queue: '검사 대기 확인',
   list_deadlines: '마감 확인', list_official_docs: '공문 확인', search_notebook: '교무수첩 찾기', set_reminder: '알림 예약', list_schedule: '알림 확인', remember: '기억하기', forget: '기억 지우기',
   manage_homework: '숙제 관리', manage_exhibition: '전시실 관리', manage_board: '참여보드 관리', manage_quiz: '퀴즈 관리', manage_review: '복습 관리', manage_playground: '말놀이터 관리', manage_points: '보말', manage_cards: '카드 배부', manage_class_tools: '수업 도구', manage_class: '학급 관리', manage_workspace: '업무 공간 관리', manage_notice: '알림장', list_notices: '알림장 확인', manage_rolling_paper: '롤링페이퍼', list_rolling_papers: '롤링페이퍼 확인',
 };
-const PREVIEW_LABELS: Record<string, string> = {title: '제목', date: '날짜', start: '시작', end: '끝', kind: '종류', subject: '과목', period: '교시', unit: '단원', note: '메모', body: '내용', type: '종류', due_at: '기한', tags: '태그', students: '학생', checklist: '체크리스트', url: '링크', class: '학급', submission: '제출 방식', sync_exhibition: '전시실 연동', sync_board: '보드 연동', exhibition: '전시실', board: '보드', count: '개수', target: '대상', action: '할 일', changes: '바꿀 내용', reason: '사유', amount: '점수'};
+const PREVIEW_LABELS: Record<string, string> = {title: '제목', date: '날짜', start: '시작', end: '끝', kind: '종류', subject: '과목', period: '교시', unit: '단원', note: '메모', body: '내용', type: '종류', due_at: '기한', tags: '태그', students: '학생', checklist: '체크리스트', url: '링크', class: '학급', submission: '제출 방식', sync_exhibition: '전시실 연동', theme: '전시관', sync_board: '보드 연동', exhibition: '전시실', board: '보드', count: '개수', target: '대상', action: '할 일', changes: '바꿀 내용', left_out: '뺀 학생', reason: '사유', amount: '점수'};
 const CONVERSATION = 'berry.conversation', GREETED = 'berry.greeted', GREETINGS = 'berry.greetings';
 type TodayBriefing = {state: 'loading'} | {state: 'ready'; item: InboxItem | null; readyAt?: string} | {state: 'hidden'};
 
@@ -82,20 +83,32 @@ const previewValue = (key: string, value: unknown, allDay: boolean) => {
   return shown(value);
 };
 
+type CommentRow = {student: string; comment: string; check?: string; link?: string};
+const commentRows = (value: unknown): CommentRow[] => Array.isArray(value) ? value.filter((row): row is CommentRow => !!row && typeof row.student === 'string' && typeof row.comment === 'string') : [];
+/** One comment per pupil, with a way to the original work: the teacher reads these before publishing. */
+function CommentList({rows}: {rows: CommentRow[]}) {
+  return <ol className="bp-comments" tabIndex={0} aria-label="학생별 코멘트">{rows.map(row => <li key={row.student} className={row.check ? 'is-check' : undefined}>
+    <div><b>{row.student}</b>{row.link?.startsWith('/teacher/') && <a href={row.link} target="_blank" rel="noopener noreferrer" aria-label={`${row.student} 제출물 보기`}>제출물 보기</a>}</div>
+    {row.comment && <p>{row.comment}</p>}{row.check && <small><TriangleAlert size={12}/>{row.check}</small>}
+  </li>)}</ol>;
+}
+
 function Preview({card, onDecide}: {card: Card; onDecide: (card: Card, decision: 'approve' | 'reject') => void}) {
   const [armed, setArmed] = useState(false);
   const rows = Object.entries(card.preview ?? {}).filter(([key, value]) => PREVIEW_LABELS[key] && shown(value) !== null);
   // Risky actions (delete, deduct, reset) say so in red and need a second press.
   const danger = typeof card.preview?.danger === 'string' ? card.preview.danger : '', savedNote = typeof card.preview?.saved_note === 'string' ? card.preview.saved_note : '';
+  const comments = commentRows(card.preview?.comments);
   const approve = () => {if (danger && !armed) {setArmed(true); return;} onDecide(card, 'approve');};
   return <div className={`bp-card is-${card.state}${danger ? ' is-danger' : ''}`}>
     <strong>{TOOL_LABELS[card.tool] ?? card.tool}</strong>
     {danger && <p className="bp-danger"><TriangleAlert size={14}/>{danger}</p>}
     <dl>{rows.map(([key, value]) => <div key={key}><dt>{PREVIEW_LABELS[key]}</dt><dd>{previewValue(key, value, card.preview?.all_day === true)}</dd></div>)}</dl>
+    {comments.length > 0 && <CommentList rows={comments}/>}
     {card.state === 'open' || card.state === 'saving' ? <div className="bp-card-actions">
       <button type="button" className="button soft" disabled={card.state === 'saving'} onClick={() => {setArmed(false); onDecide(card, 'reject');}}>취소</button>
-      <button type="button" className={`button primary${armed ? ' is-armed' : ''}`} disabled={card.state === 'saving'} onClick={approve}>{card.state === 'saving' ? <LoaderCircle className="spin" size={14}/> : danger ? <TriangleAlert size={14}/> : <Check size={14}/>}{armed ? '한 번 더 누르면 실행' : danger ? '실행' : card.tool === 'add_notebook_entry' ? '기록' : '저장'}</button>
-    </div> : <p className="bp-card-note">{card.state === 'saved' ? (savedNote || (card.tool.startsWith('create_') ? '열었어요. 학생 화면에 바로 보여요.' : card.tool === 'add_notebook_entry' ? <>교무수첩에 기록했어요. <a href="/teacher/me/notebook">교무수첩</a>에서 고치거나 지울 수 있어요.</> : '저장했어요. 업무 공간에서 "베리 제안"을 확정하면 반영돼요.')) : card.state === 'rejected' ? '저장하지 않았어요.' : card.note}</p>}
+      <button type="button" className={`button primary${armed ? ' is-armed' : ''}`} disabled={card.state === 'saving'} onClick={approve}>{card.state === 'saving' ? <LoaderCircle className="spin" size={14}/> : danger ? <TriangleAlert size={14}/> : <Check size={14}/>}{armed ? '한 번 더 누르면 실행' : danger ? '실행' : card.tool === 'add_notebook_entry' ? '기록' : comments.length ? '발행' : '저장'}</button>
+    </div> : <p className="bp-card-note">{card.state === 'saved' ? (card.note || savedNote || (card.tool.startsWith('create_') ? '열었어요. 학생 화면에 바로 보여요.' : card.tool === 'add_notebook_entry' ? <>교무수첩에 기록했어요. <a href="/teacher/me/notebook">교무수첩</a>에서 고치거나 지울 수 있어요.</> : '저장했어요. 업무 공간에서 "베리 제안"을 확정하면 반영돼요.')) : card.state === 'rejected' ? '저장하지 않았어요.' : card.note}</p>}
   </div>;
 }
 
@@ -141,7 +154,7 @@ export default function BerryPanel() {
   const [topic, setTopic] = useState('');
   const [greeting, setGreeting] = useState<Greeting | null>(null), [brief, setBrief] = useState<TodayBriefing>({state: 'hidden'}), [briefOpen, setBriefOpen] = useState(false);
   const greeted = useRef(false);
-  const conversation = useRef<string | null>(null), list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null);
+  const conversation = useRef<string | null>(null), list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), panel = useRef<HTMLElement>(null);
   const voice = useVoiceInput(text, setText);
   // Files are read into text as soon as they are attached, so sending is as quick as a plain message.
   const files = useAttachments(MAX_PER_MESSAGE), [dropping, setDropping] = useState(false);
@@ -169,6 +182,18 @@ export default function BerryPanel() {
   }, [open, status]);
   // The list unmounts on the menu and inbox tabs, so coming back lands on the latest message too.
   useEffect(() => {list.current?.scrollTo({top: list.current.scrollHeight});}, [messages, activity, tab]);
+  // Mobile: the panel fills the visible screen. iOS keeps 100dvh underneath the keyboard, so size and place it on the visual viewport instead.
+  useEffect(() => {
+    if (!open) return;
+    const el = panel.current, releaseScroll = lockBodyScrollWhen(matchMedia('(max-width: 640px)')), viewport = window.visualViewport;
+    if (!el) {releaseScroll(); return;}
+    const update = () => {el.style.setProperty('--bp-vv-height', `${Math.round(viewport?.height ?? window.innerHeight)}px`); el.style.setProperty('--bp-vv-top', `${Math.round(viewport?.offsetTop ?? 0)}px`);};
+    update();
+    window.addEventListener('resize', update);
+    viewport?.addEventListener('resize', update);
+    viewport?.addEventListener('scroll', update);
+    return () => {window.removeEventListener('resize', update); viewport?.removeEventListener('resize', update); viewport?.removeEventListener('scroll', update); releaseScroll();};
+  }, [open]);
   // Buttons on /teacher/berry (or anywhere) open the panel with a request: window.dispatchEvent(new CustomEvent('berry:ask', {detail}))
   useEffect(() => {
     const onAsk = (event: Event) => {const detail = (event as CustomEvent<Ability>).detail; if (detail?.prompt) {setOpen(true); setTab('chat'); setAsked(detail);}};
@@ -187,7 +212,11 @@ export default function BerryPanel() {
   const patchCard = (id: string, patch: Partial<Card>) => setMessages(old => old.map(message => message.cards?.some(card => card.inbox_id === id) ? {...message, cards: message.cards.map(card => card.inbox_id === id ? {...card, ...patch} : card)} : message));
   async function decide(card: Card, decision: 'approve' | 'reject') {
     patchCard(card.inbox_id, {state: 'saving'});
-    try {await api(`inbox/${card.inbox_id}/${decision}`, {}); patchCard(card.inbox_id, {state: decision === 'approve' ? 'saved' : 'rejected'});}
+    try {
+      const result = await api<{saved?: {done?: number; failed?: unknown[]} | null}>(`inbox/${card.inbox_id}/${decision}`, {}), missed = Array.isArray(result.saved?.failed) ? result.saved.failed.length : 0;
+      // Part of a batch can be refused (a pupil changed the work meanwhile): never report it as all done.
+      patchCard(card.inbox_id, {state: decision === 'approve' ? 'saved' : 'rejected', ...(missed ? {note: `${result.saved?.done ?? 0}건은 반영했고 ${missed}건은 반영하지 못했어요. 그사이 내용이 바뀌었을 수 있으니 확인해 주세요.`} : {})});
+    }
     catch (e) {patchCard(card.inbox_id, {state: 'error', note: (e as Error).message});}
   }
   function pick(ability: Ability) {
@@ -252,8 +281,8 @@ export default function BerryPanel() {
   </div>;
 
   return <>
-    <button type="button" className="bp-fab" aria-label="베리 열기" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={22}/> : <img src="/berry/raspberry-160.webp" alt="" width="46" height="46"/>}</button>
-    {open && <section className="bp-panel" aria-label="베리">
+    <button type="button" className={`bp-fab${open ? ' is-open' : ''}`} aria-label="베리 열기" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X size={22}/> : <img src="/berry/raspberry-160.webp" alt="" width="46" height="46"/>}</button>
+    {open && <section ref={panel} className="bp-panel" aria-label="베리">
       <header className="bp-head">
         <strong className="bp-title"><img src="/berry/raspberry-64.webp" alt="" width="28" height="28"/>베리</strong>
         {status.connected && <div className="bp-tabs" role="tablist">
@@ -330,9 +359,11 @@ function Briefing({payload}: {payload: Record<string, unknown>}) {
   const overnight = (Array.isArray(payload.overnight) ? payload.overnight : []) as {title?: string}[];
   const signals = (payload.signals ?? null) as {pending_artworks?: number; pending_posts?: number; storage_level?: string; storage_percent?: number; review_drafts?: number} | null;
   const approvals = (signals?.pending_artworks ?? 0) + (signals?.pending_posts ?? 0), drafts = signals?.review_drafts ?? 0;
+  const homework = ((payload.homework as {items?: unknown} | null)?.items ?? []) as {title: string; target: number; submitted: number}[];
   return <ul className="bp-brief">
     <li>오늘 일정 {today.length}건{today.length ? `: ${today.slice(0, 3).map(event => event.title).join(', ')}` : ''}</li>
     <li>3일 안 마감 {deadlines.length}건{deadlines.length ? `: ${deadlines.slice(0, 3).map(task => task.title).join(', ')}` : ''}</li>
+    {homework.length > 0 && <li>숙제 제출: {homework.slice(0, 3).map(task => `${task.title} ${task.submitted}/${task.target}명`).join(', ')}</li>}
     <li>검사 대기 {pending}건</li>
     {conflicts > 0 && <li>겹치는 일정 {conflicts}건</li>}
     {overnight.length > 0 && <li>밤사이 알림 {overnight.length}건{overnight.some(item => item.title) ? `: ${overnight.slice(0, 3).map(item => item.title ?? '').filter(Boolean).join(', ')}` : ''}</li>}

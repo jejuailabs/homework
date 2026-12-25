@@ -10,6 +10,7 @@ import {notebookAvailableFor} from '@/modules/teacher-notebook/server';
 import {recordBerryTurn} from '@/lib/server/ai';
 import {BERRY_DEFAULT_MODEL, meterBerryStream, type BerryTurnResult} from './usage-meter';
 import {attachmentTexts, attachmentsAvailable} from '@/modules/attachments/server';
+import {accountStatus, cancelDeletion, deleteAccount, handleAccountAdmin, reportAnswer} from '@/modules/berry-account/server';
 import {BERRY_ATTACHMENT_NOTE, BERRY_INLINE_CHARS, attachmentMarker, inlineForBerry} from '@/modules/attachments/policy';
 
 /**
@@ -54,6 +55,7 @@ export async function handleBerry(request: Request, segments: string[]) {
     const method = request.method, [head, id, action] = segments;
     // The app exchanges its one-time code before it has any session.
     if (head === 'app' && id === 'token' && method === 'POST') {const data = await input(request); return json(await redeemAppCode(data.code, data.verifier));}
+    if (head === 'admin') return json(await handleAccountAdmin(request, segments.slice(1), () => input(request)));
     const {ctx, available, bearer} = await teacher(request);
     // Cookie requests come from browsers and keep the same-origin check; a valid app token carries no cookie to forge.
     if (method !== 'GET' && !bearer) assertOrigin(request);
@@ -71,6 +73,16 @@ export async function handleBerry(request: Request, segments: string[]) {
       } catch {return json({available: true, connected: false, unreachable: true, name});}
     }
     if (head === 'app' && id === 'logout' && method === 'POST' && bearer) {await endAppSession(request); return json({ok: true});}
+    // Deleting works even where Berry is switched off for this teacher: the data may be from before.
+    if (head === 'account' && ctx.role !== 'student') {
+      if (method === 'GET' && !id) return json(await accountStatus(ctx));
+      if (method === 'POST' && id === 'cancel') return json(await cancelDeletion(ctx));
+      if (method === 'POST' && id === 'delete') return json(await deleteAccount(ctx, await input(request), surface, brain().url, async () => {
+        if (!brain().url || !brain().token) throw new ApiError(503, '지금은 지울 수 없어요. 잠시 후 다시 시도해 주세요.', 'BERRY_UNREACHABLE');
+        const res = await call(ctx.uid, '/account', {method: 'DELETE', timeout: 30_000}).catch(() => null);
+        if (!res?.ok) throw new ApiError(502, ((await res?.json().catch(() => null)) as {message?: string} | null)?.message ?? '베리 기록을 지우지 못했어요. 잠시 후 다시 시도해 주세요.', 'BERRY_ERASE_FAILED');
+      }));
+    }
     if (!available) return json({error: '베리를 아직 사용할 수 없어요.', code: 'BERRY_UNAVAILABLE'}, 403);
     // Only a browser session can approve a phone sign-in.
     if (head === 'app' && id === 'code' && method === 'POST' && !bearer) {const data = await input(request); return json({code: await issueAppCode(ctx.uid, data.challenge)});}
@@ -104,8 +116,21 @@ export async function handleBerry(request: Request, segments: string[]) {
       after(() => turn.then(result => {clearTimeout(limit); return recordBerryTurn(ctx.uid, {...result, surface}, startedAt);}).catch(() => console.error('Berry usage record failed')));
       return new Response(meterBerryStream(res.body, ended), {headers: {'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'}});
     }
-    // Today's briefing, made by the brain on the first open of the day (no 07:10 job while there is no phone push).
+    // Phone notifications belong to the app: only a call with its token can add or remove a phone.
+    if (head === 'push' && method === 'POST' && ['register', 'unregister'].includes(id ?? '')) {
+      if (!bearer) return json({error: '베리 앱에서만 켤 수 있어요.', code: 'APP_ONLY'}, 403);
+      const data = await input(request);
+      return relay(call(ctx.uid, `/push/${id}`, {body: {token: data.token, platform: data.platform}}));
+    }
+    // Briefing time and notification switches; the brain accepts known fields with valid values only.
+    if (head === 'settings' && method === 'GET') return relay(call(ctx.uid, '/settings'));
+    if (head === 'settings' && method === 'POST') {const data = await input(request); return relay(call(ctx.uid, '/settings', {body: {briefing_time: data.briefing_time, briefing_push: data.briefing_push, briefing_weekend: data.briefing_weekend}}));}
+    // Today's briefing: made by the brain at the teacher's time when their phone gets notifications, otherwise on the first open of the day.
     if (head === 'briefing' && method === 'GET') return relay(call(ctx.uid, '/briefing/today', {timeout: 30_000}));
+    // The phone app asks for this before the first chat; the brain keeps the answer and its version.
+    if (head === 'consent' && method === 'GET') return relay(call(ctx.uid, '/consent'));
+    if (head === 'consent' && method === 'POST') {const data = await input(request); return relay(call(ctx.uid, '/consent', {body: {agree: data.agree, version: data.version}}));}
+    if (head === 'report' && method === 'POST') return json(await reportAnswer(ctx, await input(request), surface));
     if (head === 'inbox' && method === 'GET' && !id) {
       const status = new URL(request.url).searchParams.get('status') ?? 'open';
       if (!['open', 'approved', 'rejected', 'done'].includes(status)) throw new ApiError(400, '상태를 확인해 주세요.');

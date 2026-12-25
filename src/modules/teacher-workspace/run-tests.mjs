@@ -8,3 +8,7 @@ const policy = moduleUrl(compile('./policy.ts').replace("'./types'", JSON.string
 await import(moduleUrl(compile('./policy.test.ts').replace("'./policy'", JSON.stringify(policy))));
 const view = moduleUrl(compile('./timetable-view.ts').replaceAll("'./shared'", JSON.stringify(shared)));
 await import(moduleUrl(compile('./timetable-view.test.ts').replace("'./timetable-view'", JSON.stringify(view))));
+const quick = moduleUrl(compile('./quick-line.ts').replaceAll("'./shared'", JSON.stringify(shared)));
+await import(moduleUrl(compile('./quick-line.test.ts').replace("'./quick-line'", JSON.stringify(quick))));
+const menu = moduleUrl(compile('./menu.ts'));
+await import(moduleUrl(compile('./menu.test.ts').replace("'./menu'", JSON.stringify(menu))));

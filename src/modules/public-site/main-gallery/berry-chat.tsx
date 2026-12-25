@@ -1,0 +1,22 @@
+'use client';
+import {useState, type ReactNode} from 'react';
+import {galleryArt} from './asset';
+
+const COMMANDS = [{label: '숙제 내기', say: '내일까지 감상문 숙제 내 줘'}, {label: '제출 확인', say: '안 낸 학생 알려 줘'}, {label: '숙제 검사', say: '학생마다 코멘트 써 줘'}];
+
+/** Example conversations only: nothing here is sent to Berry. */
+export default function BerryChat({children}: {children: ReactNode}) {
+  const [picked, setPicked] = useState(0);
+  return <div className="bg2">
+    <div className="cmds">
+      {COMMANDS.map((c, i) => <button key={c.label} type="button" className="cmd" aria-pressed={picked === i} onClick={() => setPicked(i)} style={{background: picked === i ? '#ffe08a' : '#3b4aa6', color: picked === i ? '#2b2205' : '#ffffff'}}><b>{c.label}</b><span>“{c.say}”</span></button>)}
+      {children}
+    </div>
+    <div className="chat"><div className="ct"><img src={galleryArt('blue-hallabong')} alt="" loading="lazy"/><b>베리</b><span>선생님 전용 비서</span></div>
+{picked === 0 && <div className="log"><div className="say"><small><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>말로 부탁</small><p>내일까지 독서 감상문 숙제 내 줘. 글로 제출하게.</p><span className="wave" aria-hidden="true"><i style={{height: '8px'}}></i><i style={{height: '16px'}}></i><i style={{height: '22px'}}></i><i style={{height: '12px'}}></i><i style={{height: '18px'}}></i><i style={{height: '24px'}}></i><i style={{height: '14px'}}></i><i style={{height: '8px'}}></i><i style={{height: '17px'}}></i><i style={{height: '10px'}}></i></span></div><div className="ans"><img src={galleryArt('blue-hallabong')} alt="" loading="lazy"/><div><p>이렇게 낼까요?</p><div className="kv"><b>독서 감상문</b><span>대상</span><em>우리 반 전체</em><span>마감</span><em>내일</em><span>제출</span><em>글쓰기</em></div><div className="act"><span>저장</span></div></div></div></div>}
+{picked === 1 && <div className="log"><div className="say"><small>글로 부탁</small><p>독서 감상문 안 낸 학생 알려 줘</p></div><div className="ans"><img src={galleryArt('blue-hallabong')} alt="" loading="lazy"/><div><p>3명이 아직 안 냈어요.</p><div className="chips"><span>학생 07</span><span>학생 12</span><span>학생 19</span></div></div></div><div className="say"><small><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>말로 부탁</small><p>검사할 건 몇 개 남았어?</p><span className="wave" aria-hidden="true"><i style={{height: '8px'}}></i><i style={{height: '16px'}}></i><i style={{height: '22px'}}></i><i style={{height: '12px'}}></i><i style={{height: '18px'}}></i><i style={{height: '24px'}}></i><i style={{height: '14px'}}></i><i style={{height: '8px'}}></i><i style={{height: '17px'}}></i><i style={{height: '10px'}}></i></span></div><div className="ans"><img src={galleryArt('blue-hallabong')} alt="" loading="lazy"/><div><p>21명 것이 검사를 기다리고 있어요.</p></div></div></div>}
+{picked === 2 && <div className="log"><div className="say"><small><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>말로 부탁</small><p>제출한 글 보고 학생마다 코멘트 써 줘</p><span className="wave" aria-hidden="true"><i style={{height: '8px'}}></i><i style={{height: '16px'}}></i><i style={{height: '22px'}}></i><i style={{height: '12px'}}></i><i style={{height: '18px'}}></i><i style={{height: '24px'}}></i><i style={{height: '14px'}}></i><i style={{height: '8px'}}></i><i style={{height: '17px'}}></i><i style={{height: '10px'}}></i></span></div><div className="ans"><img src={galleryArt('blue-hallabong')} alt="" loading="lazy"/><div><p>초안을 썼어요. 읽어 보고 발행해 주세요.</p><div className="cm"><b>학생 03</b>주인공 마음을 네 경험과 이어 쓴 점이 참 좋아!</div><div className="cm"><b>학생 11</b>마음에 남은 장면을 또렷하게 골랐구나.</div><div className="act"><span>발행하고 검사 완료</span></div></div></div></div>}
+<div className="comp"><span className="ph">편하게 말하거나 적어 주세요</span><span className="mic"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></span></div></div>
+
+  </div>;
+}

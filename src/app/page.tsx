@@ -1,7 +1,11 @@
 import {LINK_PREVIEW} from '@/lib/berry-brand';
 import type {Metadata} from 'next';
 import LoginScreen from '@/components/login-screen';
-import LandingSections from '@/modules/public-site/landing-sections';
+import JsonLd from '@/modules/public-site/json-ld';
+import {FAQ, landingJsonLd} from '@/modules/public-site/landing-sections';
+import GalleryHero from '@/modules/public-site/main-gallery/hero';
+import GalleryRooms from '@/modules/public-site/main-gallery/rooms';
+import '@/modules/public-site/main-gallery/main-gallery.css';
 import {SITE_NAME, SITE_ONE_LINER, SITE_URL} from '@/modules/public-site/site';
 
 // Home: the sign-in screen first (signed-in users go straight to their
@@ -20,5 +24,10 @@ export const metadata: Metadata = {
 // ?start=teacher (the tour's "바로 내 교실 써 보기") opens on the teacher tab, one Google button away from a classroom.
 export default async function LoginPage({searchParams}: {searchParams: Promise<{start?: string | string[]}>}) {
   const {start} = await searchParams;
-  return <><LoginScreen defaultTab={start === 'teacher' ? 'teacher' : 'student'}/><LandingSections/></>;
+  return <div className="mg">
+    <link rel="stylesheet" precedence="default" href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Nanum+Pen+Script&display=swap"/>
+    <JsonLd data={landingJsonLd()}/>
+    <GalleryHero><LoginScreen ticket defaultTab={start === 'teacher' ? 'teacher' : 'student'}/></GalleryHero>
+    <GalleryRooms FAQ={FAQ}/>
+  </div>;
 }

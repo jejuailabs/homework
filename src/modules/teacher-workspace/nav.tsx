@@ -1,25 +1,17 @@
 'use client';
 import {useEffect, useState} from 'react';
 import Link from 'next/link';
-import {BookUser, CalendarDays, ClipboardList, FileStack, FolderTree, GraduationCap, LayoutDashboard, Lock, NotebookPen, Paperclip, Table} from 'lucide-react';
+import {CalendarDays, ClipboardCheck, FolderTree, GraduationCap, Lock, Sun} from 'lucide-react';
+import {WORKSPACE_GROUPS, groupOf, isTab, sectionHref, type WorkspaceSection, type WorkspaceTab} from './menu';
 import './styles.css';
 
-/** Sections inside the workspace page. They switch in place and are addressed by #hash from other pages. */
-export const WORKSPACE_TABS = [
-  {id: 'home', label: '홈', icon: LayoutDashboard},
-  {id: 'calendar', label: '일정', icon: CalendarDays},
-  {id: 'timetable', label: '시간표', icon: Table},
-  {id: 'lessons', label: '수업 일지', icon: NotebookPen},
-  {id: 'folders', label: '업무 폴더', icon: FolderTree},
-] as const;
-export type WorkspaceTab = typeof WORKSPACE_TABS[number]['id'];
-export type WorkspaceSection = WorkspaceTab | 'notebook' | 'records' | 'documents' | 'files' | 'curriculum';
-const HOME = '/teacher/me/workspace';
+export type {WorkspaceSection, WorkspaceTab};
+const ICONS = {today: Sun, calendar: CalendarDays, class: GraduationCap, day: ClipboardCheck, drawer: FolderTree};
 
 let notebookKnown: boolean | undefined, curriculumKnown: boolean | undefined;
 /**
- * One menu for everything under 업무 공간. The notebook and per-student records are pages of their own
- * (the notebook keeps its password lock), so they are links; the rest switch inside the workspace page.
+ * One menu for everything under 업무 공간: five groups, and under them the sections of the open group.
+ * Sections of the workspace page switch in place; the others are pages of their own (the notebook keeps its password lock).
  */
 export default function WorkspaceNav({current, onPick}: {current: WorkspaceSection; onPick?: (tab: WorkspaceTab) => void}) {
   const [notebook, setNotebook] = useState(notebookKnown ?? current === 'notebook');
@@ -27,20 +19,19 @@ export default function WorkspaceNav({current, onPick}: {current: WorkspaceSecti
     if (notebookKnown !== undefined) return;
     fetch('/api/teacher-notebook/status', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(data => {notebookKnown = !!data?.available; setNotebook(notebookKnown);}).catch(() => {});
   }, []);
-  // 교육과정(수업시수·진도표)은 업무 공간 아래 메뉴: 같은 관문을 지난 계정에만 보인다.
-  const [curriculum, setCurriculum] = useState(curriculumKnown ?? false);
+  // 교육과정(수업시수·진도표)은 같은 관문을 지난 계정에만 보인다.
+  const [curriculum, setCurriculum] = useState(curriculumKnown ?? current === 'curriculum');
   useEffect(() => {
     if (curriculumKnown !== undefined) return;
     fetch('/api/curriculum/status', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(data => {curriculumKnown = !!data?.available; setCurriculum(curriculumKnown);}).catch(() => {});
   }, []);
-  return <nav className="wsp-tabs" aria-label="업무 공간 메뉴">
-    {WORKSPACE_TABS.map(({id, label, icon: Icon}) => onPick
-      ? <button key={id} type="button" aria-current={current === id ? 'page' : undefined} className={current === id ? 'is-active' : ''} onClick={() => onPick(id)}><Icon size={16}/>{label}</button>
-      : <Link key={id} href={id === 'home' ? HOME : `${HOME}#${id}`}><Icon size={16}/>{label}</Link>)}
-    {curriculum && <Link href="/teacher/curriculum" aria-current={current === 'curriculum' ? 'page' : undefined} className={current === 'curriculum' ? 'is-active' : ''}><GraduationCap size={16}/>교육과정</Link>}
-    {notebook && <Link href="/teacher/me/notebook" aria-current={current === 'notebook' ? 'page' : undefined} className={current === 'notebook' ? 'is-active' : ''}><BookUser size={16}/>교무수첩<Lock size={12} aria-label="비밀번호로 잠김"/></Link>}
-    <Link href="/teacher/me/records" aria-current={current === 'records' ? 'page' : undefined} className={current === 'records' ? 'is-active' : ''}><ClipboardList size={16}/>학생별 기록</Link>
-    <Link href="/teacher/me/documents" aria-current={current === 'documents' ? 'page' : undefined} className={current === 'documents' ? 'is-active' : ''}><FileStack size={16}/>공문처리</Link>
-    <Link href="/teacher/me/files" aria-current={current === 'files' ? 'page' : undefined} className={current === 'files' ? 'is-active' : ''}><Paperclip size={16}/>자료함</Link>
+  const open = groupOf(current), sections = open.sections.filter(({id}) => id === 'notebook' ? notebook : id === 'curriculum' ? curriculum : true);
+  const item = (key: string, target: WorkspaceSection, active: boolean, mark: 'page' | 'true', content: React.ReactNode) => {
+    const props = {className: active ? 'is-active' : '', 'aria-current': active ? mark : undefined};
+    return onPick && isTab(target) ? <button key={key} type="button" {...props} onClick={() => onPick(target)}>{content}</button> : <Link key={key} href={sectionHref(target)} {...props}>{content}</Link>;
+  };
+  return <nav className="wsp-menu" aria-label="업무 공간 메뉴">
+    <div className="wsp-tabs">{WORKSPACE_GROUPS.map(group => {const Icon = ICONS[group.id]; return item(group.id, group.sections[0].id, group === open, sections.length > 1 ? 'true' : 'page', <><Icon size={16}/>{group.label}</>);})}</div>
+    {sections.length > 1 && <div className="wsp-subtabs" role="group" aria-label={`${open.label} 안의 메뉴`}>{sections.map(({id, label}) => item(id, id, id === current, 'page', <>{label}{id === 'notebook' && <Lock size={12} aria-label="비밀번호로 잠김"/>}</>))}</div>}
   </nav>;
 }
