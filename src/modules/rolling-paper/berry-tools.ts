@@ -11,7 +11,7 @@ import {classPapers, paperDetail} from './server';
  * 쪽지 내용은 아이들끼리 주고받는 편지라 베리에게 주지 않는다. 몇 장 썼는지·받았는지만 준다.
  */
 export const PAPER_TOOLS: McpTool[] = [
-  {name: 'list_rolling_papers', scope: 'classroom:read', description: '학급 롤링페이퍼 목록(제목·꾸미기 모양·쓰는 중/공개됨·쪽지 수). paper_id를 주면 그 판의 학생별 쓴 쪽지·받은 쪽지 수, 아직 하나도 못 받은 학생(empty), 친구 모두에게 쓴 학생 수, 선생님 한마디를 남긴 학생을 돌려줍니다. 쪽지 내용은 돌려주지 않습니다(학생끼리의 편지). paper_id는 manage_rolling_paper에 씁니다.', inputSchema: {type: 'object', properties: {class_id: {type: 'string'}, paper_id: {type: 'string'}, reveal_names: {type: 'boolean', description: '실명 반환. names 권한이 있어야 동작합니다.'}}, required: ['class_id'], additionalProperties: false}},
+  {name: 'list_rolling_papers', scope: 'classroom:read', description: '롤링페이퍼 목록. 제목·꾸미기 모양·쓰는 중/공개됨·쪽지 수. paper_id를 주면 그 판의 학생별 쓴 쪽지·받은 쪽지 수, 아직 하나도 못 받은 학생(empty), 친구 모두에게 쓴 학생 수, 선생님 한마디를 남긴 학생을 돌려줍니다. 쪽지 내용은 돌려주지 않습니다(학생끼리의 편지). paper_id는 manage_rolling_paper에 씁니다.', inputSchema: {type: 'object', properties: {class_id: {type: 'string'}, paper_id: {type: 'string'}, reveal_names: {type: 'boolean', description: '실명 반환. names 권한이 있어야 동작합니다.'}}, required: ['class_id'], additionalProperties: false}},
 ];
 /** 아직 열리지 않은 선생님에게는 숨기는 도구. */
 export const PAPER_TOOL_NAMES = new Set([...PAPER_TOOLS.map(tool => tool.name), 'manage_rolling_paper']);

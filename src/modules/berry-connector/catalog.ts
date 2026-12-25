@@ -40,11 +40,11 @@ export const DOMAINS: CatalogDomain[] = [
     '"내일 아침 8시에 보이게"는 publish_at 예약. 한두 명에게만이면 student_numbers로 보내며 학부모 링크에는 나오지 않는다. 학생 이름은 항목에 적지 않는다.',
     '누가 안 봤는지, 무엇을 썼는지, 고칠 항목 번호는 list_notices로 읽고 manage_notice edit·delete로 고친다. 사진 붙이기, 교실 큰 글씨, 학부모 링크·QR·문자는 알림장 화면으로 안내한다.',
   ], metrics: ['confirmed'], tools: ['manage_notice', 'list_notices'], sensitivity: '안 본 학생은 가명', cost: 'light', words: ['알림장', '준비물', '가정통신문', '학부모 링크']},
-  {key: 'rolling_paper', menu: '롤링페이퍼', what: '반 친구끼리 쪽지 쓰기, 쓰기 현황, 공개', guide: [
+  {key: 'rolling_paper', menu: '롤링페이퍼', what: '반 친구끼리 쪽지, 쓰기 현황, 공개', guide: [
     '"롤링페이퍼 만들어 줘"는 manage_rolling_paper create. 꾸미기 모양 9종(감귤나무·해녀 바다·유채꽃 졸업 앨범·밤하늘·칠판·올레길·생일 파티·동백 편지·돌하르방 도장판) 중 말한 것을 고르고, 말하지 않으면 기본(감귤나무). 졸업이면 유채꽃, 생일이면 생일 파티처럼 때에 맞는 모양을 제안해도 된다.',
     '누가 아직 못 받았는지, 몇 장 썼는지는 list_rolling_papers(paper_id). 쪽지 내용은 학생끼리의 편지라 베리가 읽지 않는다. 내용을 묻거나 숨기려면 롤링페이퍼 화면으로 안내한다.',
     '공개(reveal) 전에 아직 하나도 못 받은 학생(empty)이 있으면 먼저 알린다. 선생님 한마디, 쪽지 숨기기, 학생별 인쇄는 화면에서 한다.',
-  ], metrics: ['notes', 'empty'], tools: ['manage_rolling_paper', 'list_rolling_papers'], sensitivity: '학생은 가명, 쪽지 내용은 주지 않음', cost: 'light', words: ['롤링페이퍼', '롤링 페이퍼', '친구에게 쪽지', '칭찬 쪽지', '마음 편지']},
+  ], metrics: ['empty'], tools: ['manage_rolling_paper', 'list_rolling_papers'], sensitivity: '학생은 가명', cost: 'light', words: ['롤링페이퍼', '롤링 페이퍼', '친구에게 쪽지', '칭찬 쪽지', '마음 편지']},
   {key: 'reading', menu: '독서기록장', what: '학생 독서 책장: 읽는 책·완독·기록, 가족 공개 승인, 베리 대화 알림', guide: [], metrics: ['waiting_approval', 'unseen_alerts', 'not_started'], tools: ['get_reading_status'], sensitivity: '가명. 기록 본문·학생 대화·표지 사진 제외', cost: 'medium', words: ['독서', '독서기록', '책장', '독후', '완독']},
   {key: 'quiz', menu: 'Quiz', what: '매일 영어·수학·복습 퀴즈와 주간 기록', guide: ['오늘·내일 범위 설정 여부, 학생별 오늘 완료, 이번 주 맞힌 문제 수를 읽는다. 범위·학년은 manage_quiz.'], metrics: ['quiz_today_set', 'quiz_tomorrow_set', 'completed_all_today'], tools: ['manage_quiz', 'get_quiz_status'], sensitivity: '가명, 모두의 교실 기록 그대로', cost: 'medium', words: ['퀴즈']},
   {key: 'lesson_review', menu: '복습하기', what: '수업 복습 문제 발행과 참여', guide: ['복습 목록(초안·발행·숨김)과 발행 복습별 참여 학생 수를 읽는다. AI 초안은 화면에서 수업 사진 10장·PDF 1개로 만든다. 발행은 publish_review.'], metrics: ['review_drafts', 'joined'], tools: ['manage_review', 'get_review_status', 'publish_review'], sensitivity: '가명', cost: 'medium', words: ['복습']},
@@ -126,6 +126,8 @@ export function catalogBudget(catalog: Pick<ReturnType<typeof buildCatalog>, 'do
   return {root, guides};
 }
 
+/** The flat form is at its size limit: for these menus only the tree carries the guide and the link (their tool descriptions say the essentials). */
+const TREE_ONLY = new Set(['rolling_paper']);
 /**
  * The same tree, flattened for a client that still reads the whole table at once (Berry's brain before it learned to
  * walk the tree, and any other connector that does not ask for `tree`). Menu guides travel as rules, one per menu, and
@@ -133,7 +135,7 @@ export function catalogBudget(catalog: Pick<ReturnType<typeof buildCatalog>, 'do
  * derived, so the tree stays the only place to edit. Remove once no client reads the flat form.
  */
 export function flatCatalog(tree: ReturnType<typeof buildCatalog>, tools: CatalogTool[]) {
-  const guides = tree.domains.flatMap(domain => {
+  const guides = tree.domains.filter(domain => !TREE_ONLY.has(domain.key)).flatMap(domain => {
     // One rule per menu; a long guide is split so each rule stays readable (older clients cap a rule at 800 characters).
     const parts: string[] = [];
     for (const line of domain.guide) {
@@ -147,7 +149,7 @@ export function flatCatalog(tree: ReturnType<typeof buildCatalog>, tools: Catalo
     else rows.push(rule);
     return rows;
   }, []);
-  const menuLinks = `메뉴 바로가기: ${tree.domains.filter(domain => domain.link && domain.enabled).map(domain => `${domain.menu} ${domain.link}`).join(', ')}`;
+  const menuLinks = `메뉴 바로가기: ${tree.domains.filter(domain => domain.link && domain.enabled && !TREE_ONLY.has(domain.key)).map(domain => `${domain.menu} ${domain.link}`).join(', ')}`;
   const body = {
     domains: tree.domains.map(({key, menu, what, metrics, tools: names, sensitivity, cost, enabled}) => ({key, menu, what, holds: [], metrics, tools: names, sensitivity, cost, questions: [], enabled})),
     tools: tree.tools.map(row => ({...row, summary: (tools.find(tool => tool.name === row.name)?.description ?? '').split(/(?<=[.다요])\s/)[0].slice(0, 160)})),
