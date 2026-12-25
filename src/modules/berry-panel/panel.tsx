@@ -2,8 +2,9 @@
 import {BerryFormCard, readBerryForm, type BerryForm} from './form-card';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {withBanners} from './links';
+import {berryDay, dayLabel, type PastConversation, type PastTurn} from './history';
 import {usePathname} from 'next/navigation';
-import {ArrowUpRight, Check, ChevronRight, ClipboardList, Download, Images, Inbox, LayoutGrid, LoaderCircle, Lock, MessageCircle, Mic, Paperclip, PencilLine, PlugZap, Send, Sparkles, Square, StickyNote, TriangleAlert, X} from 'lucide-react';
+import {ArrowLeft, ArrowUpRight, Check, ChevronRight, ClipboardList, Download, History, Images, Inbox, LayoutGrid, LoaderCircle, Lock, MessageCircle, Mic, Paperclip, PencilLine, PlugZap, Send, Sparkles, Square, StickyNote, TriangleAlert, X} from 'lucide-react';
 import {abilityGroups, firstBlank, lackingFor, missingPermissions, type Ability} from './abilities';
 import {useVoiceInput} from './voice';
 import {pickGreeting, remember, seoul, type Greeting, type GreetingHistory} from './greetings';
@@ -23,7 +24,7 @@ const TOOL_LABELS: Record<string, string> = {
   manage_homework: '숙제 관리', manage_exhibition: '전시실 관리', manage_board: '참여보드 관리', manage_quiz: '퀴즈 관리', manage_review: '복습 관리', manage_playground: '말놀이터 관리', manage_points: '보말', manage_cards: '카드 배부', manage_class_tools: '수업 도구', manage_class: '학급 관리', manage_workspace: '업무 공간 관리', manage_notice: '알림장', list_notices: '알림장 확인', manage_rolling_paper: '롤링페이퍼', list_rolling_papers: '롤링페이퍼 확인',
 };
 const PREVIEW_LABELS: Record<string, string> = {title: '제목', date: '날짜', start: '시작', end: '끝', kind: '종류', subject: '과목', period: '교시', unit: '단원', note: '메모', body: '내용', type: '종류', due_at: '기한', tags: '태그', students: '학생', checklist: '체크리스트', url: '링크', class: '학급', submission: '제출 방식', sync_exhibition: '전시실 연동', theme: '전시관', sync_board: '보드 연동', exhibition: '전시실', board: '보드', count: '개수', target: '대상', action: '할 일', changes: '바꿀 내용', left_out: '뺀 학생', reason: '사유', amount: '점수'};
-const CONVERSATION = 'berry.conversation', GREETED = 'berry.greeted', GREETINGS = 'berry.greetings';
+const CONVERSATION = 'berry.conversation', GREETED = 'berry.greeted', GREETINGS = 'berry.greetings', LEFT = 'berry.left';
 type TodayBriefing = {state: 'loading'} | {state: 'ready'; item: InboxItem | null; readyAt?: string} | {state: 'hidden'};
 
 /** Today's first hello on this device: a written line, shown once per Seoul day; null when already greeted today. */
@@ -147,7 +148,9 @@ function Abilities({onPick, granted, off}: {onPick: (ability: Ability) => void; 
 /** Floating Berry chat for teachers. Talks only to /api/berry (same origin); the brain never sees the session cookie. */
 export default function BerryPanel() {
   const pathname = usePathname();
-  const [status, setStatus] = useState<{available: boolean; connected: boolean; scopes?: string[]; off?: string[]; attach?: boolean} | null>(null), [open, setOpen] = useState(false), [tab, setTab] = useState<'chat' | 'menu' | 'inbox'>('chat');
+  const [status, setStatus] = useState<{available: boolean; connected: boolean; scopes?: string[]; off?: string[]; attach?: boolean} | null>(null), [open, setOpen] = useState(false), [tab, setTab] = useState<'chat' | 'menu' | 'inbox' | 'past'>('chat');
+  const [past, setPast] = useState<PastConversation[] | null>(null), [opened, setOpened] = useState<{talk: PastConversation; turns: PastTurn[] | null} | null>(null), [resuming, setResuming] = useState(false);
+  const talkDay = useRef(''), sent = useRef(false), resume = useRef<Promise<void> | null>(null);
   const [messages, setMessages] = useState<Message[]>([]), [text, setText] = useState(''), [busy, setBusy] = useState(false), [activity, setActivity] = useState(''), [error, setError] = useState('');
   const [inbox, setInbox] = useState<InboxItem[] | null>(null), [notice, setNotice] = useState('');
   const [asked, setAsked] = useState<Ability | null>(null);
@@ -180,6 +183,21 @@ export default function BerryPanel() {
       .then(data => setBrief(data.off ? {state: 'hidden'} : {state: 'ready', item: data.item, readyAt: data.ready_at}))
       .catch(() => setBrief({state: 'hidden'}));
   }, [open, status]);
+  // First open on this page, or the first after 01:00 on a page left open: go on with today's conversation (01:00 to 01:00), also one begun on another device.
+  useEffect(() => {
+    if (!open || !status?.connected || busy || talkDay.current === berryDay(Date.now())) return;
+    talkDay.current = berryDay(Date.now()); sent.current = false; setResuming(true);
+    resume.current = api<{conversation_id: string | null; messages: PastTurn[]}>('conversations/today').then(data => {
+      if (sent.current) return;
+      let left: string | null = null;
+      try {left = localStorage.getItem(LEFT);} catch {}
+      // The teacher pressed 새 대화 on it, or the day is over: start clean.
+      const id = data.conversation_id && data.conversation_id !== left ? data.conversation_id : null;
+      keep(id); setMessages(id ? data.messages : []);
+    }).catch(() => {}).finally(() => {resume.current = null; setResuming(false);});
+  }, [open, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const loadPast = useCallback(() => {setPast(null); api<{conversations: PastConversation[]}>('conversations/past').then(data => setPast(data.conversations)).catch(e => {setPast([]); setError((e as Error).message);});}, []);
+  useEffect(() => {if (open && tab === 'past' && status?.connected) loadPast();}, [open, tab, status, loadPast]);
   // The list unmounts on the menu and inbox tabs, so coming back lands on the latest message too.
   useEffect(() => {list.current?.scrollTo({top: list.current.scrollHeight});}, [messages, activity, tab]);
   // Mobile: the panel fills the visible screen. iOS keeps 100dvh underneath the keyboard, so size and place it on the visual viewport instead.
@@ -209,6 +227,20 @@ export default function BerryPanel() {
     setBusy(true); setError('');
     try {window.location.assign((await api<{authorize_url: string}>('connect', {})).authorize_url);} catch (e) {setError((e as Error).message); setBusy(false);}
   }
+  function keep(id: string | null) {
+    conversation.current = id;
+    try {if (id) sessionStorage.setItem(CONVERSATION, id); else sessionStorage.removeItem(CONVERSATION);} catch {}
+  }
+  async function openPast(talk: PastConversation) {
+    setError(''); setOpened({talk, turns: null});
+    try {const data = await api<{messages: PastTurn[]}>(`conversations/${talk.id}`); setOpened(old => old?.talk.id === talk.id ? {talk, turns: data.messages} : old);}
+    catch (e) {setOpened(null); setError((e as Error).message);}
+  }
+  function goOn() {
+    if (!opened?.turns || busy) return;
+    try {localStorage.removeItem(LEFT);} catch {}
+    sent.current = true; keep(opened.talk.id); setMessages(opened.turns); setOpened(null); setTab('chat');
+  }
   const patchCard = (id: string, patch: Partial<Card>) => setMessages(old => old.map(message => message.cards?.some(card => card.inbox_id === id) ? {...message, cards: message.cards.map(card => card.inbox_id === id ? {...card, ...patch} : card)} : message));
   async function decide(card: Card, decision: 'approve' | 'reject') {
     patchCard(card.inbox_id, {state: 'saving'});
@@ -231,6 +263,10 @@ export default function BerryPanel() {
     const message = (override ?? text).trim(), attached = override === undefined ? files.ready : [];
     if ((!message && !attached.length) || busy || (override === undefined && files.busy)) return;
     if (voice.listening) voice.cancel();
+    setBusy(true);
+    // A message sent while today's conversation is still loading joins it instead of starting another.
+    if (resume.current) await resume.current;
+    sent.current = true;
     setText(''); setBusy(true); setError(''); setActivity('생각하는 중…');
     // The files now belong to this message: the list empties, the read text stays on the server for later turns.
     if (attached.length) files.clear();
@@ -256,7 +292,7 @@ export default function BerryPanel() {
           const event = /^event: ?(.*)$/m.exec(block)?.[1]?.trim(), raw = block.split(/\r?\n/).filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n');
           let data: Record<string, unknown> = {};
           try {data = JSON.parse(raw || '{}');} catch {}
-          if (event === 'conversation' && typeof data.conversation_id === 'string') {conversation.current = data.conversation_id; try {sessionStorage.setItem(CONVERSATION, data.conversation_id);} catch {}}
+          if (event === 'conversation' && typeof data.conversation_id === 'string') keep(data.conversation_id);
           if (event === 'status') setActivity(`${TOOL_LABELS[String(data.tool)] ?? '확인'} 중…`);
           if (event === 'form') {const form = readBerryForm(data); if (form) update(last => ({...last, form}));}
           if (event === 'card') update(last => ({...last, cards: [...(last.cards ?? []), {inbox_id: String(data.inbox_id), tool: String(data.tool), preview: (data.preview ?? null) as Record<string, unknown> | null, state: 'open'}]}));
@@ -272,7 +308,7 @@ export default function BerryPanel() {
   async function dismiss(item: InboxItem) {
     try {await api(`inbox/${item.id}/done`, {}); setInbox(old => old?.filter(entry => entry.id !== item.id) ?? null);} catch (e) {setError((e as Error).message);}
   }
-  const newChat = () => {conversation.current = null; try {sessionStorage.removeItem(CONVERSATION);} catch {} setMessages([]);};
+  const newChat = () => {try {if (conversation.current) localStorage.setItem(LEFT, conversation.current);} catch {} sent.current = true; keep(null); setMessages([]);};
   const todayItem = brief.state === 'ready' ? brief.item : null, todaySummary = todayItem ? summaryLine(todayItem.payload) : null;
   const missing = status.scopes ? missingPermissions(status.scopes) : null;
   const reconnect = status.connected && missing && missing.scopes.length > 0 && tab !== 'inbox' && <div className="bp-reconnect" role="status">
@@ -286,7 +322,7 @@ export default function BerryPanel() {
       <header className="bp-head">
         <strong className="bp-title"><img src="/berry/raspberry-64.webp" alt="" width="28" height="28"/>베리</strong>
         {status.connected && <div className="bp-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'is-active' : ''} onClick={() => setTab('chat')}><MessageCircle size={14}/>대화</button>
+          <button type="button" role="tab" aria-selected={tab === 'chat' || tab === 'past'} className={tab === 'chat' || tab === 'past' ? 'is-active' : ''} onClick={() => setTab('chat')}><MessageCircle size={14}/>대화</button>
           <button type="button" role="tab" aria-selected={tab === 'menu'} className={tab === 'menu' ? 'is-active' : ''} onClick={() => setTab('menu')}><LayoutGrid size={14}/>메뉴</button>
           <button type="button" role="tab" aria-selected={tab === 'inbox'} className={tab === 'inbox' ? 'is-active' : ''} onClick={() => setTab('inbox')}><Inbox size={14}/>알림함</button>
         </div>}
@@ -301,6 +337,10 @@ export default function BerryPanel() {
         <ul><li>학생은 "학생 07"처럼 가명으로만 봐요.</li><li>상담·건강·가정 기록은 볼 수 없어요.</li><li>저장은 선생님이 카드에서 [저장]을 눌러야만 돼요.</li></ul>
         <button type="button" className="button primary" disabled={busy} onClick={() => void connect()}>{busy ? <LoaderCircle className="spin" size={16}/> : <PlugZap size={16}/>}모두의 교실 연결하기</button>
       </div> : tab === 'chat' ? <>
+        <div className="bp-talks">
+          <button type="button" onClick={() => {setOpened(null); setTab('past');}}><History size={14} aria-hidden="true"/>이전 대화 보기</button>
+          {messages.length > 0 && <button type="button" disabled={busy} onClick={newChat}><PencilLine size={13} aria-hidden="true"/>새 대화</button>}
+        </div>
         <div className="bp-messages" ref={list}>
           {/* Hello and today's briefing stay on top; the menu buttons live in the 메뉴 tab (✨ beside the input). */}
           {!messages.length && <img className="bp-hero" src="/berry/raspberry-160.webp" alt="" width="84" height="84"/>}
@@ -316,6 +356,7 @@ export default function BerryPanel() {
             </div>}
             {!messages.length && <small className="bp-today-hint"><Sparkles size={11} aria-hidden="true"/>버튼으로 부탁하려면 입력창 옆 ✨이나 메뉴 탭을 눌러 주세요.</small>}
           </div>
+          {resuming && !messages.length && <p className="bp-activity" role="status"><LoaderCircle className="spin" size={14}/>오늘 나눈 대화를 불러오는 중…</p>}
           {/* The empty answer placeholder stays hidden until text or a card arrives, so Berry never shows an avatar with nothing beside it. */}
           {messages.map((message, index) => !message.text && !message.cards?.length && !message.files?.length && !message.form ? null : <div key={index} className={`bp-msg is-${message.role}`}>
             {message.role === 'assistant' && <img className="bp-avatar" src="/berry/raspberry-64.webp" alt="" width="26" height="26"/>}
@@ -335,12 +376,31 @@ export default function BerryPanel() {
           <button type="button" className="button primary" aria-label="보내기" disabled={busy || files.busy || (!text.trim() && !files.ready.length)} onClick={() => void send()}>{busy ? <LoaderCircle className="spin" size={16}/> : <Send size={16}/>}</button>
         </div>
         {voice.error && <p className="bp-error" role="alert">{voice.error}</p>}
-        {messages.length > 0 && <button type="button" className="bp-new" onClick={newChat}>새 대화</button>}
       </> : tab === 'menu' ? <div className="bp-messages">
         {/* The conversation stays in state here: picking a button or the tab returns to it and continues the same thread. */}
         <div className="bp-empty"><img className="bp-hero" src="/berry/raspberry-160.webp" alt="" width="84" height="84"/><p>{messages.length ? '버튼을 누르면 지금 대화에 이어서 부탁해요.' : '무엇을 도와드릴까요? 버튼을 누르거나 편하게 말로 시켜 주세요.'}</p><Abilities onPick={pick} granted={status.scopes} off={status.off}/></div>
         {messages.length > 0 && <button type="button" className="bp-back" onClick={() => setTab('chat')}><MessageCircle size={14}/>{busy ? '답하는 중이에요. 대화 보기' : '대화로 돌아가기'}</button>}
-      </div> : <div className="bp-messages">
+      </div> : tab === 'past' ? <>
+        <div className="bp-talks">
+          <button type="button" onClick={() => opened ? setOpened(null) : setTab('chat')}><ArrowLeft size={14} aria-hidden="true"/>{opened ? '목록으로' : '지금 대화로'}</button>
+          {opened && <strong>{dayLabel(opened.talk.day, Date.now())}</strong>}
+        </div>
+        {opened ? <>
+          <div className="bp-messages" key={opened.talk.id}>
+            {!opened.turns ? <p className="bp-activity" role="status"><LoaderCircle className="spin" size={14}/>불러오는 중…</p> : !opened.turns.length ? <p className="bp-muted">남아 있는 말이 없어요.</p> : opened.turns.map((turn, index) => <div key={index} className={`bp-msg is-${turn.role}`}>
+              {turn.role === 'assistant' && <img className="bp-avatar" src="/berry/raspberry-64.webp" alt="" width="26" height="26"/>}
+              {turn.files && <ul className="bp-files">{turn.files.map(file => <li key={file.id}><a href={attachmentLink(file.id)} title="원본 내려받기"><Paperclip size={11}/>{file.name}</a></li>)}</ul>}
+              {turn.text && (() => {const view = withBanners(turn.text); return <><p><Bold text={view.text}/></p><Banners links={view.links}/></>;})()}
+            </div>)}
+          </div>
+          {!!opened.turns?.length && <div className="bp-goon"><button type="button" className="bp-back" disabled={busy} onClick={goOn}><MessageCircle size={14}/>이 대화 이어서 하기</button></div>}
+        </> : <div className="bp-messages">
+          {!past ? <p className="bp-activity" role="status"><LoaderCircle className="spin" size={14}/>불러오는 중…</p> : !past.length ? <p className="bp-muted">아직 지난 대화가 없어요.</p> : past.map((talk, index) => <div key={talk.id} className="bp-past">
+            {past[index - 1]?.day !== talk.day && <h3>{dayLabel(talk.day, Date.now())}</h3>}
+            <button type="button" onClick={() => void openPast(talk)}><span>{talk.title}</span><small>{talk.turns}번 주고받음</small><ChevronRight size={15} aria-hidden="true"/></button>
+          </div>)}
+        </div>}
+      </> : <div className="bp-messages">
         {!inbox ? <p className="bp-activity"><LoaderCircle className="spin" size={14}/>불러오는 중…</p> : !inbox.length ? <p className="bp-muted">새 알림이 없어요.</p> : inbox.map(item => <div key={item.id} className="bp-card">
           <strong>{item.title_generic}</strong><small>{clock(item.created_at)}</small>
           {item.kind === 'briefing' && <Briefing payload={item.payload}/>}

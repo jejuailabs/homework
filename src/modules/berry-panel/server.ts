@@ -4,10 +4,12 @@ import {assertOrigin, getContext} from '@/lib/server/auth';
 import {ApiError} from '@/lib/server/policy';
 import {access} from '@/modules/berry-connector/oauth';
 import {connectorAllowed} from '@/modules/berry-connector/policy';
+import {tryDemoUid} from '@/modules/try-live/server-config';
 import {appContext, endAppSession, issueAppCode, redeemAppCode} from './app-session';
 import {menuFlags} from '@/modules/berry-connector/classroom-tools';
 import {notebookAvailableFor} from '@/modules/teacher-notebook/server';
 import {recordBerryTurn} from '@/lib/server/ai';
+import {HISTORY_LIMIT, HISTORY_MESSAGES, pastConversations, pastTurns, todayConversation} from './history';
 import {BERRY_DEFAULT_MODEL, meterBerryStream, type BerryTurnResult} from './usage-meter';
 import {attachmentTexts, attachmentsAvailable} from '@/modules/attachments/server';
 import {accountStatus, cancelDeletion, deleteAccount, handleAccountAdmin, reportAnswer} from '@/modules/berry-account/server';
@@ -42,6 +44,29 @@ async function relay(response: Promise<Response>) {
     const res = await response, data = await res.json().catch(() => ({}));
     return json(res.ok ? data : {error: (data as {message?: string}).message ?? '베리가 답하지 못했어요.', code: (data as {error?: string}).error ?? 'BERRY_ERROR'}, res.ok ? 200 : res.status);
   } catch {return json({error: '베리에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.', code: 'BERRY_UNREACHABLE'}, 502);}
+}
+/** One stored conversation as the panel shows it. The brain answers only for this teacher's own conversations. */
+async function storedTurns(uid: string, id: string) {
+  const res = await call(uid, `/conversations/${id}/messages?limit=${HISTORY_MESSAGES}`);
+  if (!res.ok) throw new ApiError(res.status === 404 ? 404 : 502, res.status === 404 ? '대화를 찾을 수 없어요.' : '대화를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', 'BERRY_HISTORY');
+  return pastTurns((await res.json() as {messages?: unknown}).messages);
+}
+/** today: the conversation to go on with; past: the list; an id: one conversation. */
+async function history(uid: string, which: string | undefined) {
+  // The tour's demo teacher is shared by every visitor: nobody may read what another one said.
+  if (uid === tryDemoUid()) return {conversation_id: null, messages: [], conversations: []};
+  try {
+    if (which && ID.test(which)) return {conversation_id: which, messages: await storedTurns(uid, which)};
+    const res = await call(uid, which === 'today' ? '/conversations' : `/conversations/index?limit=${HISTORY_LIMIT}`);
+    if (!res.ok) throw new Error('history');
+    const rows = (await res.json() as {conversations?: unknown}).conversations;
+    if (which !== 'today') return {conversations: pastConversations(rows)};
+    const id = todayConversation(rows, Date.now());
+    return {conversation_id: id, messages: id ? await storedTurns(uid, id) : []};
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    throw new ApiError(502, '대화를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', 'BERRY_UNREACHABLE');
+  }
 }
 async function input(request: Request) {
   const raw = await request.text();
@@ -137,7 +162,8 @@ export async function handleBerry(request: Request, segments: string[]) {
       return relay(call(ctx.uid, `/inbox?status=${status}`));
     }
     if (head === 'inbox' && method === 'POST' && id && ID.test(id) && ['approve', 'reject', 'done'].includes(action ?? '')) return relay(call(ctx.uid, `/inbox/${id}/${action}`, {body: {}, timeout: 30_000}));
-    if (head === 'conversations' && method === 'GET') return relay(call(ctx.uid, '/conversations'));
+    if (head === 'conversations' && method === 'GET' && (id === 'today' || id === 'past' || id && ID.test(id))) return json(await history(ctx.uid, id));
+    if (head === 'conversations' && method === 'GET' && !id) return relay(call(ctx.uid, '/conversations'));
     if (head === 'reminders' && method === 'GET') return relay(call(ctx.uid, '/reminders'));
     if (head === 'memories' && method === 'GET' && !id) return relay(call(ctx.uid, '/memories'));
     if (head === 'memories' && method === 'POST' && id && ID.test(id) && action === 'forget') return relay(call(ctx.uid, `/memories/${id}`, {method: 'DELETE'}));
