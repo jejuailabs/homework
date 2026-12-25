@@ -24,6 +24,9 @@ import {assignmentSubmissionType, submissionTypes} from '@/lib/assignment-submis
 import {handleClassNotice, noticeSuggestions, ownedNotice} from '@/modules/class-notice/server';
 import {assertNoticeOpen, noticeCall} from '@/modules/class-notice/berry-tools';
 import {KIND_LABELS, MAX_ITEMS, NOTICE_KINDS, dayLabel as noticeDay, isPublished, itemsInput, publishInput, timeLabel, type NoticeItem} from '@/modules/class-notice/policy';
+import {handleRollingPaper, ownedPaper} from '@/modules/rolling-paper/server';
+import {assertPaperOpen, paperCall} from '@/modules/rolling-paper/berry-tools';
+import {TEMPLATES, paperSettings, templateOf} from '@/modules/rolling-paper/policy';
 import {BerryError, alias, safeId} from './policy';
 import type {BearerContext, McpTool} from './types';
 
@@ -33,7 +36,7 @@ import type {BearerContext, McpTool} from './types';
  * as the teacher (runAsTeacher), so validation, ownership, idempotency and side effects are exactly the screen's.
  */
 type Data = Record<string, any>;
-type Route = 'api' | 'visibility' | 'exhibitions' | 'boards' | 'quiz' | 'review' | 'playground' | 'points' | 'cards' | 'links' | 'canvases' | 'workspace' | 'notices';
+type Route = 'api' | 'visibility' | 'exhibitions' | 'boards' | 'quiz' | 'review' | 'playground' | 'points' | 'cards' | 'links' | 'canvases' | 'workspace' | 'notices' | 'rolling-paper';
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** chain 'setId': this call needs the set the previous call saved (its id and version go into the body); it is skipped when that call failed. */
 export type ManageCall = {route: Route; segments: string[]; method: Method; body?: unknown; query?: string; label?: string; chain?: 'setId'};
@@ -43,7 +46,7 @@ const ROUTES: Record<Route, (request: Request, segments: string[]) => Promise<Re
   api: (request, segments) => handle(request, segments[0], segments[1], segments[2]),
   visibility: request => handleAssignmentVisibility(request),
   exhibitions: handleExhibitions, boards: handleParticipation, quiz: handlePublicQuiz, review: handleLessonReview, playground: handlePlayground,
-  points: handlePoints, cards: handleCards, links: handleLearningLinks, canvases: handleCanvases, workspace: handleWorkspace, notices: handleClassNotice,
+  points: handlePoints, cards: handleCards, links: handleLearningLinks, canvases: handleCanvases, workspace: handleWorkspace, notices: handleClassNotice, 'rolling-paper': handleRollingPaper,
 };
 const ORIGIN = 'http://berry.internal';
 
@@ -128,6 +131,7 @@ export const MANAGE_TOOLS: McpTool[] = [
   {name: 'manage_class', scope: 'classroom:write', description: `학급·명단. action: create_class(name, grade, year), add_students(class_id, students [{number, name}]), reset_code(class_id, student_number, 위험: 그 학생은 새 코드로 다시 로그인). 입장 코드는 채팅에 보이지 않고 학급 명단 화면에서 확인합니다. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['create_class', 'add_students', 'reset_code']}, class_id: str, name: {type: 'string', maxLength: 80}, grade: {type: 'integer', minimum: 1, maximum: 6}, year: {type: 'integer', minimum: 2020, maximum: 2100}, students: {type: 'array', maxItems: 100, items: {type: 'object', properties: {number: {type: 'integer', minimum: 1, maximum: 999}, name: {type: 'string', maxLength: 50}}, required: ['number', 'name'], additionalProperties: false}}, student_number: {type: 'integer', minimum: 1, maximum: 999}}, required: ['action'], additionalProperties: false}},
   {name: 'manage_workspace', scope: 'workspace:write', description: `업무 공간 고치기·지우기. action: edit_event(event_id와 title·start·end·all_day 중 바꿀 것), delete_event(위험), edit_item(item_id와 title·body·due_at·tags), delete_item(위험), delete_folder(빈 폴더만, 위험), save_timetable(week_key YYYY-Www, timetable_text "월1 국어, 월2 수학(과학실)" 형식으로 그 주 전체를 바꿈. 빈 칸은 적지 않음). id는 get_calendar·search_workspace에서 확인. 민감 항목은 고칠 수 없습니다. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['edit_event', 'delete_event', 'edit_item', 'delete_item', 'delete_folder', 'save_timetable']}, event_id: str, item_id: str, folder_id: str, title: {type: 'string', maxLength: 120}, start: {type: 'string', description: 'YYYY-MM-DD 또는 YYYY-MM-DD HH:mm'}, end: {type: 'string', description: 'YYYY-MM-DD 또는 YYYY-MM-DD HH:mm, none이면 없앰'}, all_day: boolSchema, body: {type: 'string', maxLength: 8000}, due_at: {type: 'string', description: 'YYYY-MM-DD 또는 none'}, tags: {type: 'array', items: {type: 'string', maxLength: 20}, maxItems: 10}, week_key: {type: 'string', description: 'YYYY-Www (ISO 주)'}, timetable_text: {type: 'string', maxLength: 4000}}, required: ['action'], additionalProperties: false}},
   {name: 'manage_notice', scope: 'classroom:write', description: `알림장 쓰기·고치기·지우기. action: create(class_id, items 항목을 한 줄씩 나눠서, date 알림장 날짜 기본 오늘, include_homework=true면 그날 우리 반 전체에 낸 숙제를 항목으로 함께 넣음, student_numbers를 주면 그 학생에게만, publish_at을 주면 그 시각에 예약), edit(notice_id, add_items·change_items·remove_numbers 중 바꿀 것만. 항목 번호는 list_notices의 number, recheck=true면 학생에게 다시 확인받기), delete(notice_id, 위험). 준비물은 kind supply, 숙제는 homework, 나머지는 note. 선생님이 말한 내용만 쓰고 지어내지 않습니다. 사진·파일은 화면에서 붙입니다. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['create', 'edit', 'delete']}, class_id: str, notice_id: str, date: {type: 'string', description: 'today·tomorrow 또는 YYYY-MM-DD'}, items: noticeItems, include_homework: boolSchema, student_numbers: nums, publish_at: {type: 'string', description: 'YYYY-MM-DD HH:mm (Asia/Seoul)'}, add_items: noticeItems, change_items: {type: 'array', maxItems: 20, items: {type: 'object', properties: {number: {type: 'integer', minimum: 1}, text: str, kind: noticeKind}, required: ['number'], additionalProperties: false}}, remove_numbers: nums, recheck: boolSchema}, required: ['action'], additionalProperties: false}},
+  {name: 'manage_rolling_paper', scope: 'classroom:write', description: `롤링페이퍼 만들기·공개·고치기·지우기. action: create(class_id, title 기본 "우리 반 롤링페이퍼", template ${TEMPLATES.map(t => `${t.id}(${t.name})`).join('·')} 기본 tree, anonymous 익명 쓰기 허락 기본 true), reveal(paper_id, 학생마다 받은 쪽지가 보이고 더 쓸 수 없음), reopen(paper_id, 다시 쓰기 받기, 받은 쪽지가 다시 가려짐), edit(paper_id와 title·template·anonymous 중 바꿀 것), delete(paper_id, 위험). 쪽지를 대신 쓰거나 숨기는 일, 선생님 한마디, 인쇄는 롤링페이퍼 화면에서 합니다. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['create', 'reveal', 'reopen', 'edit', 'delete']}, class_id: str, paper_id: str, title: str, template: {type: 'string', enum: TEMPLATES.map(t => t.id)}, anonymous: boolSchema}, required: ['action'], additionalProperties: false}},
 ];
 export const MANAGE_TOOL_NAMES = MANAGE_TOOLS.map(tool => tool.name);
 
@@ -147,6 +151,7 @@ export async function planManage(name: string, args: Data, ctx: BearerContext): 
     case 'manage_class': return classes(args, ctx);
     case 'manage_workspace': return workspace(args, ctx, teacher);
     case 'manage_notice': return notice(args, ctx);
+    case 'manage_rolling_paper': return rollingPaper(args, ctx);
   }
   throw new BerryError(`알 수 없는 도구예요: ${name}`, 404, 'not_found');
 }
@@ -386,6 +391,35 @@ async function notice(args: Data, ctx: BearerContext): Promise<ManagePlan> {
     view: {target, action: '알림장 고치기', body: noticeLines(items), note: out ? `이미 나간 알림장이라 저장하면 바로 바뀌고 "수정됨"이 붙어요.${args.recheck === true ? ' 학생에게 다시 확인받아요.' : ''}` : `${timeLabel(row.publishAt)} 예약은 그대로예요.`},
     calls: [{route: 'notices', segments: ['notices', row.id], method: 'PATCH', body: {items, version: row.version, ...(args.recheck === true ? {recheck: true} : {})}}], savedNote: '알림장을 고쳤어요.',
   };
+}
+
+async function rollingPaper(args: Data, ctx: BearerContext): Promise<ManagePlan> {
+  await assertPaperOpen(ctx);
+  const settingsOf = (creating: boolean) => paperCall(() => paperSettings({...(args.title === undefined ? {} : {title: args.title}), ...(args.template === undefined ? {} : {template: args.template}), ...(args.anonymous === undefined ? {} : {anonymous: args.anonymous})}, creating));
+  const anonymousLabel = (value: boolean) => value ? '익명 쓰기 허락' : '이름 밝히고 쓰기';
+  if (args.action === 'create') {
+    const cls = await ownedClass(ctx.uid, args.class_id), settings = await settingsOf(true), template = templateOf(settings.template);
+    return {
+      view: {target: String(cls.name ?? ''), action: '롤링페이퍼 만들기', title: settings.title, body: `꾸미기: ${template.name}\n${anonymousLabel(settings.anonymous!)}`, note: '저장하면 학생 화면에 롤링페이퍼가 생기고 친구들에게 쪽지를 쓸 수 있어요. 선생님이 공개하기 전에는 받은 쪽지가 보이지 않아요.'},
+      calls: [{route: 'rolling-paper', segments: ['papers'], method: 'POST', body: {classId: cls.id, ...settings, requestId: randomUUID()}}], savedNote: '롤링페이퍼를 만들었어요.',
+    };
+  }
+  if (!['reveal', 'reopen', 'edit', 'delete'].includes(args.action)) throw new BerryError('action을 확인해 주세요.');
+  const row = await paperCall(() => ownedPaper(ctx.uid, args.paper_id)), cls = await ownedClass(ctx.uid, row.classId), target = `${cls.name ?? ''} · ${row.title}`;
+  const call = (body: Data) => [{route: 'rolling-paper' as const, segments: ['papers', row.id], method: 'PATCH' as const, body: {...body, version: row.version}}];
+  if (args.action === 'delete') return {view: {target, action: '롤링페이퍼 지우기', danger: '학생 화면에서도 사라지고 쓴 쪽지도 볼 수 없어요.'}, calls: [{route: 'rolling-paper', segments: ['papers', row.id], method: 'DELETE'}], savedNote: '롤링페이퍼를 지웠어요.'};
+  if (args.action === 'reveal') {
+    if (row.status === 'revealed') throw new BerryError('이미 공개한 롤링페이퍼예요.');
+    return {view: {target, action: '롤링페이퍼 공개', note: '저장하면 학생마다 자기가 받은 쪽지를 볼 수 있고, 더는 쓸 수 없어요. 숨길 쪽지가 있으면 공개 전에 화면에서 숨겨 주세요.'}, calls: call({status: 'revealed'}), savedNote: '롤링페이퍼를 공개했어요.'};
+  }
+  if (args.action === 'reopen') {
+    if (row.status === 'writing') throw new BerryError('지금도 쓰는 중이에요.');
+    return {view: {target, action: '다시 쓰기 받기', note: '학생들이 받은 쪽지가 다시 가려지고, 쪽지를 더 쓸 수 있어요.'}, calls: call({status: 'writing'}), savedNote: '다시 쓰기를 받고 있어요.'};
+  }
+  const settings = await settingsOf(false);
+  const changes = [settings.title !== undefined && change('제목', row.title, settings.title), settings.template !== undefined && change('꾸미기', templateOf(row.template).name, templateOf(settings.template).name), settings.anonymous !== undefined && change('쓰기', anonymousLabel(row.anonymous), anonymousLabel(settings.anonymous))].filter(Boolean);
+  if (!changes.length) throw new BerryError('바꿀 것(title·template·anonymous)을 알려 주세요.');
+  return {view: {target, action: '롤링페이퍼 고치기', changes, note: STUDENT}, calls: call(settings), savedNote: '롤링페이퍼를 고쳤어요.'};
 }
 
 async function points(args: Data, ctx: BearerContext): Promise<ManagePlan> {

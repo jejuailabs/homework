@@ -1,0 +1,180 @@
+@import url('https://fonts.googleapis.com/css2?family=Jua&family=Gaegu:wght@700&family=Nanum+Pen+Script&family=Hi+Melody&family=Poor+Story&family=Gamja+Flower&family=Yeon+Sung&display=swap');
+
+/* ===== 롤링페이퍼 한 장 ===== */
+.rp-paper{position:relative;border-radius:28px;overflow:hidden;box-shadow:0 18px 40px -12px rgba(70,40,10,.35);isolation:isolate;color:#3b2f25;font-family:'Noto Sans KR',sans-serif}
+.rp-deco{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.rp-hero{position:relative;z-index:2;display:grid;grid-template-columns:200px 1fr 200px;align-items:end;padding:34px 24px 10px}
+.rp-side{height:190px;display:flex;align-items:flex-end;justify-content:center}
+.rp-side img{width:184px;filter:drop-shadow(0 10px 10px rgba(0,0,0,.2))}
+.rp-mid{text-align:center;padding-bottom:6px;min-width:0}
+.rp-ribbon{display:inline-block;max-width:100%;font-family:Jua,sans-serif;font-size:17px;padding:6px 18px;border-radius:99px;margin-bottom:12px;overflow-wrap:anywhere}
+.rp-medal{width:136px;height:136px;margin:0 auto;border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative}
+.rp-medal img{width:118px}
+.rp-who{font-family:Jua,sans-serif;font-size:38px;line-height:1.1;margin-top:8px}
+.rp-stat{font-size:14px;margin-top:4px;opacity:.85}
+.rp-teacher{position:relative;z-index:2;margin:8px auto 18px;max-width:640px;border-radius:18px;padding:14px 18px 14px 78px;min-height:70px}
+.rp-teacher img{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:58px}
+.rp-teacher b{display:block;font-family:Jua,sans-serif;font-weight:400;font-size:14px;opacity:.8}
+.rp-teacher span{word-break:keep-all;font-family:Gaegu,sans-serif;font-weight:700;font-size:19px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+.rp-board{position:relative;z-index:2;padding:6px 26px 34px}
+.rp-empty{text-align:center;padding:40px 12px 60px;font-family:Jua,sans-serif;font-size:18px;opacity:.85}
+.rp-note{position:relative;word-break:keep-all;overflow-wrap:anywhere}
+.rp-note{cursor:pointer;transition:transform .15s}
+.rp-note:hover,.rp-note:focus-visible{outline:none;filter:brightness(1.04);transform:scale(1.03)}
+.rp-spot>.rp-note:hover,.rp-spot>.rp-note:focus-visible{transform:rotate(var(--r)) scale(1.05)}
+.rp-note.is-hidden{opacity:.42;filter:grayscale(.7)}
+.rp-msg{display:block;white-space:pre-wrap}
+.rp-by{display:flex;align-items:center;gap:4px;font-family:'Noto Sans KR',sans-serif;font-size:12px;margin-top:6px;opacity:.85}
+.rp-by img{width:26px;height:26px}
+.rp-f0{font-family:Gaegu,sans-serif;font-weight:700;font-size:18px;line-height:1.3}
+.rp-f1{font-family:'Nanum Pen Script',cursive;font-size:24px;line-height:1.1}
+.rp-f2{font-family:'Hi Melody',cursive;font-size:21px;line-height:1.2}
+.rp-f3{font-family:'Poor Story',cursive;font-size:18px;line-height:1.3}
+.rp-f4{font-family:'Gamja Flower',cursive;font-size:19px;line-height:1.3}
+.rp-f5{font-family:'Yeon Sung',cursive;font-size:19px;line-height:1.3}
+
+.rp-masonry{column-count:5;column-gap:14px}
+.rp-masonry>.rp-note{break-inside:avoid;margin:0 0 14px;display:inline-block;width:100%}
+.rp-scatter{position:relative;container-type:inline-size}
+.rp-spot{position:absolute;transform:translate(-50%,-50%)}
+.rp-spot>.rp-note{transform:rotate(var(--r))}
+.rp-path{display:grid;grid-template-columns:repeat(5,1fr);gap:24px 16px;position:relative}
+.rp-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.rp-lines{position:absolute;inset:0;width:100%;height:100%;z-index:-1;overflow:visible}
+
+/* 1 감귤나무 */
+.rp-t-tree{background:linear-gradient(#fff6dc,#ffeec2 55%,#f8dca0)}
+.rp-t-tree .rp-ribbon{background:#f28c28;color:#fff;box-shadow:0 4px 0 #c96a12}
+.rp-t-tree .rp-medal{background:radial-gradient(circle at 35% 30%,#ffd98a,#f7a531);box-shadow:0 0 0 6px #fff,0 0 0 9px #f28c28}
+.rp-t-tree .rp-medal::before{content:"";position:absolute;top:-16px;left:58%;width:34px;height:20px;background:#4f9a3a;border-radius:0 100% 0 100%;transform:rotate(-20deg)}
+.rp-t-tree .rp-who{color:#7a3d06}
+.rp-t-tree .rp-teacher{background:#fff;border:3px solid #f6c27a;color:#5a3610}
+.rp-t-tree .rp-note{width:min(186px,23.5cqw);height:min(186px,23.5cqw);border-radius:50%;padding:22px 16px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ background:radial-gradient(circle at 36% 30%,#fff6e2 0,#ffe0a6 45%,#ffbf5e 78%,#f59e2c);color:#5a3208;box-shadow:inset -10px -12px 20px rgba(220,110,0,.25),0 10px 16px -8px rgba(140,70,0,.5)}
+.rp-t-tree .rp-note::before{content:"";position:absolute;top:-6px;left:50%;width:30px;height:16px;background:#4f9a3a;border-radius:0 100% 0 100%;transform:translateX(-10%) rotate(-18deg)}
+.rp-t-tree .rp-note::after{content:"";position:absolute;top:-4px;left:47%;width:6px;height:9px;background:#6b4a22;border-radius:3px}
+.rp-t-tree .rp-msg,.rp-t-sea .rp-msg{font-size:.8em;max-width:80%;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.rp-t-tree .rp-by,.rp-t-sea .rp-by{justify-content:center;margin-top:2px}
+
+/* 2 해녀 바다 */
+.rp-t-sea{background:linear-gradient(#bfeefa 0,#6fc9ea 28%,#2f8fcf 70%,#1f5f9e)}
+.rp-t-sea .rp-ribbon{background:#fff;color:#1f6fa3;border:3px dashed #7cc7ea}
+.rp-t-sea .rp-medal{background:#fff;box-shadow:0 0 0 6px #ff9db0,0 0 0 12px rgba(255,255,255,.5)}
+.rp-t-sea .rp-who,.rp-t-sea .rp-stat{color:#0d3c5f}
+.rp-t-sea .rp-teacher{background:rgba(255,255,255,.92);color:#0f4468;border-radius:28px}
+.rp-t-sea .rp-note{width:min(186px,23.5cqw);height:min(186px,23.5cqw);border-radius:50%;padding:26px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+ background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.98) 0 8%,rgba(255,255,255,.86) 9% 62%,rgba(205,240,255,.75));color:#0f4468;
+ box-shadow:inset -8px -10px 18px rgba(120,190,230,.45),0 10px 20px -10px rgba(0,30,70,.6);border:2px solid rgba(255,255,255,.9)}
+
+/* 3 유채꽃 졸업 */
+.rp-t-canola{background:#e9f6ff}
+.rp-t-canola .rp-ribbon{background:#2d5b2a;color:#fff7c2;border-radius:8px;box-shadow:0 4px 0 #1b3b19;margin-bottom:34px}
+.rp-t-canola .rp-medal{background:#fff7c2;box-shadow:0 0 0 6px #fff,0 0 0 10px #2d5b2a}
+.rp-t-canola .rp-medal::after{content:"";position:absolute;top:-30px;left:50%;transform:translateX(-50%);width:84px;height:30px;background:#1f2a1f;clip-path:polygon(0 60%,50% 0,100% 60%,50% 100%)}
+.rp-t-canola .rp-who{color:#2d5b2a}
+.rp-t-canola .rp-teacher{background:#fff;color:#3e3a12;box-shadow:0 6px 14px rgba(0,0,0,.1);border-radius:6px}
+.rp-t-canola .rp-note{background:#fff;padding:10px 10px 12px;box-shadow:0 8px 16px -8px rgba(60,50,0,.45);transform:rotate(var(--r));color:#3e3a12}
+.rp-t-canola .rp-ph{display:flex;align-items:center;justify-content:center;aspect-ratio:1.25;background:var(--ph);margin-bottom:8px;border-radius:2px}
+.rp-t-canola .rp-ph img{width:62%}
+.rp-t-canola .rp-note::before{content:"";position:absolute;top:-9px;left:50%;transform:translateX(-50%) rotate(-4deg);width:58px;height:18px;background:rgba(255,214,40,.8)}
+.rp-sig{display:block;text-align:right;font-size:13px;font-family:'Noto Sans KR',sans-serif;margin-top:4px;opacity:.75}
+
+/* 4 밤하늘 */
+.rp-t-night{background:radial-gradient(ellipse at 50% 0,#3a347d,#1d1a48 55%,#100e2c)}
+.rp-t-night .rp-ribbon{background:#ffd76a;color:#2a2360}
+.rp-t-night .rp-medal{background:radial-gradient(circle,#fff6c9,#ffd76a);box-shadow:0 0 0 6px rgba(255,215,106,.35),0 0 40px 10px rgba(255,215,106,.35)}
+.rp-t-night .rp-who,.rp-t-night .rp-stat,.rp-t-night .rp-empty{color:#fff6d6}
+.rp-t-night .rp-teacher{background:rgba(255,255,255,.1);color:#fff6d6;border:1px solid rgba(255,215,106,.5)}
+.rp-t-night .rp-note{width:min(178px,19cqw);padding:12px 14px 10px;border-radius:14px;background:rgba(48,42,110,.9);border:1px solid rgba(255,215,106,.55);color:#f4efff;box-shadow:0 0 20px rgba(140,120,255,.25)}
+.rp-t-night .rp-note::before{content:"★";position:absolute;top:-13px;left:-9px;font-size:22px;color:#ffd76a;text-shadow:0 0 8px #ffd76a}
+.rp-t-night .rp-msg{font-size:.9em}
+.rp-t-night .rp-lines line{stroke:rgba(255,230,150,.45);stroke-width:1.4;stroke-dasharray:3 5}
+
+/* 5 칠판 */
+.rp-t-chalk{background:#7b5532;padding:18px}
+.rp-inner{background:radial-gradient(ellipse at 40% 30%,#3d6b52,#2b4f3c 70%,#22402f);border-radius:12px;position:relative;box-shadow:inset 0 0 40px rgba(0,0,0,.45)}
+.rp-t-chalk .rp-ribbon{background:transparent;color:#fff;border:2px solid #fff;border-radius:8px;font-family:'Nanum Pen Script',cursive;font-size:28px;padding:0 16px}
+.rp-t-chalk .rp-medal{background:transparent;border:3px dashed #ffe58a}
+.rp-t-chalk .rp-who{color:#fff;font-family:'Nanum Pen Script',cursive;font-size:56px}
+.rp-t-chalk .rp-stat,.rp-t-chalk .rp-empty{color:#cfe8d8}
+.rp-t-chalk .rp-teacher{background:transparent;border:2px solid #ffe58a;color:#ffe58a;border-radius:6px}
+.rp-t-chalk .rp-teacher span{font-family:'Nanum Pen Script',cursive;font-size:28px;font-weight:400}
+.rp-t-chalk .rp-note{color:var(--ch);text-shadow:0 0 1px currentColor;padding:6px 4px;border-bottom:1px dashed rgba(255,255,255,.18)}
+.rp-t-chalk .rp-by img{filter:grayscale(1) brightness(1.6);opacity:.8}
+.rp-tray{position:relative;height:20px;background:#a87a4c;margin:0 -18px -18px;border-top:4px solid #8c6238}
+
+/* 6 올레길 */
+.rp-t-olle{background:#efe0c0}
+.rp-t-olle .rp-ribbon{background:#2f9bd8;color:#fff;border-radius:8px}
+.rp-t-olle .rp-medal{background:#fff;box-shadow:0 0 0 6px #f08c2e,0 0 0 10px #fff}
+.rp-t-olle .rp-who{color:#3c2e16}
+.rp-t-olle .rp-teacher{background:#fffdf6;color:#4a3a22;border:1px solid #d5c09a}
+.rp-t-olle .rp-note{height:100%;background:#fffdf7;border:1px solid #d5c09a;color:#4a3a22;border-radius:6px;padding:12px 50px 10px 12px;box-shadow:0 6px 12px -6px rgba(80,50,0,.4);background-image:repeating-linear-gradient(transparent 0 23px,#ece0c6 23px 24px)}
+.rp-stamp{position:absolute;right:8px;top:8px;width:36px;height:42px;background:#fff;border:2px dotted #f08c2e;display:flex;align-items:center;justify-content:center;transform:rotate(4deg)}
+.rp-stamp img{width:30px}
+.rp-pin{position:absolute;left:-12px;top:-12px;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#f08c2e;border:3px solid #fff;box-shadow:0 2px 3px rgba(0,0,0,.3)}
+.rp-num{position:absolute;left:-12px;top:-7px;font-size:11px;color:#fff;z-index:2;width:26px;text-align:center;font-family:Jua,sans-serif}
+.rp-t-olle .rp-lines path{fill:none;stroke:#2f9bd8;stroke-width:5;stroke-dasharray:2 12;stroke-linecap:round;vector-effect:non-scaling-stroke}
+
+/* 7 생일 파티 */
+.rp-t-party{background:#fff5fa}
+.rp-t-party .rp-ribbon{background:#ff6f9c;color:#fff;box-shadow:0 4px 0 #d94a78;margin-bottom:50px}
+.rp-t-party .rp-medal{background:#ffe1ec;box-shadow:0 0 0 6px #fff,0 0 0 10px #ff6f9c}
+.rp-t-party .rp-medal::after{content:"";position:absolute;top:-44px;left:50%;transform:translateX(-50%) rotate(8deg);width:46px;height:56px;background:repeating-linear-gradient(135deg,#7ec8ff 0 8px,#fff 8px 14px);clip-path:polygon(50% 0,100% 100%,0 100%)}
+.rp-t-party .rp-who{color:#b8325f}
+.rp-t-party .rp-teacher{background:#fff;color:#7a2448;border:3px dashed #ff9fbe}
+.rp-t-party .rp-note{background:var(--pc);color:var(--pt);border-radius:16px;padding:14px 14px 10px;box-shadow:0 6px 0 rgba(0,0,0,.06)}
+.rp-t-party .rp-note::before{content:"";position:absolute;top:-7px;left:18px;width:46px;height:14px;background:var(--tp);opacity:.85;transform:rotate(-5deg)}
+
+/* 8 동백 편지 */
+.rp-t-camellia{background:#8e1626}
+.rp-t-camellia .rp-ribbon{background:#fff4e8;color:#8e1626;box-shadow:0 4px 0 #d9bfa6}
+.rp-t-camellia .rp-medal{background:#fff4e8;box-shadow:0 0 0 6px #ffd34d,0 0 0 10px #fff4e8}
+.rp-t-camellia .rp-who,.rp-t-camellia .rp-stat,.rp-t-camellia .rp-empty{color:#fff4e8}
+.rp-t-camellia .rp-teacher{background:#fff4e8;color:#5a1620;border-top:6px solid #e23b4e}
+.rp-t-camellia .rp-note{background:#fff4e8;color:#5a1620;border-radius:4px 4px 10px 10px;padding:40px 14px 12px;box-shadow:0 10px 18px -10px rgba(0,0,0,.6)}
+.rp-t-camellia .rp-note::before{content:"";position:absolute;left:0;right:0;top:0;height:22px;background:#f2dcc4;clip-path:polygon(0 0,100% 0,50% 100%)}
+.rp-t-camellia .rp-note::after{content:"";position:absolute;left:50%;top:9px;transform:translateX(-50%);width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff6b7c,#c8162e 70%);box-shadow:0 0 0 2px #b0122a}
+
+/* 9 돌하르방 */
+.rp-t-stone{background:#5f6265}
+.rp-t-stone .rp-ribbon{background:#f3ead8;color:#3d3f41;border:3px solid #2f3133}
+.rp-t-stone .rp-medal{background:#f3ead8;box-shadow:0 0 0 6px #2f3133,0 0 0 10px #8b8e91}
+.rp-t-stone .rp-who,.rp-t-stone .rp-stat,.rp-t-stone .rp-empty{color:#f3ead8}
+.rp-t-stone .rp-teacher{background:#f3ead8;color:#3d3f41}
+.rp-t-stone .rp-note{background:#f3ead8;color:#3d3f41;border-radius:12px;padding:14px 46px 10px 14px;min-height:118px;box-shadow:0 6px 0 #3c3e40}
+.rp-t-stone .rp-note::after{content:attr(data-st);position:absolute;right:8px;top:8px;width:38px;height:38px;border-radius:50%;border:2.5px solid #d23a2f;color:#d23a2f;font-family:Jua,sans-serif;font-size:12px;display:flex;align-items:center;justify-content:center;transform:rotate(-14deg);opacity:.82}
+
+/* 쪽지 크게 보기 */
+.rp-zoom{position:fixed;inset:0;z-index:90;background:rgba(30,20,10,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.rp-zoom-card{position:relative;width:min(460px,100%);max-height:calc(100dvh - 40px);overflow:auto;background:#fffaf0;color:#3b2f25;border-radius:26px;padding:26px 26px 20px;box-shadow:0 20px 50px rgba(0,0,0,.35);display:grid;gap:10px;justify-items:center;text-align:center}
+.rp-zoom-card img{width:84px;height:84px}
+.rp-zoom-card p{margin:0;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;font-size:1.25em}
+.rp-zoom-card b{font-family:'Noto Sans KR',sans-serif;font-size:14px;opacity:.75}
+.rp-zoom-card button{margin-top:6px;padding:8px 22px;border-radius:99px;border:0;background:#2f6b3a;color:#fff;font:700 14px 'Noto Sans KR',sans-serif;cursor:pointer}
+
+/* 꾸미기 견본 */
+.rp-swatch{display:block;height:92px;border-radius:14px;box-shadow:none;padding:0}
+.rp-swatch.rp-t-chalk{background:#2b4f3c;border:5px solid #7b5532}
+.rp-swatch img{position:absolute;bottom:2px;width:48px;z-index:1}
+.rp-swatch-l{left:6px}.rp-swatch-r{right:6px}
+
+@media (max-width:980px){.rp-masonry{column-count:4}.rp-path,.rp-grid{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:760px){
+ .rp-hero{grid-template-columns:84px 1fr 84px;padding:26px 8px 6px}.rp-side{height:96px}.rp-side img{width:92px}
+ .rp-who{font-size:30px}.rp-medal{width:104px;height:104px}.rp-medal img{width:90px}
+ .rp-board{padding:6px 12px 26px}
+ .rp-masonry{column-count:2;column-gap:10px}
+ .rp-path,.rp-grid{grid-template-columns:repeat(2,1fr);gap:16px 10px}
+ .rp-path>.rp-cell{grid-row:auto!important;grid-column:auto!important}
+ .rp-scatter{height:auto!important;display:grid;grid-template-columns:repeat(2,1fr);gap:12px;justify-items:center}
+ .rp-spot{position:relative;left:auto!important;top:auto!important;transform:none}
+ .rp-t-tree .rp-note,.rp-t-sea .rp-note{width:150px;height:150px}
+ .rp-t-night .rp-spot,.rp-t-night .rp-note{width:100%}
+ .rp-lines{display:none}
+ .rp-teacher{margin:6px 12px 14px}
+ .rp-t-chalk .rp-who{font-size:44px}
+}
+@media print{
+ .rp-paper{box-shadow:none;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

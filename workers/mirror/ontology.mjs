@@ -48,7 +48,7 @@ export const NOT_ON_MAP = new Set(['users', 'platformRoles', 'featureAccess', 'r
   'players', 'rounds', 'answers', 'settlements', 'spelling', 'daily', 'days', 'active', 'settings', 'lessonReviewUploads', 'lessonRecords', 'teacherReports', 'changes',
   'sources', 'schoolInfo', 'classArtbookOwners', 'moduleArtbookOwners', 'teacherEvents', 'workspaceFiles', 'folders', 'recordings', 'attempts', 'tests',
   'cardMisses', 'cardSpeaking', 'cardGameScores', 'readingQuotes', 'readingAlerts', 'pointLedger', 'todos', 'studentSummaries',
-  'lessonReviewItems', 'votes', 'teacherAttachments', 'classNotices', 'classNoticeReads', 'classNoticeShares', 'classNoticeShareLinks', 'exhibitionVisits', 'exhibitionHalls', 'playRooms', 'selftest', 'learners', 'log']);
+  'lessonReviewItems', 'votes', 'teacherAttachments', 'classNotices', 'classNoticeReads', 'classNoticeShares', 'classNoticeShareLinks', 'rollingPaperNotes', 'exhibitionVisits', 'exhibitionHalls', 'playRooms', 'selftest', 'learners', 'log']);
 
 /**
  * ctx: {path, parts, data, look} where look has async classOwner(classId), studentNumber(classId, studentId),
@@ -118,6 +118,13 @@ export const RULES = {
     const b = `board:${parts[1]}`, c = data.classId, nodes = [n(b, 'board', data.title || '보드', {ref: parts[1], meta: {posts: data.postCount ?? null, participants: data.participantCount ?? null, status: data.status ?? null}})], edges = [];
     if (c) {nodes.push(classNode(c)); edges.push(e(b, 'for_class', `class:${c}`, '학급 보드'));}
     if (data.linkedAssignmentId) {nodes.push(stub(`assignment:${data.linkedAssignmentId}`, 'assignment', '숙제')); edges.push(e(`assignment:${data.linkedAssignmentId}`, 'linked_to', b, '숙제와 연동된 보드'));}
+    return {uid: data.ownerUid || await look.classOwner(c), nodes, edges};
+  },
+  /** 롤링페이퍼 한 판 = 보드 노드(kind rolling_paper) —학급. 쪽지(누가 누구에게, 내용)는 지도에 넣지 않는다. */
+  async rollingPapers({parts, data, look}) {
+    if (parts.length !== 2 || data.deletedAt) return null;
+    const b = `board:rp-${parts[1]}`, c = data.classId, nodes = [n(b, 'board', data.title || '롤링페이퍼', {ref: parts[1], meta: {kind: 'rolling_paper', status: data.status ?? null, template: data.template ?? null}})], edges = [];
+    if (c) {nodes.push(classNode(c)); edges.push(e(b, 'for_class', `class:${c}`, '학급 롤링페이퍼'));}
     return {uid: data.ownerUid || await look.classOwner(c), nodes, edges};
   },
   async participants({parts, data, look}) {

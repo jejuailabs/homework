@@ -38,6 +38,7 @@ ourclass 데이터를 **베리 에이전트 서버, Claude, ChatGPT** 같은 외
 두뇌는 `confirm_write`를 사용자 승인 버튼에만 연결해야 한다(LLM이 미리보기와 확인을 연속 호출하면 2단계가 무의미해진다).
 
 `list_notices`(읽기)·`manage_notice`(쓰기)는 알림장 메뉴 도구다. `featureAccess/classNotice`가 열리지 않은 선생님에게는 목록에 나오지 않는다(문서가 없으면 관리자만).
+`list_rolling_papers`(읽기)·`manage_rolling_paper`(쓰기)는 롤링페이퍼 메뉴 도구다. 쪽지 내용은 돌려주지 않고 수만 준다. `featureAccess/rollingPaper`가 열리지 않은 선생님에게는 목록에 나오지 않는다(문서가 없으면 관리자만).
 
 ## 저장소 (서버 전용, 클라이언트 직접 접근 없음)
 
