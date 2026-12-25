@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {repeatText} from './repeat';
 import {eventBody, parseQuickLine} from './quick-line';
 
 // 2026-12-24 is a Thursday.
@@ -66,7 +67,34 @@ assert.equal(parseQuickLine('내일 3시', TODAY)!.title, '', 'a time with no wo
 assert.equal(parseQuickLine('내일 학년 협의', TODAY)!.kind, 'meeting');
 assert.equal(parseQuickLine('금요일까지 성적 입력', TODAY)!.kind, 'deadline');
 assert.equal(parseQuickLine('내일 운동회', TODAY)!.kind, 'school');
-assert.equal(parseQuickLine('매주 화요일 회의', TODAY)!.repeats, true);
+// 반복. TODAY is Thursday 2026-12-24.
+const again = (text: string) => {const line = parseQuickLine(text, TODAY)!; return line.repeat ? `${repeatText(line.repeat, line.date!)} | ${line.date} | ${line.time ?? '-'}${line.endTime ? `~${line.endTime}` : ''} | ${line.title}` : line.unread ? 'unread' : 'once';};
+const repeats: [string, string][] = [
+  ['매주 화요일 3시 학년 협의', '매주 화 | 2026-12-29 | 15:00 | 학년 협의'],
+  ['매주 화 수업 공개', '매주 화 | 2026-12-29 | - | 수업 공개'],
+  ['매주 월수금 아침 독서', '매주 월·수·금 | 2026-12-25 | - | 아침 독서'],
+  ['매주 월, 목요일 방과후 3시~4시', '매주 월·목 | 2026-12-24 | 15:00~16:00 | 방과후'],
+  ['수요일마다 급식 지도', '매주 수 | 2026-12-30 | - | 급식 지도'],
+  ['격주 금요일 동아리', '격주 금 | 2026-12-25 | - | 동아리'],
+  ['3주마다 월요일 당번', '3주마다 월 | 2026-12-28 | - | 당번'],
+  ['매달 25일 급여', '매달 25일 | 2026-12-25 | - | 급여'],
+  ['매월 말일 출석부 마감', '매달 마지막 날 | 2026-12-31 | - | 출석부 마감'],
+  ['매달 둘째 주 화요일 다모임', '매달 둘째 화요일 | 2027-01-12 | - | 다모임'],
+  ['매달 마지막 금요일 4시 회의', '매달 마지막 금요일 | 2026-12-25 | 16:00 | 회의'],
+  ['매년 5월 15일 스승의 날', '매년 5월 15일 | 2027-05-15 | - | 스승의 날'],
+  ['매일 청소', '매일 | 2026-12-24 | - | 청소'],
+  ['평일마다 8시 40분 아침맞이', '매주 월·화·수·목·금 | 2026-12-24 | 08:40 | 아침맞이'],
+  ['매주 회의', '매주 목 | 2026-12-24 | - | 회의'],
+  ['매주 화요일 회의 2월까지', '매주 화, 2027년 2월 28일까지 | 2026-12-29 | - | 회의'],
+  ['1월 4일부터 매주 월요일 조회', '매주 월 | 2027-01-04 | - | 조회'],
+  ['1월 4일~2월 5일 매주 금 상담', '매주 금, 2027년 2월 5일까지 | 2027-01-08 | - | 상담'],
+  ['3일마다 물 주기', 'unread'],
+  ['화요일 회의', 'once'],
+];
+const wrongAgain = repeats.filter(([text, expected]) => again(text) !== expected).map(([text, expected]) => `${text}\n   want ${expected}\n   got  ${again(text)}`);
+assert.equal(wrongAgain.length, 0, wrongAgain.join('\n'));
+assert.equal(parseQuickLine('매주 금요일까지 주간학습 올리기', TODAY)!.kind, 'deadline');
+assert.equal(parseQuickLine('매주 금요일까지 주간학습 올리기', TODAY)!.as, 'event');
 assert.equal(read('2월 29일 행사', '2028-02-01'), 'event | 2028-02-29 | - | 행사');
 
 assert.deepEqual(eventBody({title: '회의', kind: 'meeting', date: TODAY, endDate: TODAY, time: '15:00', endTime: null}), {title: '회의', kind: 'meeting', allDay: false, start: '2026-12-24 15:00'});

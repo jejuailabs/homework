@@ -1,4 +1,6 @@
 import 'server-only';
+import {occurrenceId, occurrences, shiftTimes} from '@/modules/teacher-workspace/repeat';
+import {addDays, daysBetween, seoulDate} from '@/modules/teacher-workspace/shared';
 import {db} from '@/lib/server/admin';
 import {bearer, cors, disabled, errorResponse, json} from './oauth';
 import {readWorkspaceLog} from '@/modules/teacher-workspace/event-log';
@@ -25,7 +27,13 @@ export async function handleEvents(request: Request) {
     });
     // Calendar deadlines still ahead (official documents and anything the teacher marked as a deadline). A failed read costs only these.
     const ahead = await db().collection('teacherWorkspaces').doc(ctx.uid).collection('calendar').where('kind', '==', 'deadline').limit(300).get().catch(() => null);
-    const calendarDeadlines: CalendarDeadline[] = (ahead?.docs ?? []).filter(doc => !doc.data().pending).map(doc => ({id: doc.id, title: String(doc.data().title ?? ''), start: String(doc.data().start ?? ''), end: typeof doc.data().end === 'string' ? doc.data().end : null, createdAt: String(doc.data().createdAt ?? '')}));
+    const calendarDeadlines: CalendarDeadline[] = (ahead?.docs ?? []).filter(doc => !doc.data().pending).flatMap(doc => {
+      const data = doc.data(), once = {id: doc.id, title: String(data.title ?? ''), start: String(data.start ?? ''), end: typeof data.end === 'string' ? data.end : null, createdAt: String(data.createdAt ?? '')};
+      if (!data.repeat || !once.end) return [once];
+      // Each coming day of a repeating deadline is a deadline of its own, with its own id to be reminded about once.
+      const today = seoulDate(Date.now()), startDate = seoulDate(once.start);
+      return occurrences({repeat: data.repeat, startDate, skip: data.skip}, addDays(today, -7), addDays(today, Math.ceil(soonHours / 24) + 1)).map(date => ({...once, id: occurrenceId(doc.id, date), ...shiftTimes({start: once.start, end: once.end!}, daysBetween(startDate, date))}));
+    });
     const now = new Date().toISOString(), log = await readWorkspaceLog(ctx.uid, since, limit);
     let events: BerryEvent[] = mergeEvents(log.events.map(({sensitive: _, ...event}) => ({...event, source: 'log' as const})), [...deriveEvents(summaries, since, now, soonHours), ...deriveCalendarDeadlines(calendarDeadlines, since, now, soonHours)]);
     // Log lines past the fetched page are unknown yet: stop there so the cursor cannot skip them.

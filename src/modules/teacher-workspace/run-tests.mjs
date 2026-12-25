@@ -4,11 +4,13 @@ const compile = filename => ts.transpileModule(fs.readFileSync(new URL(filename,
 const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 const types = moduleUrl(compile('./types.ts'));
 const shared = moduleUrl(compile('./shared.ts'));
-const policy = moduleUrl(compile('./policy.ts').replace("'./types'", JSON.stringify(types)).replaceAll("'./shared'", JSON.stringify(shared)));
+const repeat = moduleUrl(compile('./repeat.ts').replaceAll("'./shared'", JSON.stringify(shared)));
+const policy = moduleUrl(compile('./policy.ts').replaceAll("'./repeat'", JSON.stringify(repeat)).replace("'./types'", JSON.stringify(types)).replaceAll("'./shared'", JSON.stringify(shared)));
 await import(moduleUrl(compile('./policy.test.ts').replace("'./policy'", JSON.stringify(policy))));
 const view = moduleUrl(compile('./timetable-view.ts').replaceAll("'./shared'", JSON.stringify(shared)));
 await import(moduleUrl(compile('./timetable-view.test.ts').replace("'./timetable-view'", JSON.stringify(view))));
-const quick = moduleUrl(compile('./quick-line.ts').replaceAll("'./shared'", JSON.stringify(shared)));
-await import(moduleUrl(compile('./quick-line.test.ts').replace("'./quick-line'", JSON.stringify(quick))));
+const quick = moduleUrl(compile('./quick-line.ts').replaceAll("'./repeat'", JSON.stringify(repeat)).replaceAll("'./shared'", JSON.stringify(shared)));
+await import(moduleUrl(compile('./quick-line.test.ts').replace("'./repeat'", JSON.stringify(repeat)).replace("'./quick-line'", JSON.stringify(quick))));
 const menu = moduleUrl(compile('./menu.ts'));
 await import(moduleUrl(compile('./menu.test.ts').replace("'./menu'", JSON.stringify(menu))));
+await import(moduleUrl(compile('./repeat.test.ts').replace("'./repeat'", JSON.stringify(repeat))));
