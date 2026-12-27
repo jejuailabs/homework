@@ -1,5 +1,5 @@
 export type ToolCategory = 'focus' | 'random' | 'play' | 'materials' | 'class' | 'prepare';
-export type ToolDefinition = {id: string; ko: string; en: string; category: ToolCategory; icon: string; color: string; ai?: boolean; kind?: 'ai' | 'matching' | 'neighborhood' | 'report' | 'poll' | 'canvas' | 'handwriting' | 'sketchbook' | 'speech' | 'dictionary'};
+export type ToolDefinition = {id: string; ko: string; en: string; category: ToolCategory; icon: string; color: string; ai?: boolean; kind?: 'ai' | 'matching' | 'neighborhood' | 'report' | 'poll' | 'canvas' | 'handwriting' | 'sketchbook' | 'speech' | 'dictionary' | 'guess-face'};
 export const toolCategories: {id: ToolCategory; ko: string; en: string}[] = [
   {id: 'focus', ko: '시간·집중', en: 'Time & focus'}, {id: 'random', ko: '뽑기·모둠', en: 'Pick & group'},
   {id: 'play', ko: '놀이·활동', en: 'Games & activities'}, {id: 'materials', ko: '판서·자료', en: 'Board & materials'},
@@ -24,6 +24,7 @@ export const toolCatalog: ToolDefinition[] = [
   {id:'scoreboard',ko:'점수판',en:'Scoreboard',category:'play',icon:'Trophy',color:'yellow'},
   {id:'bracket',ko:'대진표',en:'Tournament',category:'play',icon:'GitFork',color:'sky'},
   {id:'manipulatives',ko:'디지털 교구',en:'Math objects',category:'play',icon:'Shapes',color:'mint',ai:true},
+  {id:'guess-face',ko:'누구일까요?',en:'Who is it?',category:'play',icon:'ScanFace',color:'peach',kind:'guess-face'},
   {id:'matching',ko:'같은 그림 찾기',en:'Picture match',category:'play',icon:'ScanEye',color:'peach',ai:true,kind:'matching'},
   {id:'memo',ko:'메모',en:'Memo',category:'materials',icon:'StickyNote',color:'yellow'},
   {id:'dictionary',ko:'국어사전',en:'Korean dictionary',category:'materials',icon:'BookOpen',color:'mint',kind:'dictionary'},

@@ -1,6 +1,4 @@
-import type {Metadata} from 'next';
-import AccessGate from '@/components/access-gate';
-import ToolBoard from '@/modules/tool-board/board';
+import {redirect} from 'next/navigation';
 
-export const metadata: Metadata = {title: '베리 보드'};
-export default function BerryBoardPage() {return <AccessGate role="teacher"><ToolBoard/></AccessGate>;}
+/** The board now opens from Tools itself; old links land there. */
+export default function BerryBoardPage() {redirect('/teacher/tools');}

@@ -14,7 +14,10 @@ const keepers: Record<string, [BerryId, string]> = {
   canvas: ['berry-blue', 'beret'], sketchbook: ['berry-rasp', 'beret'], board: ['berry-blue', 'scarf'], memo: ['berry-rasp', 'hairpin'], notes: ['berry-rasp', 'cardigan'], dictionary: ['berry-blue', 'hairpin'],
   handwriting: ['berry-rasp', 'scarf'], 'speech-studio': ['berry-rasp', 'canola'], qr: ['berry-rasp', 'olle'], video: ['berry-blue', 'kite'], vote: ['berry-blue', 'canola'], thermometer: ['berry-rasp', 'haenyeo'],
   ceremony: ['berry-blue', 'camellia'], air: ['berry-blue', 'pampas'], checklist: ['berry-blue', 'hallabong'], roles: ['berry-rasp', 'hareubang'], neighborhood: ['berry-blue', 'olle'],
+  'guess-face': ['berry-rasp', 'kite'],
 };
+/** Tools whose tile picture is not drawn yet: the tray shows their icon on the tool's colour instead. */
+export const NO_TILE_PICTURE = new Set(['guess-face']);
 export const toolArt = (tool: string) => {const [pet, outfit] = keepers[tool] ?? ['berry-blue', 'bare']; return berrySprite(pet, `berry-set-${outfit}`);};
 export const buddyArt = (pet: BerryId, outfit: string) => berrySprite(pet, `berry-set-${outfit}`);
 

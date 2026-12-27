@@ -19,7 +19,7 @@ const sizes: Record<string, Size> = {
   clock: {base: 720, w: 460, h: 280}, stopwatch: {base: 600, w: 400, h: 300}, timer: {base: 520, w: 460, h: 460}, dday: {base: 440, w: 360, h: 300}, memo: {base: 440, w: 360, h: 320}, noise: small, dice: {base: 440, w: 360, h: 320}, coin: {base: 440, w: 360, h: 320}, qr: {base: 440, w: 360, h: 420},
   wheel: {base: 460, w: 420, h: 520}, draw: {base: 660, w: 540, h: 420}, scoreboard: {base: 760, w: 640, h: 440}, sounds: {base: 560, w: 460, h: 440}, thermometer: {base: 620, w: 500, h: 480}, checklist: {base: 480, w: 400, h: 440},
   video: {base: 760, w: 680, h: 520}, race: {base: 640, w: 560, h: 460}, vote: wide, seats: wide, roles: wide, bracket: wide, manipulatives: wide, ceremony: wide,
-  canvas: large, board: large, sketchbook: large, notes: large, matching: large, neighborhood: large, report: large, dictionary: large, handwriting: large, 'speech-studio': large,
+  canvas: large, board: large, sketchbook: large, notes: large, matching: large, neighborhood: large, report: large, dictionary: large, handwriting: large, 'speech-studio': large, 'guess-face': large,
 };
 export const widgetSize = (tool: string): Size => sizes[tool] ?? (tool.startsWith('ai-') ? large : standard);
 
