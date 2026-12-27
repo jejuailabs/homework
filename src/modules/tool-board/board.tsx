@@ -1,13 +1,13 @@
 'use client';
 import {useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as Pointer} from 'react';
 import Link from 'next/link';
-import {DoorOpen, Highlighter, Image as ImageIcon, Lock, LockOpen, Maximize, Minimize, Pencil, Plus, Search, Trash2, Undo2, X} from 'lucide-react';
+import {DoorOpen, Highlighter, List, Star, Image as ImageIcon, Lock, LockOpen, Maximize, Minimize, Pencil, Plus, ScanFace, Search, Trash2, Undo2, X} from 'lucide-react';
 import type {ClassroomRosterEntry} from '@/components/classroom-shared';
 import {classMetadataFetch} from '@/lib/class-metadata-cache';
 import {toolCatalog, toolCategories, toolIds, type ToolCategory, type ToolDefinition, type ToolPreferences} from '@/lib/tool-catalog';
 import {berryPet, berrySetItems} from '@/modules/my-space/berry';
 import {LIMITS, SCENES, STAGE, defaultBoard, freeSpot, newId, newPage, parseBoard, place, topZ, widgetSize, type Board, type Buddy, type Page, type Widget} from './policy';
-import {buddyArt, buddyLines, sceneNames, tilePicture} from './art';
+import {NO_TILE_PICTURE, buddyArt, buddyLines, sceneNames, tilePicture} from './art';
 import Scene from './scene';
 import {BuddyView, WidgetView} from './widget';
 import '@/styles/tools.css';
@@ -23,6 +23,9 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return body;
 }
 
+const TILE_ICONS: Record<string, typeof ScanFace> = {'guess-face': ScanFace};
+const TilePicture = ({tool}: {tool: string}) => {const Icon = TILE_ICONS[tool]; return NO_TILE_PICTURE.has(tool) && Icon ? <span className="tb-tile-icon" aria-hidden="true"><Icon/></span> : <img src={tilePicture(tool)} alt="" draggable={false}/>;};
+
 /** A tool in the dock or tray: click to put it out, or drag it onto the board with a mouse or pen. */
 function ToolTile({tool, draggable, add, drop, ghost}: {tool: ToolDefinition; draggable: boolean; add: () => void; drop: (event: Pointer<Element>) => void; ghost: (at: {tool: string; x: number; y: number} | null) => void}) {
   const grab = useRef<{pointer: number; x: number; y: number; moved: boolean} | null>(null);
@@ -30,8 +33,8 @@ function ToolTile({tool, draggable, add, drop, ghost}: {tool: ToolDefinition; dr
     onClick={() => {const moved = grab.current?.moved; grab.current = null; if (!moved) add();}}
     onPointerDown={event => {grab.current = {pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false}; if (draggable && event.pointerType !== 'touch') event.currentTarget.setPointerCapture(event.pointerId);}}
     onPointerMove={event => {const g = grab.current; if (!g || !draggable || event.pointerType === 'touch' || g.pointer !== event.pointerId || !event.buttons) return; if (!g.moved && Math.hypot(event.clientX - g.x, event.clientY - g.y) < 10) return; g.moved = true; ghost({tool: tool.id, x: event.clientX, y: event.clientY});}}
-    onPointerUp={event => {ghost(null); if (!grab.current?.moved) return; const box = event.currentTarget.closest('[data-shelf]')!.getBoundingClientRect(); if (event.clientY < box.top || event.clientX < box.left || event.clientX > box.right) drop(event);}}
-    onPointerCancel={() => {grab.current = null; ghost(null);}}><img src={tilePicture(tool.id)} alt="" draggable={false}/><span>{tool.ko}</span></button>;
+    onPointerUp={event => {ghost(null); if (!grab.current?.moved) return; const box = event.currentTarget.closest('[data-shelf]')!.getBoundingClientRect(); if (event.clientY < box.top || event.clientY > box.bottom || event.clientX < box.left || event.clientX > box.right) drop(event);}}
+    onPointerCancel={() => {grab.current = null; ghost(null);}}><TilePicture tool={tool.id}/><span>{tool.ko}</span></button>;
 }
 
 export default function ToolBoard() {
@@ -95,7 +98,7 @@ export default function ToolBoard() {
   }, [buddies, say]);
   const available = useMemo(() => session ? toolCatalog.filter(tool => !session.disabled.includes(tool.id) && !session.preferences.hidden.includes(tool.id)) : [], [session]);
 
-  if (!session || !board || !page) return <div className="tb-root tb-loading"><Scene id="canola"/><div><img src={buddyArt('berry-blue', 'canola')} alt=""/><p role={error ? 'alert' : 'status'}>{error || '제리가 칠판을 닦고 있어요…'}</p>{error && <button type="button" onClick={() => void load()}>다시 시도</button>}<Link href="/teacher/tools">도구함으로</Link></div></div>;
+  if (!session || !board || !page) return <div className="tb-root tb-loading"><Scene id="canola"/><div><img src={buddyArt('berry-blue', 'canola')} alt=""/><p role={error ? 'alert' : 'status'}>{error || '제리가 칠판을 닦고 있어요…'}</p>{error && <button type="button" onClick={() => void load()}>다시 시도</button>}<Link href="/teacher/tools/all">도구 목록으로</Link></div></div>;
 
   const scale = view.width / STAGE, phone = view.width < 700, stageHeight = phone ? 900 : view.height / scale, locked = board.locked;
   const editPage = (edit: (old: Page) => Page) => update(old => ({...old, pages: old.pages.map(item => item.id === page.id ? edit(item) : item)}));
@@ -106,7 +109,12 @@ export default function ToolBoard() {
     if (page!.widgets.length >= LIMITS.widgets) {say('berry-blue', `한 보드에는 도구를 ${LIMITS.widgets}개까지 놓을 수 있어요`); return;}
     const {w, h} = widgetSize(tool), fit = Math.min(h, Math.max(LIMITS.minH, stageHeight - 200)), id = newId();
     editPage(old => ({...old, widgets: [...old.widgets, place({id, tool, w, h: fit, z: topZ(old.widgets) + 1, ...(at ? {x: at.x - w / 2, y: at.y - 26} : freeSpot(old.widgets, w, fit, stageHeight))}, stageHeight)]}));
-    setFresh(id); setBig(''); if (phone) setPanel('');
+    setFresh(id); setBig(''); setPanel('');
+  }
+  /** The menu along the top: one press opens that kind of tool under it, a second press closes it. */
+  function openTools(next: ToolCategory | 'favorites') {
+    if (panel === 'tools' && category === next && !words) {setPanel(''); return;}
+    setCategory(next); setQuery(''); setPanel('tools');
   }
   async function fullscreen() {try {if (document.fullscreenElement) await document.exitFullscreen(); else await root.current?.requestFullscreen();} catch {say('berry-blue', '이 브라우저에서는 F11 키로 전체 화면을 켜 주세요');}}
   const spot = (event: Pointer<Element>) => {const rect = stage.current!.getBoundingClientRect(); return {x: (event.clientX - rect.left) / scale, y: (event.clientY - rect.top) / scale};};
@@ -115,6 +123,7 @@ export default function ToolBoard() {
   const lines = [...(strokes[page.id] ?? []), ...(drawing ? [drawing] : [])], words = query.trim().toLowerCase(), {favorites} = session.preferences;
   const shown = words ? available.filter(tool => `${tool.ko} ${tool.en}`.toLowerCase().includes(words)) : available.filter(tool => category === 'favorites' ? favorites.includes(tool.id) : tool.category === category);
   const quick = favorites.map(id => available.find(tool => tool.id === id)).filter((tool): tool is ToolDefinition => !!tool).slice(0, view.width < 1000 ? 3 : 6);
+  const firstKind: ToolCategory | 'favorites' = quick.length ? 'favorites' : toolCategories[0].id, menu: {id: ToolCategory | 'favorites'; ko: string}[] = [{id: 'favorites', ko: '즐겨찾기'}, ...toolCategories];
   const tile = (tool: ToolDefinition) => <ToolTile key={tool.id} tool={tool} draggable={!phone} add={() => add(tool.id)} drop={event => add(tool.id, spot(event))} ghost={setGhost}/>;
   const dressing = panel === 'berry-blue' || panel === 'berry-rasp' ? panel : null, closeButton = <button type="button" className="tb-close" aria-label="닫기" onClick={() => setPanel('')}><X/></button>;
 
@@ -125,7 +134,7 @@ export default function ToolBoard() {
         {item.widgets.map(value => <WidgetView key={`${value.id}:${classId}`} item={value} scale={scale} stageHeight={stageHeight} phone={phone} locked={locked} big={big === value.id && !phone} fresh={fresh === value.id} classId={classId} uid={uid} roster={roster}
           change={editWidget} raise={() => raise(value.id)} remove={() => editPage(old => ({...old, widgets: old.widgets.filter(other => other.id !== value.id)}))} copy={() => add(value.tool)} enlarge={() => setBig(big === value.id ? '' : value.id)}/>)}
       </div>)}
-      {!page.widgets.length && <div className="tb-empty"><strong>무엇을 꺼내 볼까요?</strong><button type="button" onClick={() => setPanel('tools')}>도구 꺼내기</button></div>}
+      {!page.widgets.length && <div className="tb-empty"><strong>무엇을 꺼내 볼까요?</strong><span>위 메뉴에서 도구를 골라 보드에 꺼내요</span><button type="button" onClick={() => openTools(firstKind)}>도구 꺼내기</button></div>}
       {!phone && page.buddies.filter(buddy => buddy.show).map(buddy => <BuddyView key={buddy.id} buddy={buddy} scale={scale} stageHeight={stageHeight} locked={locked} line={talk?.id === buddy.id ? talk.text : ''}
         change={next => editBuddy(next.id, next)} dress={() => setPanel(buddy.id)} talk={() => {const list = buddyLines[buddy.id]; say(buddy.id, list[Math.floor(Math.random() * list.length)]);}}/>)}
       {!phone && (!!pen || !!lines.length && !big) && <svg className={`tb-ink${pen ? ' is-on' : ''}`} viewBox={`0 0 ${STAGE} ${stageHeight}`} preserveAspectRatio="none" aria-hidden="true"
@@ -135,8 +144,10 @@ export default function ToolBoard() {
     </div>
 
     <header className="tb-top">
-      <Link href="/teacher/tools" aria-label="도구함으로 나가기" title="나가기"><DoorOpen/></Link>
-      <nav aria-label="보드 고르기">{board.pages.map(item => <button key={item.id} type="button" aria-pressed={item.id === page.id} onClick={() => {setBig(''); setPanel(''); update(old => ({...old, active: item.id}));}}>{item.name}</button>)}
+      <Link href="/teacher" aria-label="베리 보드 나가기" title="나가기"><DoorOpen/></Link>
+      <nav className="tb-menu" aria-label="도구 종류">{menu.map(item => <button key={item.id} type="button" aria-pressed={panel === 'tools' && !words && category === item.id} onClick={() => openTools(item.id)}>{item.id === 'favorites' && <Star/>}{item.ko}</button>)}
+        <Link href="/teacher/tools/all" title="모든 도구 목록 · 즐겨찾기와 숨기기"><List/>전체 목록</Link></nav>
+      <nav className="tb-pages" aria-label="보드 고르기">{board.pages.map(item => <button key={item.id} type="button" aria-pressed={item.id === page.id} onClick={() => {setBig(''); setPanel(''); update(old => ({...old, active: item.id}));}}>{item.name}</button>)}
         {!locked && board.pages.length < LIMITS.pages && <button type="button" aria-label="새 보드 만들기" title="새 보드" onClick={() => {const next = newPage(`보드 ${board.pages.length + 1}`, SCENES[board.pages.length % SCENES.length]); setBig(''); update(old => ({...old, pages: [...old.pages, next], active: next.id}));}}><Plus/></button>}</nav>
       <span className={`tb-status ${status}`} role="status">{status === 'saved' ? '저장됨' : status === 'saving' ? '저장 중' : <button type="button" onClick={() => void save()}>저장 안 됨 · 다시</button>}</span>
       <button type="button" aria-label="배경과 보드 설정" title="배경" aria-pressed={panel === 'scene'} onClick={() => setPanel(panel === 'scene' ? '' : 'scene')}><ImageIcon/></button>
@@ -147,9 +158,9 @@ export default function ToolBoard() {
       <button type="button" className="text" aria-pressed={pen === 'marker'} onClick={() => setPen(pen === 'marker' ? 'pen' : 'marker')}><Highlighter/>형광펜</button><button type="button" className="text" disabled={!lines.length} onClick={() => setStrokes(old => ({...old, [page.id]: (old[page.id] ?? []).slice(0, -1)}))}><Undo2/>되돌리기</button>
       <button type="button" className="text" disabled={!lines.length} onClick={() => setStrokes(old => ({...old, [page.id]: []}))}><Trash2/>모두 지우기</button><button type="button" className="text strong" onClick={() => setPen('')}>다 그렸어요</button></div>}
 
-    {panel === 'tools' && <section className="tb-tray" data-shelf aria-label="도구 꺼내기"><header><nav aria-label="도구 종류"><button type="button" aria-pressed={!words && category === 'favorites'} onClick={() => {setCategory('favorites'); setQuery('');}}>즐겨찾기</button>{toolCategories.map(item => <button key={item.id} type="button" aria-pressed={!words && category === item.id} onClick={() => {setCategory(item.id); setQuery('');}}>{item.ko}</button>)}</nav>
+    {panel === 'tools' && <section className="tb-tray" data-shelf aria-label="도구 꺼내기"><header><h2>{words ? '찾은 도구' : menu.find(item => item.id === category)?.ko}<small>{phone ? '눌러서 꺼내요' : '눌러서 꺼내거나 보드로 끌어다 놓아요'}</small></h2>
       <label><Search/><input value={query} onChange={event => setQuery(event.target.value)} placeholder="도구 찾기" aria-label="도구 찾기"/></label>{closeButton}</header>
-      <div className="tb-tiles">{shown.map(tile)}{!shown.length && <p>{words ? '찾는 도구가 없어요.' : '도구함에서 별을 누르면 여기에 모여요.'}</p>}</div></section>}
+      <div className="tb-tiles">{shown.map(tile)}{!shown.length && <p>{words ? '찾는 도구가 없어요.' : '전체 목록에서 별을 누르면 여기에 모여요.'}</p>}</div></section>}
 
     {panel === 'scene' && <section className="tb-side" aria-label="배경과 보드 설정">{closeButton}
       <h2>배경</h2><div className="tb-scenes">{SCENES.map(id => <button key={id} type="button" aria-pressed={page.scene === id} onClick={() => editPage(old => ({...old, scene: id}))}><Scene id={id} small/><span>{sceneNames[id]}</span></button>)}</div>
@@ -161,11 +172,11 @@ export default function ToolBoard() {
     {dressing && !locked && <section className="tb-side" aria-label="옷장">{closeButton}<h2>{berryPet(dressing)!.buddyName}의 옷장</h2><div className="tb-closet">{['bare', ...berrySetItems.map(set => set.motif)].map(outfit => <button key={outfit} type="button" aria-label={berrySetItems.find(set => set.motif === outfit)?.name ?? '기본 모습'} aria-pressed={page.buddies.find(buddy => buddy.id === dressing)?.outfit === outfit} onClick={() => editBuddy(dressing, {outfit})}><img src={buddyArt(dressing, outfit)} alt="" loading="lazy"/></button>)}</div></section>}
 
     <footer className="tb-dock" data-shelf>
-      <button type="button" className="tb-open" aria-expanded={panel === 'tools'} onClick={() => setPanel(panel === 'tools' ? '' : 'tools')}><Plus/>도구 꺼내기</button>
+      <button type="button" className="tb-open" aria-expanded={panel === 'tools'} onClick={() => panel === 'tools' ? setPanel('') : openTools(firstKind)}><Plus/>도구 꺼내기</button>
       {!phone && quick.map(tile)}
       {!phone && <button type="button" className="tb-action" aria-pressed={!!pen} onClick={() => setPen(pen ? '' : 'pen')}><Pencil/>색연필</button>}
       <button type="button" className="tb-action" aria-pressed={locked} onClick={() => update(old => ({...old, locked: !old.locked}))}>{locked ? <Lock/> : <LockOpen/>}{locked ? '고정됨' : '고정'}</button>
     </footer>
-    {ghost && <img className="tb-ghost" src={tilePicture(ghost.tool)} alt="" style={{left: ghost.x, top: ghost.y}}/>}
+    {ghost && (NO_TILE_PICTURE.has(ghost.tool) ? <span className="tb-ghost tb-tile-icon" style={{left: ghost.x, top: ghost.y}}><ScanFace/></span> : <img className="tb-ghost" src={tilePicture(ghost.tool)} alt="" style={{left: ghost.x, top: ghost.y}}/>)}
   </div>;
 }

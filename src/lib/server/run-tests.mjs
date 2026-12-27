@@ -104,6 +104,7 @@ await import('./run-points-tests.mjs');
 await import('../run-matching-tests.mjs');
 await import('../run-classroom-tools-tests.mjs');
 await import(moduleUrl(compile('../../modules/tool-board/policy.test.ts').replace("'./policy'", JSON.stringify(moduleUrl(compile('../../modules/tool-board/policy.ts')))).replace("'@/lib/tool-catalog'", JSON.stringify(toolCatalogUrl))));
+await import(moduleUrl(compile('../../modules/guess-face/policy.test.ts').replace("'./policy'", JSON.stringify(moduleUrl(compile('../../modules/guess-face/policy.ts'))))));
 await import('./run-tools-report-tests.mjs');
 await import('./run-korean-dictionary-tests.mjs');
 await import('./run-chalkboard-tests.mjs');

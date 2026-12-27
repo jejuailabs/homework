@@ -5,7 +5,7 @@ import ToolRunner from '@/components/tool-runner';
 import type {ClassroomRosterEntry} from '@/components/classroom-shared';
 import {toolCatalog, type ToolDefinition} from '@/lib/tool-catalog';
 import {berryPet} from '@/modules/my-space/berry';
-import {STAGE, place, widgetSize, type Buddy, type Widget} from './policy';
+import {LIMITS, STAGE, place, widgetSize, type Buddy, type Widget} from './policy';
 import {buddyArt, toolArt} from './art';
 
 /** These show only what children need to see; the gear opens the teacher's settings. */
@@ -17,14 +17,18 @@ const Runner = memo(function Runner({tool, classId, uid, roster, instance}: {too
   return <ToolRunner tool={tool} locale="ko" classId={classId} uid={uid} roster={roster} instance={instance}/>;
 });
 
-type Drag = {pointer: number; startX: number; startY: number; from: Widget; resize: boolean};
+/** Which edge is being pulled: right, bottom, left and the two lower corners. The top edge is the title bar, which moves the window. */
+type Edge = 'e' | 's' | 'w' | 'se' | 'sw';
+const EDGES: Edge[] = ['e', 's', 'w', 'se', 'sw'];
+type Drag = {pointer: number; startX: number; startY: number; from: Widget; edge: Edge | ''};
 export function WidgetView({item, scale, stageHeight, phone, locked, big, fresh, classId, uid, roster, change, raise, remove, copy, enlarge}: {
   item: Widget; scale: number; stageHeight: number; phone: boolean; locked: boolean; big: boolean; fresh: boolean; classId: string; uid: string; roster: ClassroomRosterEntry[];
   change: (next: Widget) => void; raise: () => void; remove: () => void; copy: () => void; enlarge: () => void;
 }) {
   const tool = toolCatalog.find(value => value.id === item.tool)!, size = widgetSize(item.tool), simple = SIMPLE.has(item.tool);
   const drag = useRef<Drag | null>(null), [setup, setSetup] = useState(fresh && SETUP_FIRST.has(item.tool)), [moving, setMoving] = useState(false);
-  const box = big ? {...item, x: 40, y: 80, w: STAGE - 80, h: stageHeight - 210} : place(item, stageHeight), movable = !locked && !phone && !big;
+  // Filled, a tool takes the whole board between the menu bar (70px) and the dock (104px), whatever the screen.
+  const box = big ? {...item, x: 12 / scale, y: 70 / scale, w: STAGE - 24 / scale, h: stageHeight - 174 / scale} : place(item, stageHeight), movable = !locked && !phone && !big;
   // The tool is laid out at its base width, then the whole thing grows or shrinks to fill the widget: a bigger widget means bigger text.
   // Very tall contents stop shrinking at 60% and scroll instead, and so do the teacher's settings.
   const content = useRef<HTMLDivElement>(null), [ratio, setRatio] = useState(0);
@@ -35,15 +39,21 @@ export function WidgetView({item, scale, stageHeight, phone, locked, big, fresh,
   }, [phone]);
   const roomW = Math.max(60, box.w * scale - 50), roomH = Math.max(60, box.h * scale - 78), byWidth = roomW / size.base, byHeight = ratio ? roomH / (size.base * ratio) : byWidth;
   const zoom = phone ? 1 : setup ? byWidth : Math.min(byWidth, Math.max(byWidth * (big ? .3 : .6), byHeight));
-  function down(event: Pointer<HTMLElement>, resize: boolean) {
-    if (!movable || event.button !== 0 || (!resize && (event.target as HTMLElement).closest('button'))) return;
+  function down(event: Pointer<HTMLElement>, edge: Edge | '') {
+    if (!movable || event.button !== 0 || (!edge && (event.target as HTMLElement).closest('button'))) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = {pointer: event.pointerId, startX: event.clientX, startY: event.clientY, from: box, resize}; setMoving(true);
+    drag.current = {pointer: event.pointerId, startX: event.clientX, startY: event.clientY, from: box, edge}; setMoving(true);
   }
   function move(event: Pointer<HTMLElement>) {
     const d = drag.current; if (!d || d.pointer !== event.pointerId) return;
     const dx = (event.clientX - d.startX) / scale, dy = (event.clientY - d.startY) / scale;
-    change(place(d.resize ? {...d.from, z: item.z, w: Math.min(STAGE - d.from.x, d.from.w + dx), h: d.from.h + dy} : {...d.from, z: item.z, x: d.from.x + dx, y: d.from.y + dy}, stageHeight));
+    const from = d.from, next = {...from, z: item.z};
+    if (!d.edge) {next.x = from.x + dx; next.y = from.y + dy;}
+    if (d.edge.includes('e')) next.w = Math.min(STAGE - from.x, from.w + dx);
+    if (d.edge.includes('s')) next.h = from.h + dy;
+    // Pulling the left edge keeps the right edge where it is.
+    if (d.edge.includes('w')) {next.w = Math.max(LIMITS.minW, Math.min(from.x + from.w, from.w - dx)); next.x = from.x + from.w - next.w;}
+    change(place(next, stageHeight));
   }
   const up = () => {if (drag.current) {drag.current = null; setMoving(false);}};
   function keys(event: KeyboardEvent<HTMLElement>) {
@@ -56,15 +66,15 @@ export function WidgetView({item, scale, stageHeight, phone, locked, big, fresh,
   return <section className={`tb-widget tone-${tool.color}${moving ? ' is-moving' : ''}${big ? ' is-big' : ''}${simple && !setup ? ' is-simple' : ''}`} data-tool={item.tool} aria-label={tool.ko} style={style} onPointerDownCapture={raise}>
     <img className="tb-peek" src={toolArt(item.tool)} alt="" draggable={false}/>
     <div className="tb-panel">
-      <header tabIndex={movable ? 0 : -1} aria-label={movable ? `${tool.ko} 옮기기. 방향키로 옮기고 Shift와 방향키로 크기를 바꿔요` : undefined} className={movable ? 'can-move' : ''} onPointerDown={event => down(event, false)} onKeyDown={keys} {...handlers}>
+      <header tabIndex={movable ? 0 : -1} aria-label={movable ? `${tool.ko} 옮기기. 방향키로 옮기고 Shift와 방향키로 크기를 바꿔요` : undefined} className={movable ? 'can-move' : ''} onPointerDown={event => down(event, '')} onKeyDown={keys} onDoubleClick={event => {if (!phone && !(event.target as HTMLElement).closest('button')) enlarge();}} {...handlers}>
         <strong>{tool.ko}</strong>
         <div>{simple && <button type="button" aria-pressed={setup} aria-label={`${tool.ko} 설정`} title="설정" onClick={() => setSetup(!setup)}><Settings2/></button>}
-          {!phone && <button type="button" aria-label={big ? `${tool.ko} 원래 크기로` : `${tool.ko} 크게 보기`} title={big ? '원래 크기로' : '크게 보기'} onClick={enlarge}>{big ? <Shrink/> : <Expand/>}</button>}
+          {!phone && <button type="button" aria-label={big ? `${tool.ko} 원래 크기로` : `${tool.ko} 보드에 가득 채우기`} title={big ? '원래 크기로 (제목 두 번 누르기)' : '가득 채우기 (제목 두 번 누르기)'} onClick={enlarge}>{big ? <Shrink/> : <Expand/>}</button>}
           {!locked && !big && <><button type="button" aria-label={`${tool.ko} 하나 더`} title="하나 더" onClick={copy}><Copy/></button><button type="button" aria-label={`${tool.ko} 치우기`} title="치우기" onClick={remove}><X/></button></>}</div>
       </header>
       <div className="tb-body"><div ref={content} className="tb-content" style={{zoom, width: phone ? '100%' : size.base} as CSSProperties}><Runner tool={tool} classId={classId} uid={uid} roster={roster} instance={item.id}/></div></div>
     </div>
-    {movable && <span className="tb-resize" aria-hidden="true" onPointerDown={event => down(event, true)} {...handlers}/>}
+    {movable && EDGES.map(edge => <span key={edge} className={`tb-resize is-${edge}`} aria-hidden="true" onPointerDown={event => down(event, edge)} {...handlers}/>)}
   </section>;
 }
 
