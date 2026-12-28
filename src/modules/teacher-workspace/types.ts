@@ -13,9 +13,17 @@ export const ITEM_TYPE_LABELS: Record<ItemType, string> = {note: '메모', file:
 export type Sensitivity = 'normal' | 'sensitive';
 export type WorkspaceStudentRef = {classId: string; studentId: string};
 
+/**
+ * 반복 규칙. Weeks: every n weeks on `days` (0 = 일요일). Months: every n months on day `day` (31 = the last day), or on the
+ * `nth` `weekday` (-1 = the last one). 매년 is every 12 months. `until` is the last date it may fall on.
+ */
+export type RepeatRule = {unit: 'week'; every: number; days: number[]; until: string | null}
+  | {unit: 'month'; every: number; day: number; until: string | null}
+  | {unit: 'month'; every: number; nth: number; weekday: number; until: string | null};
+/** `repeat` is set on every day of a repeating event; its id is then "{event id}@{date}" and `firstDate` is when the series began. */
 export type CalendarEvent = {
   id: string; title: string; start: string; end: string; allDay: boolean; kind: CalendarKind; classId: string | null;
-  source: WorkspaceSource; pending: boolean; startDate: string; endDate: string; readOnly?: boolean; assignmentId?: string;
+  source: WorkspaceSource; pending: boolean; startDate: string; endDate: string; readOnly?: boolean; assignmentId?: string; repeat?: RepeatRule; firstDate?: string;
 };
 /** `once` marks a lesson that differs on that date only (오늘만 시간표); `note` says why. Both are set when reading, never stored in the weekly table. */
 export type TimetableSlot = {day: number; period: number; subject: string; room?: string; classId?: string; once?: true; note?: string};

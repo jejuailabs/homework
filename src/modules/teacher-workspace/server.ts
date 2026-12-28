@@ -2,7 +2,7 @@ import 'server-only';
 import {applyDays, bellsInput, bellsOrDefault, daySlots, mergeDay, schoolDay} from './timetable-view';
 import {randomBytes} from 'node:crypto';
 import {NextResponse} from 'next/server';
-import {Timestamp} from 'firebase-admin/firestore';
+import {FieldValue, Timestamp} from 'firebase-admin/firestore';
 import {auth, bucket, db} from '@/lib/server/admin';
 import {assertOrigin, getContext} from '@/lib/server/auth';
 import {ApiError} from '@/lib/server/policy';
@@ -14,16 +14,18 @@ import {NotebookError} from '@/modules/teacher-notebook/policy';
 import {exportRows, type DayStudent} from '@/modules/class-day/policy';
 import {allDays} from '@/modules/class-day/store';
 import {logWorkspaceEvent} from './event-log';
+import {MAX_REPEAT_DAYS, MAX_SKIPS, NO_END, REPEAT_SCOPES, moveRule, nextOccurrence, occurrenceId, occurrences, occursOn, repeatInput, repeatText, shiftTimes, splitOccurrence, type RepeatScope} from './repeat';
+import {addDays, daysBetween} from './shared';
 import {
   DEFAULT_RETENTION_DAYS, MAX_FOLDERS, MAX_LESSON_ENTRIES, WorkspaceError, assertFolderPlacement, calendarInput, calendarWindow, dayPatchInput, eventDates, folderInput,
   importPreview, isoDate, itemInput, itemMatches, ledger, lessonEntries, mergeLessonEntries, overlaps, parseLessonLine, parseTimetableText, rangeInput,
-  safeFileName, safeId, seoulDate, sortEvents, sourcePending, timetableSlots, toCsv, weekDates, weekKey, workspaceAllowed, workspaceFileInput,
+  safeFileName, safeId, seoulDate, sortEvents, sourcePending, timetableSlots, toCsv, weekDates, weekKey, withRepeat, workspaceAllowed, workspaceFileInput,
   type CalendarInput, type ItemInput, type LessonEntryInput,
 } from './policy';
 import {openItemBody, sealItemBody} from './vault';
 import {
   CALENDAR_KINDS, CALENDAR_KIND_LABELS, FOLDER_KINDS, ITEM_TYPE_LABELS,
-  type CalendarEvent, type CalendarKind, type FolderKind, type LessonDay, type LessonEntry, type Timetable, type TimetableDay, type TimetableSlot, type WorkFolder, type WorkItem, type WorkItemSummary, type WorkspaceSource,
+  type CalendarEvent, type CalendarKind, type FolderKind, type LessonDay, type LessonEntry, type RepeatRule, type Timetable, type TimetableDay, type TimetableSlot, type WorkFolder, type WorkItem, type WorkItemSummary, type WorkspaceSource,
 } from './types';
 
 type Input = Record<string, unknown>;
@@ -105,7 +107,19 @@ async function assertOwnStudents(uid: string, refs: {classId: string; studentId:
 // ---- Calendar ----
 function publicEvent(doc: FirebaseFirestore.DocumentSnapshot): CalendarEvent {
   const data = doc.data()!, allDay = !!data.allDay;
-  return {id: doc.id, title: String(data.title ?? ''), start: data.start, end: data.end, allDay, kind: CALENDAR_KINDS.includes(data.kind) ? data.kind : 'school', classId: data.classId ?? null, source: data.source ?? 'form', pending: !!data.pending, ...eventDates(data.start, data.end, allDay)};
+  return {id: doc.id, title: String(data.title ?? ''), start: data.start, end: data.end, allDay, kind: CALENDAR_KINDS.includes(data.kind) ? data.kind : 'school', classId: data.classId ?? null, source: data.source ?? 'form', pending: !!data.pending, ...eventDates(data.start, data.end, allDay), ...(data.repeat ? {repeat: data.repeat, firstDate: seoulDate(data.start)} : {})};
+}
+const seriesOf = (data: FirebaseFirestore.DocumentData) => ({repeat: data.repeat as RepeatRule, startDate: seoulDate(data.start), skip: (data.skip ?? []) as string[]});
+/** One day of a repeating event, as an event of its own. */
+function occurrence(event: CalendarEvent, date: string): CalendarEvent {
+  const times = shiftTimes(event, daysBetween(event.startDate, date));
+  return {...event, ...times, id: occurrenceId(event.id, date), ...eventDates(times.start, times.end, event.allDay)};
+}
+/** A single event, or the named day of a repeating one. Shared with Berry, which gets its ids from listCalendar. */
+export async function getCalendarEvent(uid: string, value: string): Promise<CalendarEvent> {
+  const {id, date} = splitOccurrence(value), doc = await calendar(uid).doc(pathId(id, '일정')).get();
+  if (!doc.exists || (date && !(doc.data()!.repeat && occursOn(seriesOf(doc.data()!), date)))) throw notFound('일정');
+  return date ? occurrence(publicEvent(doc), date) : publicEvent(doc);
 }
 /** Assignment due dates in the window, shown as read-only deadlines. Hidden assignments stay out. */
 async function assignmentDeadlines(uid: string, fromMs: number, toMs: number): Promise<CalendarEvent[]> {
@@ -119,8 +133,13 @@ async function assignmentDeadlines(uid: string, fromMs: number, toMs: number): P
 }
 export async function listCalendar(uid: string, from: unknown, to: unknown, options: {deadlines?: boolean; maxDays?: number} = {}) {
   const range = rangeInput(from, to, options.maxDays ?? 120), window = calendarWindow(range.from, range.to);
-  const snap = await calendar(uid).where('start', '>=', window.queryStart).where('start', '<', window.queryEnd).limit(3000).get();
-  const events = snap.docs.map(publicEvent).filter(event => overlaps(event.start, event.end, window.fromMs, window.toMs));
+  const [snap, repeating] = await Promise.all([
+    calendar(uid).where('start', '>=', window.queryStart).where('start', '<', window.queryEnd).limit(3000).get(),
+    // Every series still running at the start of the window; one that began long ago is not in the query above.
+    calendar(uid).where('repeatUntil', '>=', addDays(range.from, -MAX_REPEAT_DAYS)).limit(500).get(),
+  ]);
+  const spread = repeating.docs.flatMap(doc => {const event = publicEvent(doc); return occurrences(seriesOf(doc.data()), addDays(range.from, -MAX_REPEAT_DAYS), range.to).map(date => occurrence(event, date));});
+  const events = [...snap.docs.filter(doc => !doc.data().repeat).map(publicEvent), ...spread].filter(event => overlaps(event.start, event.end, window.fromMs, window.toMs));
   const deadlines = options.deadlines === false ? [] : await assignmentDeadlines(uid, window.fromMs, window.toMs);
   return {...range, events: sortEvents([...events, ...deadlines])};
 }
@@ -134,21 +153,60 @@ export async function createCalendarEvent(uid: string, value: CalendarInput, sou
   return publicEvent(await ref.get());
 }
 async function updateCalendarEvent(uid: string, eventId: string, data: Input) {
-  const value = calendarInput(data), ref = calendar(uid).doc(eventId);
-  if (!(await ref.get()).exists) throw notFound('일정');
-  await assertOwnClass(uid, value.classId);
-  const batch = db().batch();
-  batch.update(ref, {...value, updatedAt: now()});
-  logWorkspaceEvent(uid, 'calendar.updated', {collection: 'calendar', id: eventId}, {writer: batch});
-  await batch.commit();
-  return {event: publicEvent(await ref.get())};
+  const {id, date} = splitOccurrence(eventId), ref = calendar(uid).doc(pathId(id, '일정')), scope = scopeInput(data.scope, date);
+  // A screen or Berry that does not know about the class or the rule leaves them as they are; null clears them.
+  const plain = calendarInput({...data, repeat: null}), newDate = seoulDate(plain.start);
+  if ('classId' in data) await assertOwnClass(uid, plain.classId);
+  const changedId = await db().runTransaction(async tx => {
+    const doc = await tx.get(ref), stored = doc.data(), at = now();
+    if (!stored || (date && !(stored.repeat && occursOn(seriesOf(stored), date)))) throw notFound('일정');
+    const value = {...plain, classId: 'classId' in data ? plain.classId : stored.classId ?? null}, log = () => logWorkspaceEvent(uid, 'calendar.updated', {collection: 'calendar', id}, {writer: tx});
+    const single = {repeat: FieldValue.delete(), repeatUntil: FieldValue.delete(), skip: FieldValue.delete()};
+    const startNew = (event: CalendarInput) => {const made = calendar(uid).doc(); tx.create(made, {...event, source: stored.source ?? 'form', pending: false, sensitivity: stored.sensitivity ?? 'normal', createdAt: at, updatedAt: at}); return made.id;};
+    if (!stored.repeat) {tx.update(ref, {...single, ...withRepeat(value, repeatInput(data.repeat, newDate)), updatedAt: at}); log(); return id;}
+    const series = seriesOf(stored), day = date ?? series.startDate, moved = daysBetween(day, newDate);
+    if (scope === 'this') {
+      const left = {...series, skip: addSkip(series.skip, day)};
+      if (nextOccurrence(left, series.startDate)) tx.update(ref, {skip: left.skip, updatedAt: at}); else tx.delete(ref);
+      log();
+      return startNew(value);
+    }
+    const rule = 'repeat' in data ? repeatInput(data.repeat, newDate) : moveRule(series.repeat, day, newDate), skip = series.skip.map(item => addDays(item, moved));
+    if (scope === 'after' && day !== series.startDate) {
+      const until = addDays(day, -1);
+      tx.update(ref, {repeat: {...series.repeat, until}, repeatUntil: until, updatedAt: at}); log();
+      return startNew({...withRepeat(value, rule), ...(rule ? {skip: skip.filter(item => item > newDate)} : {})});
+    }
+    // The whole series: it still begins when it did, moved by as many days as this one was.
+    const next = rule ? withRepeat({...value, ...shiftTimes(value, daysBetween(day, series.startDate))}, rule) : value;
+    tx.update(ref, {...single, ...next, ...(rule ? {skip} : {}), updatedAt: at}); log();
+    return id;
+  });
+  return {event: publicEvent(await calendar(uid).doc(changedId).get())};
 }
-async function removeDoc(uid: string, ref: FirebaseFirestore.DocumentReference, label: string, type: 'calendar.deleted', collection: string) {
-  if (!(await ref.get()).exists) throw notFound(label);
-  const batch = db().batch();
-  batch.delete(ref);
-  logWorkspaceEvent(uid, type, {collection, id: ref.id}, {writer: batch});
-  await batch.commit();
+function scopeInput(value: unknown, date: string | null): RepeatScope {
+  if (!date) return 'all';
+  if (value === undefined || value === null) return 'this';
+  if (!REPEAT_SCOPES.includes(value as RepeatScope)) throw new WorkspaceError('바꿀 범위를 확인해 주세요.');
+  return value as RepeatScope;
+}
+function addSkip(skip: string[], date: string) {
+  if (skip.length >= MAX_SKIPS) throw new WorkspaceError('따로 바꾼 날이 너무 많아요. 이 날부터 모두 바꾸기로 새로 시작해 주세요.');
+  return [...skip, date].sort();
+}
+async function removeCalendarEvent(uid: string, eventId: string, scopeValue: unknown) {
+  const {id, date} = splitOccurrence(eventId), ref = calendar(uid).doc(pathId(id, '일정')), scope = scopeInput(scopeValue ?? undefined, date);
+  await db().runTransaction(async tx => {
+    const stored = (await tx.get(ref)).data();
+    if (!stored || (date && !(stored.repeat && occursOn(seriesOf(stored), date)))) throw notFound('일정');
+    const series = date && scope !== 'all' ? seriesOf(stored) : null;
+    if (series) {
+      const left = scope === 'this' ? {...series, skip: addSkip(series.skip, date!)} : {...series, repeat: {...series.repeat, until: addDays(date!, -1)}};
+      // Nothing left to show: the event goes away instead of staying behind unseen.
+      if (nextOccurrence(left, series.startDate)) tx.update(ref, {repeat: left.repeat, repeatUntil: left.repeat.until ?? NO_END, skip: left.skip, updatedAt: now()}); else tx.delete(ref);
+    } else tx.delete(ref);
+    logWorkspaceEvent(uid, 'calendar.deleted', {collection: 'calendar', id}, {writer: tx});
+  });
   return {ok: true};
 }
 /** Clears the "Berry suggestion" mark once the teacher accepts a chat-made record. */
@@ -173,7 +231,7 @@ async function importCalendar(uid: string, data: Input) {
   const at = now();
   for (let start = 0; start < preview.events.length; start += 400) {
     const batch = db().batch(), chunk = preview.events.slice(start, start + 400);
-    for (const {importId, ...event} of chunk) batch.set(calendar(uid).doc(importId), {...event, source: 'import', pending: false, sensitivity: 'normal', createdAt: existing.get(importId)?.createdAt ?? at, updatedAt: at});
+    for (const {importId, ...event} of chunk) batch.set(calendar(uid).doc(importId), {...event, ...(event.repeat ? {skip: [...new Set([...event.skip ?? [], ...existing.get(importId)?.skip ?? []])].sort().slice(0, MAX_SKIPS)} : {}), source: 'import', pending: false, sensitivity: 'normal', createdAt: existing.get(importId)?.createdAt ?? at, updatedAt: at});
     logWorkspaceEvent(uid, 'calendar.imported', {collection: 'calendar', id: chunk[0].importId}, {writer: batch, count: chunk.length});
     await batch.commit();
   }
@@ -526,7 +584,7 @@ async function fileLink(uid: string, itemId: string) {
 async function exportTables(uid: string, includeSensitive: boolean) {
   const [eventSnap, lessonSnap, folderList, itemSnap] = await Promise.all([calendar(uid).orderBy('start').limit(5000).get(), lessons(uid).orderBy('date').limit(3000).get(), listFolders(uid), items(uid).limit(5000).get()]);
   const folderNames = new Map(folderList.folders.map(folder => [folder.id, folder.name]));
-  const calendarCsv = toCsv([['제목', '시작', '끝', '하루 종일', '종류', '출처', '베리 제안'], ...eventSnap.docs.map(publicEvent).map(event => [event.title, event.allDay ? event.startDate : event.start, event.allDay ? event.endDate : event.end, event.allDay ? '예' : '', CALENDAR_KIND_LABELS[event.kind], event.source, event.pending ? '예' : ''])]);
+  const calendarCsv = toCsv([['제목', '시작', '끝', '하루 종일', '종류', '반복', '출처', '베리 제안'], ...eventSnap.docs.map(publicEvent).map(event => [event.title, event.allDay ? event.startDate : event.start, event.allDay ? event.endDate : event.end, event.allDay ? '예' : '', CALENDAR_KIND_LABELS[event.kind], event.repeat ? repeatText(event.repeat, event.startDate) : '', event.source, event.pending ? '예' : ''])]);
   const lessonCsv = toCsv([['날짜', '교시', '과목', '단원', '메모', '베리 제안'], ...lessonSnap.docs.flatMap(doc => lessonDay(doc).entries.map(entry => [doc.id, entry.period ? String(entry.period) : '', entry.subject, entry.unit ?? '', entry.note, entry.pending ? '예' : '']))]);
   // Excluded sensitive bodies are never decrypted.
   const kept = itemSnap.docs.filter(doc => includeSensitive || doc.data().sensitivity !== 'sensitive').map(doc => publicItem(uid, doc));
@@ -579,9 +637,9 @@ export async function handleWorkspace(request: Request, segments: string[]) {
       if (segments.length === 1 && method === 'GET') return json(await listCalendar(uid, params.get('from'), params.get('to')));
       if (segments.length === 1 && method === 'POST') return json({event: await createCalendarEvent(uid, calendarInput(await input(request)), 'form')}, 201);
       if (segments.length === 2 && id === 'import' && method === 'POST') return json(await importCalendar(uid, await input(request, 2_500_000)));
-      const eventId = pathId(id, '일정');
-      if (segments.length === 2 && method === 'POST') return json(await updateCalendarEvent(uid, eventId, await input(request)));
-      if (segments.length === 2 && method === 'DELETE') return json(await removeDoc(uid, calendar(uid).doc(eventId), '일정', 'calendar.deleted', 'calendar'));
+      if (segments.length === 2 && method === 'POST') return json(await updateCalendarEvent(uid, id, await input(request)));
+      if (segments.length === 2 && method === 'DELETE') return json(await removeCalendarEvent(uid, id, params.get('scope')));
+      const eventId = pathId(splitOccurrence(id).id, '일정');
       if (segments.length === 3 && action === 'confirm' && method === 'POST') return json(await confirm(uid, calendar(uid).doc(eventId), '일정', 'calendar.confirmed', 'calendar'));
     }
     if (head === 'bells' && segments.length === 1) {

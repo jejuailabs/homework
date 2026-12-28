@@ -1,5 +1,6 @@
 import {addDays} from './shared';
-import type {CalendarKind} from './types';
+import {firstDay, repeatInput} from './repeat';
+import type {CalendarKind, RepeatRule} from './types';
 
 /**
  * 한 줄 적기: reads one Korean sentence as a schedule entry or a to-do. Rules only, no model call, so it answers while typing.
@@ -14,8 +15,10 @@ export type QuickLine = {
   date: string | null; endDate: string | null;
   time: string | null; endTime: string | null;
   kind: CalendarKind;
-  /** 매주·매월 words were seen. Only one entry is made; the screen says so. */
-  repeats: boolean;
+  /** "매주 화요일", "매달 둘째 금요일". `date` is then its first day. */
+  repeat: RepeatRule | null;
+  /** Words of repetition were seen but not understood. Only one entry is made; the screen says so. */
+  unread: boolean;
 };
 
 const DAY_NAMES = '일월화수목금토';
@@ -141,6 +144,53 @@ function readTimes(text: string): TimeRead | null {
   return {start, end: skip(text, end, DATE_PARTICLE), time: clock(begin), endTime, until};
 }
 
+const WEEKDAYS = '[일월화수목금토](?:요일)?(?:\\s?[,·/]?\\s?[일월화수목금토](?:요일)?)*';
+const NTHS: Record<string, number> = {첫: 1, 첫째: 1, 첫번째: 1, 둘째: 2, 두번째: 2, 셋째: 3, 세번째: 3, 넷째: 4, 네번째: 4, 마지막: -1};
+const NTH_WORDS = '(첫\\s?번째|두\\s?번째|세\\s?번째|네\\s?번째|첫째|둘째|셋째|넷째|첫|마지막)\\s?(?:주\\s?)?';
+const END = '(?=\\s|$|[,.~〜–\\-()]|까지|에|은|는|\\d)';
+const dayNumbers = (words: string) => [...words.replace(/요일/g, '')].map(name => DAY_NAMES.indexOf(name)).filter(day => day >= 0);
+type RepeatReader = [RegExp, (match: RegExpExecArray) => {rule: object; month?: number}];
+const start = (body: string) => new RegExp(`(^|[\\s,(])(?:${body})${END}`);
+const REPEATS: RepeatReader[] = [
+  [start(`(매주|매\\s?주마다|격주|격주로|\\d{1,2}주마다)\\s?(${WEEKDAYS})(?:마다)?`), m => ({rule: {unit: 'week', every: weeksOf(m[2]), days: dayNumbers(m[3])}})],
+  [start('([일월화수목금토])요일마다'), m => ({rule: {unit: 'week', days: dayNumbers(m[2])}})],
+  [start(`(매달|매월)\\s?${NTH_WORDS}([일월화수목금토])요일(?:마다)?`), m => ({rule: {unit: 'month', nth: NTHS[m[3].replace(/\s/g, '')], weekday: DAY_NAMES.indexOf(m[4])}})],
+  [start('(?:매달|매월)\\s?(?:말일|마지막\\s?날)'), () => ({rule: {unit: 'month', day: 31}})],
+  [start('(?:매달|매월)\\s?(\\d{1,2})일(?:마다)?'), m => ({rule: {unit: 'month', day: +m[2]}})],
+  [start('(?:매년|해마다)\\s?(\\d{1,2})월\\s?(\\d{1,2})일(?:마다)?'), m => ({rule: {unit: 'year', day: +m[3]}, month: +m[2]})],
+  [start('(?:평일마다|평일\\s?매일|매일\\s?평일|주중\\s?매일)'), () => ({rule: {unit: 'week', days: [1, 2, 3, 4, 5]}})],
+  [start('(?:매일|날마다)'), () => ({rule: {unit: 'week', days: [0, 1, 2, 3, 4, 5, 6]}})],
+  // Without a day named, the day it starts on is the one that comes back.
+  [start('(매주|격주|\\d{1,2}주마다)'), m => ({rule: {unit: 'week', every: weeksOf(m[2])}})],
+  [start('(?:매달|매월)'), () => ({rule: {unit: 'month'}})],
+];
+const weeksOf = (words: string) => words.startsWith('격주') ? 2 : Number(/^\d+/.exec(words)?.[0] ?? 1);
+const REPEAT_WORDS = /매주|매월|매달|매일|매년|격주|해마다|(?:일|주|달|월)마다/;
+type RepeatRead = {rest: string; from: string; repeat: RepeatRule; until: boolean};
+/** Takes the words of repetition and its start and end out of the sentence. A rule that names no real day is not read. */
+function readRepeat(text: string, today: string): RepeatRead | null {
+  for (const [pattern, read] of REPEATS) {
+    const match = pattern.exec(text);
+    if (!match) continue;
+    const {rule, month} = read(match), at = match.index + match[1].length, after = match.index + match[0].length;
+    const due = /^\s?까지(?:는)?/.exec(text.slice(after)), rest = cut(text, at, skip(text, after + (due?.[0].length ?? 0), DATE_PARTICLE));
+    // "12월까지" ends with that month.
+    const monthEnd = /(^|[\s,(])(\d{1,2})월\s?(?:말\s?)?까지(?:는)?/.exec(rest), dates = monthEnd ? null : readDates(rest, today);
+    let left = rest, from = today, until: string | null = null;
+    if (monthEnd) {
+      const first = monthDay(+monthEnd[2], 1, addDays(`${today.slice(0, 7)}-01`, 31));
+      if (first) {until = new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)), 0)).toISOString().slice(0, 10); left = cut(rest, monthEnd.index + monthEnd[1].length, monthEnd.index + monthEnd[0].length);}
+    } else if (dates) {left = cut(rest, dates.start, dates.end); if (dates.until) until = dates.to; else {from = dates.from; if (dates.to > dates.from) until = dates.to;}}
+    try {
+      const anchor = month ? monthDay(month, (rule as {day: number}).day, addDays(from, 31)) : from;
+      const repeat = anchor && repeatInput({...rule, until}, anchor), first = repeat && firstDay(repeat, anchor);
+      if (first) return {rest: left, from: first, repeat, until: !!due};
+    } catch {}
+    return null;
+  }
+  return null;
+}
+
 const KINDS: [CalendarKind, RegExp][] = [
   ['deadline', /마감|제출|기한/], ['meeting', /회의|협의|다모임|면담|상담/], ['lesson', /수업|차시/],
   ['personal', /병원|치과|약속|생일|연가|병가|휴가|개인/],
@@ -153,24 +203,25 @@ const tidy = (text: string) => text
 export function parseQuickLine(input: string, today: string): QuickLine | null {
   const text = input.replace(/\s+/g, ' ').trim();
   if (!text) return null;
-  const dates = readDates(text, today), rest = dates ? cut(text, dates.start, dates.end) : text;
+  const again = readRepeat(text, today), dates: DateRead | null = again ? {start: 0, end: 0, from: again.from, to: again.from, until: again.until} : readDates(text, today);
+  const rest = again ? again.rest : dates ? cut(text, dates.start, dates.end) : text;
   const time = readTimes(rest), days = dates && dates.to > dates.from;
   // A stretch of days with only a start time has no clear end, so it stays a whole-day entry and the time stays in the title.
   const timed = time && !(days && !time.endTime) ? time : null;
   const words = tidy(rest), title = tidy(timed ? cut(rest, timed.start, skip(rest, timed.end, /^\s?까지/)) : rest);
   // "금요일까지 성적 입력" is something to finish, not something that happens then.
-  const until = !!dates?.until || !!time?.until, as = until || (!dates && !timed) ? 'todo' : 'event';
+  const until = !!dates?.until || !!time?.until, as = !again && (until || (!dates && !timed)) ? 'todo' : 'event';
   return {
     as, title, todoText: words, date: dates?.from ?? (time ? today : null), endDate: dates?.to ?? (time ? today : null),
     time: timed?.time ?? null, endTime: timed?.endTime ?? null,
     kind: until ? 'deadline' : KINDS.find(([, pattern]) => pattern.test(title))?.[0] ?? 'school',
-    repeats: /매주|매월|매달|매일|격주/.test(text),
+    repeat: again?.repeat ?? null, unread: !again && REPEAT_WORDS.test(text),
   };
 }
 
 /** Body for POST /api/workspace/calendar. */
-export function eventBody(line: Pick<QuickLine, 'title' | 'kind' | 'time' | 'endTime'> & {date: string; endDate: string}) {
-  const {title, kind, date, endDate, time, endTime} = line;
-  if (!time) return {title, kind, allDay: true, start: date, end: endDate};
-  return {title, kind, allDay: false, start: `${date} ${time}`, ...(endTime ? {end: `${endDate} ${endTime}`} : {})};
+export function eventBody(line: Pick<QuickLine, 'title' | 'kind' | 'time' | 'endTime'> & {date: string; endDate: string; repeat?: RepeatRule | null}) {
+  const {title, kind, date, endDate, time, endTime} = line, repeat = line.repeat ? {repeat: line.repeat} : {};
+  if (!time) return {title, kind, allDay: true, start: date, end: endDate, ...repeat};
+  return {title, kind, allDay: false, start: `${date} ${time}`, ...(endTime ? {end: `${endDate} ${endTime}`} : {}), ...repeat};
 }

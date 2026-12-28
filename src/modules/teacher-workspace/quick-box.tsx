@@ -3,6 +3,8 @@ import {useState} from 'react';
 import {CornerDownLeft, LoaderCircle, Pencil, Undo2} from 'lucide-react';
 import VoiceButton from '@/modules/attachments/voice-button';
 import {call, message, seoulToday, shortDate} from './api';
+import {firstDay, moveRule, repeatText} from './repeat';
+import {RepeatFields} from './repeat-fields';
 import {eventBody, parseQuickLine, type QuickLine} from './quick-line';
 import {CALENDAR_KINDS, CALENDAR_KIND_LABELS, type CalendarKind} from './types';
 
@@ -26,6 +28,8 @@ export function QuickLineBox({canTodo, onSaved}: {canTodo: boolean; onSaved: (sa
   const as = !line || !canTodo ? 'event' : line.as;
   // A schedule entry always needs a day: one that was not written is today.
   const date = line ? line.date || (as === 'event' ? today : null) : null, endDate = line && date ? (line.endDate && line.endDate > date ? line.endDate : date) : null;
+  // Changing the rule by hand can move the first day.
+  const first = line?.repeat && date ? firstDay(line.repeat, date) ?? date : date;
   const words = line ? (as === 'todo' ? line.todoText : line.title) : '';
   const badTime = !!line && as === 'event' && !!line.time && !!line.endTime && date === endDate && line.endTime <= line.time;
   const limit = as === 'todo' ? 200 : 120, tooLong = words.length > limit;
@@ -40,8 +44,9 @@ export function QuickLineBox({canTodo, onSaved}: {canTodo: boolean; onSaved: (sa
     try {
       let id: string;
       if (as === 'todo') id = (await todoCall<{todo: {id: string}}>('todos', {body: {text: words, due: date, done: false}})).todo.id;
-      else id = (await call<{event: {id: string}}>('calendar', {body: eventBody({title: words, kind: line.kind, date: date!, endDate: endDate!, time: line.time, endTime: line.endTime})})).event.id;
-      write(''); setSaved({as, id, text: words, date}); onSaved({as, date});
+      else id = (await call<{event: {id: string}}>('calendar', {body: eventBody({title: words, kind: line.kind, date: date!, endDate: endDate!, time: line.time, endTime: line.endTime, repeat: line.repeat})})).event.id;
+      const day = as === 'event' ? first : date;
+      write(''); setSaved({as, id, text: words, date: day}); onSaved({as, date: day});
     } catch (e) {setError(message(e));} finally {setBusy(false);}
   }
   async function undo() {
@@ -55,7 +60,7 @@ export function QuickLineBox({canTodo, onSaved}: {canTodo: boolean; onSaved: (sa
 
   const when = line && (as === 'todo'
     ? date ? `${shortDate(date)}까지` : '기한 없음'
-    : `${shortDate(date!)}${endDate !== date ? ` ~ ${shortDate(endDate!)}` : ''} ${line.time ? `${line.time}${line.endTime ? `~${line.endTime}` : ''}` : '하루 종일'}`);
+    : `${line.repeat ? `${repeatText(line.repeat, date!)} · 첫날 ` : ''}${shortDate(first!)}${endDate !== date ? ` ~ ${shortDate(endDate!)}` : ''} ${line.time ? `${line.time}${line.endTime ? `~${line.endTime}` : ''}` : '하루 종일'}`);
   return <form className="wsp-card wsp-quick" onSubmit={save} aria-label="한 줄 적기">
     <div className="wsp-quick-line">
       <input aria-label="한 줄 적기" placeholder="한 줄 적기: 내일 3시 학년 협의" value={text} onChange={e => write(e.target.value)} enterKeyHint="done" autoComplete="off"/>
@@ -69,16 +74,17 @@ export function QuickLineBox({canTodo, onSaved}: {canTodo: boolean; onSaved: (sa
     </div>}
     {line && fixing && <div className="wsp-quick-fix">
       <label className="is-wide">내용<input value={words} maxLength={limit} onChange={e => fix(as === 'todo' ? {todoText: e.target.value} : {title: e.target.value})}/></label>
-      <label>{as === 'todo' ? '기한' : '날짜'}<input type="date" value={date ?? ''} onChange={e => fix({date: e.target.value || null, ...(endDate === date ? {endDate: e.target.value || null} : {})})}/></label>
+      <label>{as === 'todo' ? '기한' : '날짜'}<input type="date" value={date ?? ''} onChange={e => fix({date: e.target.value || null, ...(endDate === date ? {endDate: e.target.value || null} : {}), ...(line.repeat && date && e.target.value ? {repeat: moveRule(line.repeat, date, e.target.value)} : {})})}/></label>
       {as === 'event' && <>
         <label>끝 날짜<input type="date" value={endDate ?? ''} min={date ?? undefined} onChange={e => fix({endDate: e.target.value || null, ...(e.target.value > date! && !line.endTime ? {time: null} : {})})}/></label>
         <label>시작 시각<input type="time" value={line.time ?? ''} onChange={e => fix({time: e.target.value || null, ...(e.target.value ? {} : {endTime: null})})}/></label>
         <label>끝 시각<input type="time" value={line.endTime ?? ''} disabled={!line.time} onChange={e => fix({endTime: e.target.value || null})}/></label>
         <label>종류<select value={line.kind} onChange={e => fix({kind: e.target.value as CalendarKind})}>{CALENDAR_KINDS.map(kind => <option key={kind} value={kind}>{CALENDAR_KIND_LABELS[kind]}</option>)}</select></label>
+        <RepeatFields date={date!} value={line.repeat} onChange={repeat => fix({repeat})}/>
       </>}
     </div>}
     {line && date && date < today && <p className="wsp-quick-note">지난 날짜예요. 맞는지 확인해 주세요.</p>}
-    {line?.repeats && <p className="wsp-quick-note">반복은 아직 안 돼요. 이번 한 번만 들어가요.</p>}
+    {line && (as === 'todo' ? line.repeat || line.unread : line.unread && !line.repeat) && <p className="wsp-quick-note">{as === 'todo' ? '할 일은 반복되지 않아요. 이번 한 번만 들어가요.' : '반복을 읽지 못해 이번 한 번만 들어가요. 고치기에서 반복을 고를 수 있어요.'}</p>}
     {tooLong && <p className="wsp-error" role="alert">{limit}자까지 적을 수 있어요.</p>}
     {badTime && <p className="wsp-error" role="alert">끝 시각이 시작보다 뒤여야 해요.</p>}
     {error && <p className="wsp-error" role="alert">{error}</p>}

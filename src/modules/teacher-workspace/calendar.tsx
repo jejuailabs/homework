@@ -1,14 +1,16 @@
 'use client';
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {ChevronLeft, ChevronRight, LoaderCircle, Pencil, Plus, Trash2, Upload, X} from 'lucide-react';
+import {ChevronLeft, ChevronRight, LoaderCircle, Pencil, Plus, Repeat, Trash2, Upload, X} from 'lucide-react';
 import {BerryPending, call, message, seoulTime, seoulToday, shortDate} from './api';
 import {QuickLineBox} from './quick-box';
+import {REPEAT_SCOPES, REPEAT_SCOPE_LABELS, moveRule, repeatText, type RepeatScope} from './repeat';
+import {RepeatFields} from './repeat-fields';
 import {addDays, weekDates, weekKeyOf} from './shared';
-import {CALENDAR_KINDS, CALENDAR_KIND_LABELS, type CalendarEvent, type CalendarKind} from './types';
+import {CALENDAR_KINDS, CALENDAR_KIND_LABELS, type CalendarEvent, type CalendarKind, type RepeatRule} from './types';
 import VoiceButton from '@/modules/attachments/voice-button';
 
-type Draft = {id: string | null; title: string; kind: CalendarKind; allDay: boolean; startDate: string; startTime: string; endDate: string; endTime: string};
-const draftFor = (date: string): Draft => ({id: null, title: '', kind: 'school', allDay: true, startDate: date, startTime: '09:00', endDate: date, endTime: '10:00'});
+type Draft = {id: string | null; title: string; kind: CalendarKind; allDay: boolean; startDate: string; startTime: string; endDate: string; endTime: string; repeat: RepeatRule | null; /** Set while one day of a repeating event is being changed. */ scope: RepeatScope | null};
+const draftFor = (date: string): Draft => ({id: null, title: '', kind: 'school', allDay: true, startDate: date, startTime: '09:00', endDate: date, endTime: '10:00', repeat: null, scope: null});
 export function monthCells(month: string) {
   const first = `${month}-01`, offset = new Date(`${first}T00:00:00Z`).getUTCDay();
   const days = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
@@ -42,7 +44,7 @@ function ImportDialog({onClose, onDone}: {onClose: () => void; onDone: () => voi
         <strong>{preview.count}건을 가져와요</strong>
         {preview.warnings.map(w => <p key={w} className="wsp-muted">{w}</p>)}
         {preview.errors.length > 0 && <p className="wsp-error">읽지 못한 줄 {preview.errors.length}개: {preview.errors.slice(0, 3).map(e => `${e.line}행 ${e.message}`).join(' · ')}</p>}
-        <ul>{preview.events.slice(0, 50).map(event => <li key={event.id}><b>{shortDate(event.startDate)}{event.endDate !== event.startDate ? `~${shortDate(event.endDate)}` : ''}</b> {event.allDay ? '' : seoulTime(event.start)} {event.title}</li>)}</ul>
+        <ul>{preview.events.slice(0, 50).map(event => <li key={event.id}><b>{shortDate(event.startDate)}{event.endDate !== event.startDate ? `~${shortDate(event.endDate)}` : ''}</b> {event.allDay ? '' : seoulTime(event.start)} {event.title}{event.repeat && <small> · {repeatText(event.repeat, event.startDate)}</small>}</li>)}</ul>
         {preview.count > 50 && <p className="wsp-muted">외 {preview.count - 50}건</p>}
       </div>}
       <div className="wsp-actions">
@@ -56,7 +58,7 @@ function ImportDialog({onClose, onDone}: {onClose: () => void; onDone: () => voi
 export function CalendarTab() {
   const today = seoulToday();
   const [view, setView] = useState<'month' | 'week'>('month'), [month, setMonth] = useState(today.slice(0, 7)), [week, setWeek] = useState(weekKeyOf(today)), [selected, setSelected] = useState(today);
-  const [events, setEvents] = useState<CalendarEvent[] | null>(null), [error, setError] = useState(''), [draft, setDraft] = useState<Draft | null>(null), [busy, setBusy] = useState(false), [importing, setImporting] = useState(false);
+  const [events, setEvents] = useState<CalendarEvent[] | null>(null), [error, setError] = useState(''), [draft, setDraft] = useState<Draft | null>(null), [busy, setBusy] = useState(false), [importing, setImporting] = useState(false), [removing, setRemoving] = useState<CalendarEvent | null>(null);
   const days = useMemo(() => view === 'month' ? monthCells(month) : weekDates(week), [view, month, week]);
   const load = useCallback(async () => {
     setError('');
@@ -80,14 +82,19 @@ export function CalendarTab() {
   async function save() {
     if (!draft) return;
     setBusy(true); setError('');
-    const body = {title: draft.title, kind: draft.kind, allDay: draft.allDay, start: draft.allDay ? draft.startDate : `${draft.startDate} ${draft.startTime}`, end: draft.allDay ? draft.endDate : `${draft.endDate} ${draft.endTime}`};
+    const body = {title: draft.title, kind: draft.kind, allDay: draft.allDay, start: draft.allDay ? draft.startDate : `${draft.startDate} ${draft.startTime}`, end: draft.allDay ? draft.endDate : `${draft.endDate} ${draft.endTime}`,
+      ...(draft.scope === 'this' ? {} : {repeat: draft.repeat}), ...(draft.scope ? {scope: draft.scope} : {})};
     try {await call(draft.id ? `calendar/${draft.id}` : 'calendar', {body}); setDraft(null); await load();} catch (e) {setError(message(e));} finally {setBusy(false);}
   }
-  async function remove(event: CalendarEvent) {
-    if (!confirm(`"${event.title}" 일정을 지울까요?`)) return;
-    try {await call(`calendar/${event.id}`, {method: 'DELETE'}); await load();} catch (e) {setError(message(e));}
+  async function remove(event: CalendarEvent, scope?: RepeatScope) {
+    if (event.repeat && !scope) {setRemoving(event); return;}
+    if (!scope && !confirm(`"${event.title}" 일정을 지울까요?`)) return;
+    setBusy(true);
+    try {await call(`calendar/${event.id}${scope ? `?scope=${scope}` : ''}`, {method: 'DELETE'}); setRemoving(null); await load();} catch (e) {setError(message(e));} finally {setBusy(false);}
   }
-  const edit = (event: CalendarEvent) => setDraft({id: event.id, title: event.title, kind: event.kind, allDay: event.allDay, startDate: event.startDate, startTime: event.allDay ? '09:00' : seoulTime(event.start), endDate: event.endDate, endTime: event.allDay ? '10:00' : seoulTime(event.end)});
+  /** A repeating event keeps to its day: moved to another date, the rule moves with it. */
+  const moveStart = (to: string) => draft && to && setDraft({...draft, startDate: to, endDate: to > draft.endDate || draft.startDate === draft.endDate ? to : draft.endDate, repeat: draft.repeat && moveRule(draft.repeat, draft.startDate, to)});
+  const edit = (event: CalendarEvent) => setDraft({id: event.id, title: event.title, kind: event.kind, allDay: event.allDay, startDate: event.startDate, startTime: event.allDay ? '09:00' : seoulTime(event.start), endDate: event.endDate, endTime: event.allDay ? '10:00' : seoulTime(event.end), repeat: event.repeat ?? null, scope: event.repeat ? 'this' : null});
   const title = view === 'month' ? `${Number(month.slice(0, 4))}년 ${Number(month.slice(5, 7))}월` : `${shortDate(days[0])} ~ ${shortDate(days[6])}`;
   return <section className="wsp-panel">
     <QuickLineBox canTodo={canTodo} onSaved={quickSaved}/>
@@ -110,6 +117,7 @@ export function CalendarTab() {
       {!dayEvents(selected).length ? <p className="wsp-muted">일정이 없어요.</p> : <ul className="wsp-list">{dayEvents(selected).map(event => <li key={event.id} className={event.pending ? 'is-pending' : ''}>
         <div><span className={`wsp-kind kind-${event.kind}`}>{CALENDAR_KIND_LABELS[event.kind]}</span> <strong>{event.title}</strong>
           <small>{event.allDay ? (event.startDate === event.endDate ? '하루 종일' : `${shortDate(event.startDate)} ~ ${shortDate(event.endDate)}`) : event.readOnly ? `${seoulTime(event.start)} 마감 · 숙제` : `${seoulTime(event.start)} ~ ${seoulTime(event.end)}`}</small>
+          {event.repeat && <small className="wsp-repeats"><Repeat size={12} aria-label="반복"/>{repeatText(event.repeat, event.startDate)}</small>}
           {event.pending && <BerryPending onConfirm={() => call(`calendar/${event.id}/confirm`, {body: {}}).then(load)}/>}</div>
         {!event.readOnly && <div className="wsp-row-actions"><button type="button" className="icon-button" onClick={() => edit(event)} aria-label="고치기"><Pencil size={15}/></button><button type="button" className="icon-button" onClick={() => void remove(event)} aria-label="지우기"><Trash2 size={15}/></button></div>}
       </li>)}</ul>}
@@ -120,10 +128,19 @@ export function CalendarTab() {
         <label>제목<input value={draft.title} maxLength={120} onChange={e => setDraft({...draft, title: e.target.value})} autoFocus/></label><VoiceButton value={draft.title} onChange={title => setDraft({...draft, title: title.slice(0, 120)})}/>
         <label>종류<select value={draft.kind} onChange={e => setDraft({...draft, kind: e.target.value as CalendarKind})}>{CALENDAR_KINDS.map(kind => <option key={kind} value={kind}>{CALENDAR_KIND_LABELS[kind]}</option>)}</select></label>
         <label className="wsp-check"><input type="checkbox" checked={draft.allDay} onChange={e => setDraft({...draft, allDay: e.target.checked})}/>하루 종일</label>
-        <div className="wsp-pair"><label>시작<input type="date" value={draft.startDate} onChange={e => setDraft({...draft, startDate: e.target.value, endDate: e.target.value > draft.endDate ? e.target.value : draft.endDate})}/></label>{!draft.allDay && <label>시각<input type="time" value={draft.startTime} onChange={e => setDraft({...draft, startTime: e.target.value})}/></label>}</div>
+        <div className="wsp-pair"><label>시작<input type="date" value={draft.startDate} onChange={e => moveStart(e.target.value)}/></label>{!draft.allDay && <label>시각<input type="time" value={draft.startTime} onChange={e => setDraft({...draft, startTime: e.target.value})}/></label>}</div>
         <div className="wsp-pair"><label>끝<input type="date" value={draft.endDate} min={draft.startDate} onChange={e => setDraft({...draft, endDate: e.target.value})}/></label>{!draft.allDay && <label>시각<input type="time" value={draft.endTime} onChange={e => setDraft({...draft, endTime: e.target.value})}/></label>}</div>
+        {draft.scope !== 'this' && <RepeatFields date={draft.startDate} value={draft.repeat} onChange={repeat => setDraft({...draft, repeat})}/>}
+        {draft.scope && <fieldset className="wsp-scope"><legend>어디까지 바꿀까요?</legend>{REPEAT_SCOPES.map(scope => <label key={scope} className="wsp-check"><input type="radio" name="repeat-scope" checked={draft.scope === scope} onChange={() => setDraft({...draft, scope})}/>{REPEAT_SCOPE_LABELS[scope]}</label>)}</fieldset>}
       </div>
+      {error && <p className="wsp-error" role="alert">{error}</p>}
       <div className="wsp-actions"><button type="button" className="button primary" disabled={busy || !draft.title.trim()} onClick={() => void save()}>{busy && <LoaderCircle className="spin" size={16}/>}저장</button></div>
+    </div></div>}
+    {removing && <div className="wsp-dialog" role="dialog" aria-modal="true" aria-label="반복 일정 지우기"><div className="wsp-dialog-card">
+      <div className="wsp-row"><h3>반복 일정 지우기</h3><button type="button" className="icon-button" onClick={() => setRemoving(null)} aria-label="닫기"><X size={18}/></button></div>
+      <p className="wsp-muted">“{removing.title}” · {repeatText(removing.repeat!, removing.startDate)}</p>
+      {error && <p className="wsp-error" role="alert">{error}</p>}
+      <div className="wsp-remove">{REPEAT_SCOPES.map(scope => <button key={scope} type="button" className="button soft" disabled={busy} onClick={() => void remove(removing, scope)}>{scope === 'this' ? `이 날만 (${shortDate(removing.startDate)})` : scope === 'all' ? '지난 날까지 전체' : REPEAT_SCOPE_LABELS[scope]}</button>)}</div>
     </div></div>}
     {importing && <ImportDialog onClose={() => setImporting(false)} onDone={() => void load()}/>}
   </section>;

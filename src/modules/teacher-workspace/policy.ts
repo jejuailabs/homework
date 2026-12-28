@@ -1,7 +1,8 @@
 import {createHash} from 'node:crypto';
 import {WORKSPACE_FILE_BYTES, WORKSPACE_FILE_TYPES, WorkspaceError, addDays, daysBetween, isoDate, seoulDate, seoulMidnight} from './shared';
+import {MAX_REPEAT_DAYS, MAX_SKIPS, NO_END, firstDay, repeatInput, ruleFromIcs, shiftTimes} from './repeat';
 import type {DayPatch} from './timetable-view';
-import {CALENDAR_KINDS, CALENDAR_KIND_LABELS, FOLDER_KINDS, ITEM_TYPES, type CalendarEvent, type CalendarKind, type ChecklistItem, type FolderKind, type ItemType, type LessonEntry, type Sensitivity, type TimetableSlot, type WorkItemSummary, type WorkspaceEventType, type WorkspaceSource, type WorkspaceStudentRef} from './types';
+import {CALENDAR_KINDS, CALENDAR_KIND_LABELS, FOLDER_KINDS, ITEM_TYPES, type CalendarEvent, type CalendarKind, type ChecklistItem, type FolderKind, type ItemType, type LessonEntry, type RepeatRule, type Sensitivity, type TimetableSlot, type WorkItemSummary, type WorkspaceEventType, type WorkspaceSource, type WorkspaceStudentRef} from './types';
 
 export const MAX_TITLE = 120, MAX_FOLDER_NAME = 80, MAX_ITEM_BODY = 8000, MAX_LESSON_NOTE = 500, MAX_SUBJECT = 40, MAX_UNIT = 80;
 export const MAX_IMPORT = 500, MAX_EVENT_DAYS = 92, MAX_RANGE_DAYS = 400, MAX_LESSON_ENTRIES = 12, MAX_TAGS = 10, MAX_TAG = 20;
@@ -78,7 +79,9 @@ const oneLine = (value: unknown, label: string, max: number, optional = false) =
 const optionalId = (value: unknown, label: string) => value === undefined || value === null || value === '' ? null : safeId(value, label);
 
 // ---- Calendar ----
-export type CalendarInput = {title: string; start: string; end: string; allDay: boolean; kind: CalendarKind; classId: string | null};
+export type CalendarInput = {title: string; start: string; end: string; allDay: boolean; kind: CalendarKind; classId: string | null;
+  /** Repeating events only. `repeatUntil` is the last date as text, always set, so the ones still running can be queried. */
+  repeat?: RepeatRule; repeatUntil?: string; skip?: string[]};
 /** All-day events are stored from Seoul midnight to the Seoul midnight after the last day (exclusive). */
 export function calendarInput(value: Record<string, unknown>): CalendarInput {
   const title = oneLine(value.title, '일정 제목', MAX_TITLE);
@@ -97,7 +100,17 @@ export function calendarInput(value: Record<string, unknown>): CalendarInput {
     if (endMs < startMs) throw new WorkspaceError('끝 시각이 시작보다 앞서 있어요.');
   }
   if (endMs - startMs > MAX_EVENT_DAYS * DAY) throw new WorkspaceError(`일정 하나는 ${MAX_EVENT_DAYS}일까지 이어질 수 있어요.`);
-  return {title, start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString(), allDay, kind: kind as CalendarKind, classId: optionalId(value.classId, '학급')};
+  const event: CalendarInput = {title, start: new Date(startMs).toISOString(), end: new Date(endMs).toISOString(), allDay, kind: kind as CalendarKind, classId: optionalId(value.classId, '학급')};
+  return withRepeat(event, repeatInput(value.repeat, seoulDate(startMs)));
+}
+export function withRepeat({title, start, end, allDay, kind, classId}: CalendarInput, repeat: RepeatRule | null): CalendarInput {
+  const event: CalendarInput = {title, start, end, allDay, kind, classId}, startDate = seoulDate(start);
+  if (!repeat) return event;
+  if (Date.parse(end) - Date.parse(start) > MAX_REPEAT_DAYS * DAY) throw new WorkspaceError(`반복 일정은 한 번에 ${MAX_REPEAT_DAYS}일까지 이어질 수 있어요.`);
+  // The first day must be one the rule names: "매주 화" written on a Thursday begins the next Tuesday.
+  const first = firstDay(repeat, startDate);
+  if (!first) throw new WorkspaceError('끝나는 날까지 반복되는 날이 없어요.');
+  return {...event, ...shiftTimes(event, daysBetween(startDate, first)), repeat, repeatUntil: repeat.until ?? NO_END};
 }
 /** Query window for events overlapping [from, to]: starts are fetched from MAX_EVENT_DAYS earlier, then filtered. */
 export function calendarWindow(from: string, to: string) {
@@ -330,7 +343,7 @@ export function ledger(data: {storageBytes?: unknown; reservedBytes?: unknown} |
 }
 
 // ---- Calendar import: ICS (RFC 5545 subset) and CSV (제목,시작,끝,종류) ----
-export type ImportRow = {title: string; start: string; end: string; allDay: boolean; kind?: string; uid?: string; line: number};
+export type ImportRow = {title: string; start: string; end: string; allDay: boolean; kind?: string; uid?: string; repeat?: RepeatRule; skip?: string[]; /** An ICS override: the day of the series it stands in for. */ replaces?: string; line: number};
 const unescapeIcs = (value: string) => value.replace(/\\([\\;,nN])/g, (_, c: string) => c === 'n' || c === 'N' ? '\n' : c);
 const WINDOWS_ZONES: Record<string, string> = {'Korea Standard Time': 'Asia/Seoul', 'Tokyo Standard Time': 'Asia/Tokyo', 'China Standard Time': 'Asia/Shanghai', 'UTC': 'UTC'};
 /** Wall-clock time in an IANA zone → UTC milliseconds. Unknown zones fall back to Seoul. */
@@ -368,9 +381,11 @@ function icsDuration(value: string): number | null {
 export function parseIcs(text: string): {rows: ImportRow[]; errors: {line: number; message: string}[]; warnings: string[]} {
   const lines = text.replace(/^﻿/, '').replace(/\r\n/g, '\n').replace(/\n[ \t]/g, '').split('\n');
   const rows: ImportRow[] = [], errors: {line: number; message: string}[] = [], warnings = new Set<string>();
-  let current: Record<string, {value: string; params: Record<string, string>}> | null = null, startLine = 0, depth = 0;
+  let current: Record<string, {value: string; params: Record<string, string>}> | null = null, startLine = 0, depth = 0, except: {value: string; params: Record<string, string>}[] = [], unread = 0;
+  // Days taken out of a series, by the series' UID: moved or cancelled on their own.
+  const taken = new Map<string, string[]>();
   lines.forEach((line, index) => {
-    if (/^BEGIN:VEVENT$/i.test(line)) {current = {}; startLine = index + 1; depth = 0; return;}
+    if (/^BEGIN:VEVENT$/i.test(line)) {current = {}; except = []; startLine = index + 1; depth = 0; return;}
     if (!current) return;
     if (/^BEGIN:/i.test(line)) {depth++; return;}
     if (/^END:/i.test(line) && depth > 0) {depth--; return;}
@@ -378,9 +393,11 @@ export function parseIcs(text: string): {rows: ImportRow[]; errors: {line: numbe
     if (/^END:VEVENT$/i.test(line)) {
       const event: Record<string, {value: string; params: Record<string, string>}> = current;
       current = null;
-      if (event.STATUS?.value.toUpperCase() === 'CANCELLED') return;
-      if (event.RRULE) warnings.add('반복 일정은 첫 번째 일정만 가져왔어요.');
       try {
+        const dayOf = (item: {value: string; params: Record<string, string>}) => {const at = icsValue(item.value, item.params); return at.dateOnly ? at.value : seoulDate(at.value);};
+        const uid = event.UID?.value.slice(0, 300), replaces = event['RECURRENCE-ID'] && dayOf(event['RECURRENCE-ID']);
+        if (uid && replaces) taken.set(uid, [...taken.get(uid) ?? [], replaces]);
+        if (event.STATUS?.value.toUpperCase() === 'CANCELLED') return;
         if (!event.DTSTART) throw new WorkspaceError('시작 시각이 없어요.');
         const start = icsValue(event.DTSTART.value, event.DTSTART.params);
         let end = start;
@@ -394,7 +411,11 @@ export function parseIcs(text: string): {rows: ImportRow[]; errors: {line: numbe
         const allDay = start.dateOnly;
         const endValue = allDay ? (end.dateOnly ? addDays(end.value, -1) : start.value) : end.dateOnly ? start.value : end.value;
         const title = unescapeIcs(event.SUMMARY?.value ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE) || '(제목 없음)';
-        rows.push({title, start: start.value, end: allDay && endValue < start.value ? start.value : endValue, allDay, uid: event.UID?.value.slice(0, 300), line: startLine});
+        // Weekday rules are written in the event's own zone; only Seoul times (or UTC landing on a named day) can be read as ours.
+        const local = allDay || /Z$/.test(event.DTSTART.value) || [undefined, 'Asia/Seoul', 'Korea Standard Time'].includes(event.DTSTART.params.TZID);
+        const repeat = event.RRULE && !replaces && local ? ruleFromIcs(event.RRULE.value, start.value, allDay) : null;
+        if (event.RRULE && !replaces && !repeat) unread++;
+        rows.push({title, start: start.value, end: allDay && endValue < start.value ? start.value : endValue, allDay, uid, ...(repeat ? {repeat, skip: except.flatMap(item => item.value.split(',').map(value => dayOf({value, params: item.params})))} : {}), ...(replaces ? {replaces} : {}), line: startLine});
       } catch (error) {errors.push({line: startLine, message: error instanceof WorkspaceError ? `일정을 읽지 못했어요 (${error.message}).` : '일정을 읽지 못했어요.'});}
       return;
     }
@@ -403,8 +424,11 @@ export function parseIcs(text: string): {rows: ImportRow[]; errors: {line: numbe
     const params: Record<string, string> = {};
     for (const param of match[2].matchAll(/;([^=;]+)=("([^"]*)"|[^:;]*)/g)) params[param[1].toUpperCase()] = param[3] ?? param[2];
     const name = match[1].toUpperCase();
-    if (!(name in current)) current[name] = {value: match[3].trim(), params};
+    if (name === 'EXDATE') except.push({value: match[3].trim(), params});
+    else if (!(name in current)) current[name] = {value: match[3].trim(), params};
   });
+  for (const row of rows) if (row.repeat) row.skip = [...new Set([...row.skip ?? [], ...taken.get(row.uid ?? '') ?? []])].sort();
+  if (unread) warnings.add(`반복 방식을 읽지 못한 일정 ${unread}건은 첫 번째만 가져와요.`);
   return {rows, errors, warnings: [...warnings]};
 }
 /** RFC 4180 CSV with quoted fields; a BOM and CRLF are tolerated. */
@@ -454,8 +478,9 @@ export function importPreview(format: unknown, text: unknown, defaultKind: Calen
   const events: ImportedEvent[] = [], errors = [...parsed.errors];
   for (const row of parsed.rows) {
     try {
-      const value = calendarInput({title: row.title, start: row.start, end: row.end || undefined, allDay: row.allDay, kind: row.kind ?? defaultKind});
-      const key = row.uid ? `ics:${row.uid}` : `row:${value.title}|${value.start}|${value.end}`;
+      const fields = {title: row.title, start: row.start, end: row.end || undefined, allDay: row.allDay, kind: row.kind ?? defaultKind};
+      const value: CalendarInput = row.repeat ? {...calendarInput({...fields, repeat: row.repeat}), skip: row.skip!.slice(0, MAX_SKIPS)} : calendarInput(fields);
+      const key = row.uid ? `ics:${row.uid}${row.replaces ? `|${row.replaces}` : ''}` : `row:${value.title}|${value.start}|${value.end}`;
       events.push({...value, importId: `imp_${sha256Hex(key).slice(0, 28)}`});
     } catch (error) {errors.push({line: row.line, message: error instanceof WorkspaceError ? error.message : '읽지 못했어요.'});}
   }

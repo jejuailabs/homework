@@ -119,7 +119,21 @@ assert.deepEqual(parsedIcs.rows.map(row => [row.title, row.start, row.end, row.a
   ['교직원 회의', '2026-11-05T06:00:00.000Z', '2026-11-05T07:00:00.000Z', false],
   ['UTC', '2026-11-05T00:00:00.000Z', '2026-11-05T01:30:00.000Z', false],
 ], 'folded lines, escapes, exclusive all-day ends, TZID, DURATION; cancelled skipped; alarms ignored');
-assert.deepEqual(parsedIcs.warnings, ['반복 일정은 첫 번째 일정만 가져왔어요.']);
+assert.deepEqual(parsedIcs.warnings, []);
+assert.deepEqual(parsedIcs.rows[1].repeat, {unit: 'week', every: 1, days: [4], until: null}, '반복은 규칙째로 가져온다');
+// A series with one day moved, one cancelled and one left out: the moved one is an event of its own.
+const event = (...lines: string[]) => ['BEGIN:VEVENT', 'UID:s', 'SUMMARY:협의', ...lines, 'END:VEVENT'];
+const seriesIcs = importPreview('ics', [...event('DTSTART;TZID=Asia/Seoul:20261201T150000', 'RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=5', 'EXDATE;TZID=Asia/Seoul:20261208T150000'),
+  ...event('RECURRENCE-ID;TZID=Asia/Seoul:20261215T150000', 'DTSTART;TZID=Asia/Seoul:20261216T150000'), ...event('RECURRENCE-ID;TZID=Asia/Seoul:20261222T150000', 'STATUS:CANCELLED')].join('\n'));
+assert.equal(seriesIcs.events.length, 2);
+assert.deepEqual([seriesIcs.events[0].repeat?.until, seriesIcs.events[0].skip, seriesIcs.events[1].repeat], ['2026-12-29', ['2026-12-08', '2026-12-15', '2026-12-22'], undefined]);
+assert.match(parseIcs(event('DTSTART:20261201T060000Z', 'RRULE:FREQ=HOURLY').join('\n')).warnings[0], /1건은 첫 번째만/);
+// Repeating input: the first day is one the rule names, and the length is bounded.
+const weekly = calendarInput({title: '협의', start: '2026-12-24 15:00', end: '2026-12-24 16:00', repeat: {unit: 'week', days: [2]}});
+assert.deepEqual([weekly.start, weekly.end, weekly.repeatUntil], ['2026-12-29T06:00:00.000Z', '2026-12-29T07:00:00.000Z', '9999-12-31']);
+assert.throws(() => calendarInput({title: 'x', start: '2026-12-24', end: '2027-01-05', repeat: {unit: 'week'}}), /7일까지/);
+assert.throws(() => calendarInput({title: 'x', start: '2026-12-24', repeat: {unit: 'week', days: [2], until: '2026-12-25'}}), /반복되는 날이 없/);
+assert.equal('repeat' in calendarInput({title: 'x', start: '2026-12-24'}), false);
 assert.equal(parsedIcs.errors.length, 1, 'a malformed event is reported, not fatal');
 assert.equal(zonedToUtc([2026, 7, 1, 9, 0, 0], 'America/New_York'), Date.parse('2026-07-01T13:00:00Z'), 'daylight saving zones convert');
 assert.equal(zonedToUtc([2026, 11, 5, 9, 0, 0], 'Korea Standard Time'), Date.parse('2026-11-05T00:00:00Z'), 'Outlook zone names');
