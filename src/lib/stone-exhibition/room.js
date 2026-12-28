@@ -1,12 +1,6 @@
 import {createParts} from './parts.js';
+import {stoneSlots} from './layout.js';
 
-/** Frames per room besides the main slide: 6 + 6 + 6 + 6 along the four walls, one row at eye level. */
-export const STONE_PAGE_SIZE = 24;
-
-// Clear plaster between the basalt piers, as [wall, from, to, frames] in the wall's own left-to-right metres.
-// Walls run clockwise from the one facing the visitor; wall 2 also holds the way out.
-const RUNS=[[0,-2.26,-.08,2],[0,.86,5.80,4],[1,-3.96,-.06,3],[1,.64,4.04,3],[2,-5.54,-.10,4],[2,2.70,5.80,2],[3,-3.96,-.06,3],[3,.64,4.04,3]];
-const EYE=1.80,FRAME_W=1.16,FRAME_H=1.24;
 
 function stoneButtress(c,side,x,width,depth) {
   const {T,texture}=c;
@@ -117,12 +111,8 @@ export function buildRoom(C) {
   }
   const hero=(map,info)=>hang(sides[0],-3.90,1.90,2.96,1.66,map,info,0);
   if(C.art.length)targets.push(hero(C.artTex(0),C.art[0]));
-  let index=1;
-  for(const [wall,from,to,count] of RUNS){
-    const cell=(to-from)/count;
-    for(let i=0;i<count&&index<C.art.length;i++,index++)
-      targets.push(hang(sides[wall],from+cell*(i+.5),EYE,Math.min(FRAME_W,cell-.13),FRAME_H,C.artTex(index),C.art[index],index));
-  }
+  stoneSlots(Math.max(0,C.art.length-1)).forEach(({wall,x,y,maxWidth,maxHeight},i)=>
+    targets.push(hang(sides[wall],x,y,maxWidth,maxHeight,C.artTex(i+1),C.art[i+1],i+1)));
   // The way out: an oak door between the piers of the wall behind the visitor.
   const door=new T.Group();door.position.set(1.66,0,.02);sides[2].add(door);
   box(door,0,1.26,.025,1.62,2.53,.105,new T.MeshStandardMaterial({map:texture('oak'),roughness:.72,color:'#b9a387'}));

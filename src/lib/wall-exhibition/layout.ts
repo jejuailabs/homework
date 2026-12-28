@@ -1,5 +1,5 @@
 /** Hangs works on one wall: every work whole, all frames the same height, as large as the wall allows. */
-export const WALL_CAPACITY = 25;
+export const WALL_CAPACITY = 30;
 
 /** Parts of a hung work, as a share of its frame height. */
 export const FRAME_EDGE = .1, LAMP_SPACE = .15, NAME_SPACE = .18, GAP_X = .14, GAP_Y = .05;

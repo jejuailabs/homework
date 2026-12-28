@@ -11,6 +11,7 @@ await import('../../modules/region-quest/tests/run-tests.mjs');
 await import('./run-developer-mailbox-tests.mjs');
 await import('../gallery-image.test.mjs');
 await import('../stone-entrance.test.mjs');
+await import('../stone-exhibition/layout.test.mjs');
 await import('../stone-hall/layout.test.mjs');
 await import(moduleUrl(compile('../exhibition-halls.test.ts').replace("'./exhibition-halls'", JSON.stringify(moduleUrl(compile('../exhibition-halls.ts'))))));
 const hallKindsUrl = moduleUrl(compile('../exhibition-halls.ts')), hallTagsUrl = moduleUrl(compile('../exhibition-tags.ts').replace("'./exhibition-halls'", JSON.stringify(hallKindsUrl)));

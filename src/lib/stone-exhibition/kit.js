@@ -1,7 +1,8 @@
 import {loadGalleryImage} from '../gallery-image.js';
 import {buildExterior} from './exterior.js';
 import {loadLetterFont} from './lettering.js';
-import {buildRoom, STONE_PAGE_SIZE} from './room.js';
+import {STONE_PAGE_SIZE} from './layout.js';
+import {buildRoom} from './room.js';
 
 // Repeating photographs become power-of-two squares, the size every graphics driver builds distant copies of reliably.
 const TILED = new Set(['oak', 'floor', 'basalt']);

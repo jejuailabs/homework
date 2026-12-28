@@ -1,6 +1,6 @@
 import storage from '@/data/wall-exhibition-storage.json';
 
-/** 한 벽 전시실: rooms of 돌담 너머 미술관 where up to 25 works hang on one lit wall, with nothing to walk. */
+/** 한 벽 전시실: rooms of 돌담 너머 미술관 where up to 30 works hang on one lit wall, with nothing to walk. */
 export const WALL_THEMES = ['wall-classic', 'wall-white', 'wall-hanok', 'wall-dark'] as const;
 export type WallTheme = typeof WALL_THEMES[number];
 export const isWallTheme = (value: unknown): value is WallTheme => WALL_THEMES.includes(value as WallTheme);
