@@ -13,7 +13,7 @@ import {HISTORY_LIMIT, HISTORY_MESSAGES, pastConversations, pastTurns, todayConv
 import {BERRY_DEFAULT_MODEL, meterBerryStream, type BerryTurnResult} from './usage-meter';
 import {attachmentTexts, attachmentsAvailable} from '@/modules/attachments/server';
 import {accountStatus, cancelDeletion, deleteAccount, handleAccountAdmin, reportAnswer} from '@/modules/berry-account/server';
-import {BERRY_ATTACHMENT_NOTE, BERRY_INLINE_CHARS, attachmentMarker, inlineForBerry} from '@/modules/attachments/policy';
+import {BERRY_ATTACHMENT_NOTE, BERRY_INLINE_CHARS, TOO_LONG_WITH_FILES, berryMessage, inlineForBerry} from '@/modules/attachments/policy';
 
 /**
  * Same-origin proxy from the teacher's browser to the Berry brain. The session cookie stays on ourclass; the brain sees
@@ -118,7 +118,8 @@ export async function handleBerry(request: Request, segments: string[]) {
       const attached = Array.isArray(data.attachments) && data.attachments.length && attachmentsAvailable() ? await attachmentTexts(ctx.uid, data.attachments) : [];
       if ((!typed && !attached.length) || typed.length > 4000) throw new ApiError(400, '메시지를 확인해 주세요.');
       // The marker stays in the conversation so a later turn can still name the file and read it again.
-      const text = attached.length ? `${(typed || '붙인 파일을 봐 줘.').slice(0, 3600)}\n${attachmentMarker(attached)}`.slice(0, 4000) : typed;
+      const text = berryMessage(typed, attached);
+      if (text === null) throw new ApiError(400, TOO_LONG_WITH_FILES, 'TEXT_TOO_LONG');
       const given = (data.context ?? {}) as {route?: unknown; greeting?: unknown};
       const route = typeof given.route === 'string' ? given.route.slice(0, 200) : undefined;
       // The panel's first hello of the day, so Berry can pick up a reply to it; a short written line, never teacher data.

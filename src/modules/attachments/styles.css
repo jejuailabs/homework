@@ -6,6 +6,10 @@
 .att-chip>button:hover{background:var(--border)}
 .att-chip.is-read{border-color:var(--accent)}
 .att-chip.is-failed{border-color:#d9534f;color:#b3261e}.att-chip.is-failed>small{color:#b3261e}
+.att-chips.is-many{max-height:104px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+.att-sum{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:6px;font-size:12px}
+.att-sum>span{color:var(--muted)}.att-sum>button{margin-left:auto;min-height:28px;padding:2px 8px;border:0;background:none;color:var(--muted);font:inherit;text-decoration:underline;cursor:pointer}
+.att-sum>progress{flex:1 0 100%;width:100%;height:4px;accent-color:var(--accent)}
 .att-button{display:grid;place-items:center;flex:none;width:36px;height:36px;min-height:0;padding:0;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--muted);cursor:pointer}
 .att-button:hover:not(:disabled){color:var(--accent);border-color:var(--accent)}.att-button:disabled{opacity:.5;cursor:default}
 .att-drop{outline:2px dashed var(--accent);outline-offset:-4px}

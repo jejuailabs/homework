@@ -69,10 +69,10 @@ STT implementation reference: [OpenAI file transcription guide](https://develope
 
 `attachments/`는 선생님이 베리 창·시간표·수업 일지에 붙이는 파일을 다루는 모듈이다.
 
-- 올리기: 브라우저가 서명 URL로 Storage(`teacher-attachments/{uid}/{id}`)에 바로 올린다. 파일 본문은 Vercel을 거치지 않는다. 파일당 10MB, 녹음만 30MB, 한 번에 3개.
-- 읽기: `POST /api/attachments/{id}/read`가 파일을 한 번 글로 바꿔 Firestore `teacherAttachments/{uid}/files/{id}`에 남기고 **원본은 바로 지운다**. 엑셀·HWPX·옛 HWP(`hwp.ts`)·글 파일은 서버가 직접 읽고, 사진·PDF는 모델이, 녹음은 받아쓰기가 읽는다. 선생님당 최근 40개만 남긴다.
+- 올리기: 브라우저가 서명 URL로 Storage(`teacher-attachments/{uid}/{id}`)에 바로 올린다. 파일 본문은 Vercel을 거치지 않는다. 파일당 10MB, 녹음은 30MB, 원본만 보관하는 형식은 50MB. 베리 메시지 하나에 30개(`MAX_PER_MESSAGE`), 시간표·수업 일지 정리는 3개(`MAX_PER_DRAFT`). 여러 개를 고르면 브라우저가 4개씩(`UPLOADS_AT_ONCE`) 차례로 올리고 읽는다.
+- 읽기: `POST /api/attachments/{id}/read`가 파일을 한 번 글로 바꿔 Firestore `teacherAttachments/{uid}/files/{id}`에 남긴다. **원본은 지우지 않고 보관한다**(R2 또는 Firebase, `store` 필드). 엑셀·HWPX·옛 HWP(`hwp.ts`)·글 파일은 서버가 직접 읽고, 사진·PDF는 모델이, 녹음은 받아쓰기가 읽는다.
 - 정리: `POST /api/attachments/draft`가 읽은 글이나 직접 쓴 글을 시간표 칸 또는 수업 일지 줄로 만든다. 저장하지 않고 화면의 확인 단계로만 돌려준다.
-- 베리: 대화 요청의 `attachments`(id 목록)를 `berry-panel/server.ts`가 읽은 글로 바꿔 `context.attachments`에 실어 보낸다(두뇌는 파일을 받지 않으며 두뇌 코드는 바뀌지 않았다). 이어 읽기는 `read_attachment`, 목록은 `list_attachments`(업무 공간 메뉴).
+- 베리: 대화 요청의 `attachments`(id 목록)를 `berry-panel/server.ts`가 읽은 글로 바꿔 `context.attachments`에 실어 보낸다(두뇌는 파일을 받지 않는다). 두뇌는 이 목록을 화면 맥락과 따로 읽으며, 요청 본문 20,000자 안에서 짧은 파일이 남긴 몫을 긴 파일이 쓴다. 대화에는 파일마다 `[첨부: 이름 · id]` 표시가 남고 id는 잘리지 않는다. 이어 읽기는 `read_attachment`(한 파일은 쪽 단위, 여러 파일은 `attachment_ids`로 앞부분), 목록은 `list_attachments`(업무 공간 메뉴).
 - 끄기: `ATTACHMENTS_DISABLED=true`. `OPENAI_API_KEY`가 없어도 꺼진다. 모델은 `ATTACH_AI_MODEL`(없으면 `OPENAI_MODEL`), 받아쓰기는 `ATTACH_TRANSCRIBE_MODEL`(기본 `gpt-transcribe`).
 
 ## 나의 독서 책장

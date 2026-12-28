@@ -9,7 +9,7 @@ import {abilityGroups, firstBlank, lackingFor, missingPermissions, type Ability}
 import {useVoiceInput} from './voice';
 import {pickGreeting, remember, seoul, type Greeting, type GreetingHistory} from './greetings';
 import {AttachButton, AttachChips, useAttachments} from '@/modules/attachments/client';
-import {ACCEPT_HINT, MAX_PER_MESSAGE, attachmentLink} from '@/modules/attachments/policy';
+import {ACCEPT_HINT, MAX_PER_MESSAGE, TOO_LONG_WITH_FILES, attachmentLink, berryMessage} from '@/modules/attachments/policy';
 import {lockBodyScrollWhen} from '@/lib/body-scroll-lock';
 import './styles.css';
 
@@ -111,6 +111,14 @@ function Preview({card, onDecide}: {card: Card; onDecide: (card: Card, decision:
       <button type="button" className={`button primary${armed ? ' is-armed' : ''}`} disabled={card.state === 'saving'} onClick={approve}>{card.state === 'saving' ? <LoaderCircle className="spin" size={14}/> : danger ? <TriangleAlert size={14}/> : <Check size={14}/>}{armed ? '한 번 더 누르면 실행' : danger ? '실행' : card.tool === 'add_notebook_entry' ? '기록' : comments.length ? '발행' : '저장'}</button>
     </div> : <p className="bp-card-note">{card.state === 'saved' ? (card.note || savedNote || (card.tool.startsWith('create_') ? '열었어요. 학생 화면에 바로 보여요.' : card.tool === 'add_notebook_entry' ? <>교무수첩에 기록했어요. <a href="/teacher/me/notebook">교무수첩</a>에서 고치거나 지울 수 있어요.</> : '저장했어요. 업무 공간에서 "베리 제안"을 확정하면 반영돼요.')) : card.state === 'rejected' ? '저장하지 않았어요.' : card.note}</p>}
   </div>;
+}
+
+/** The files of one sent message. A class set of photos shows its first few and opens on request. */
+const FILES_SHOWN = 4;
+function FileLinks({files}: {files: {id: string; name: string}[]}) {
+  const [all, setAll] = useState(false), shown = all || files.length <= FILES_SHOWN + 1 ? files : files.slice(0, FILES_SHOWN);
+  return <ul className="bp-files">{shown.map(file => <li key={file.id}><a href={attachmentLink(file.id)} title="원본 내려받기"><Paperclip size={11}/>{file.name}</a></li>)}
+    {files.length > FILES_SHOWN + 1 && <li className="bp-files-more"><button type="button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? '접기' : `외 ${files.length - FILES_SHOWN}개 더 보기`}</button></li>}</ul>;
 }
 
 /** "할 수 있는 일": groups of one-tap requests. Blanks go to the input box; complete requests are sent at once. */
@@ -262,6 +270,8 @@ export default function BerryPanel() {
   async function send(override?: string) {
     const message = (override ?? text).trim(), attached = override === undefined ? files.ready : [];
     if ((!message && !attached.length) || busy || (override === undefined && files.busy)) return;
+    // Checked before anything is cleared, so the words and the files stay in the box to be shortened.
+    if (attached.length && berryMessage(message, attached) === null) {setError(TOO_LONG_WITH_FILES); return;}
     if (voice.listening) voice.cancel();
     setBusy(true);
     // A message sent while today's conversation is still loading joins it instead of starting another.
@@ -360,7 +370,7 @@ export default function BerryPanel() {
           {/* The empty answer placeholder stays hidden until text or a card arrives, so Berry never shows an avatar with nothing beside it. */}
           {messages.map((message, index) => !message.text && !message.cards?.length && !message.files?.length && !message.form ? null : <div key={index} className={`bp-msg is-${message.role}`}>
             {message.role === 'assistant' && <img className="bp-avatar" src="/berry/raspberry-64.webp" alt="" width="26" height="26"/>}
-            {message.files && <ul className="bp-files">{message.files.map(file => <li key={file.id}><a href={attachmentLink(file.id)} title="원본 내려받기"><Paperclip size={11}/>{file.name}</a></li>)}</ul>}
+            {message.files && <FileLinks files={message.files}/>}
             {message.text && (() => {const view = withBanners(message.text); return <><p><Bold text={view.text}/></p><Banners links={view.links}/></>;})()}
             {message.cards?.map(card => <Preview key={card.inbox_id} card={card} onDecide={(c, d) => void decide(c, d)}/>)}
             {message.form && <BerryFormCard form={message.form} disabled={busy} sent={message.formSent} onSubmit={answer => {setMessages(old => old.map((m, i) => i === index ? {...m, formSent: true} : m)); void send(answer);}}/>}
@@ -389,7 +399,7 @@ export default function BerryPanel() {
           <div className="bp-messages" key={opened.talk.id}>
             {!opened.turns ? <p className="bp-activity" role="status"><LoaderCircle className="spin" size={14}/>불러오는 중…</p> : !opened.turns.length ? <p className="bp-muted">남아 있는 말이 없어요.</p> : opened.turns.map((turn, index) => <div key={index} className={`bp-msg is-${turn.role}`}>
               {turn.role === 'assistant' && <img className="bp-avatar" src="/berry/raspberry-64.webp" alt="" width="26" height="26"/>}
-              {turn.files && <ul className="bp-files">{turn.files.map(file => <li key={file.id}><a href={attachmentLink(file.id)} title="원본 내려받기"><Paperclip size={11}/>{file.name}</a></li>)}</ul>}
+              {turn.files && <FileLinks files={turn.files}/>}
               {turn.text && (() => {const view = withBanners(turn.text); return <><p><Bold text={view.text}/></p><Banners links={view.links}/></>;})()}
             </div>)}
           </div>
