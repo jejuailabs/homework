@@ -8,8 +8,6 @@ import {photoTakenDate} from '@/lib/photo-taken-date';
 import {hasDuplicateArtworkStudents, matchArtworkStudent} from '@/lib/artwork-student-matching';
 import type {ExhibitionStudent, ExhibitionStorageUsage} from '@/lib/exhibition-types';
 import '@/styles/exhibition-sharing.css';
-/** A whole class at once. Photos go up one after another, and each is tidied on the server after it has arrived. */
-const BATCH = 30;
 type Photo = {id: string; file: File; preview: string; title: string; artistName: string; artworkDate: string; description: string; studentId: string; touched: boolean; reading: boolean; takenDate?: string | null; audio?: File; audioPreview?: string};
 /** Sound files that play with an artwork. Browsers label some files differently, so the name decides as a fallback. */
 const AUDIO_TYPES: Record<string, string> = {mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg'};
@@ -24,6 +22,8 @@ async function previewForReading(photo: Photo): Promise<string> {
   const context = canvas.getContext('2d');if(!context)throw new Error();context.fillStyle = '#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
   const imageUrl = canvas.toDataURL('image/jpeg', .6);if(imageUrl.length > 160000)throw new Error();return imageUrl;
 }
+/** Photos per batch: a whole class at once. */
+const MAX_PHOTOS = 30;
 export default function ExhibitionUploadDialog({teacher, exhibitionId, students, linkedStudentIds = [], voiceEnabled = false, storageUsage, studentName = '', replacing, onClose, onSaved, DialogComponent: Dialog, StorageUsageComponent}: {teacher: boolean; replacing?: {title: string; description: string}; linkedStudentIds?: string[]; voiceEnabled?: boolean; exhibitionId: string; students: ExhibitionStudent[]; studentName?: string; storageUsage?: ExhibitionStorageUsage; StorageUsageComponent?: ComponentType<{usage:ExhibitionStorageUsage}>; onClose: () => void; onSaved: () => Promise<void>; DialogComponent: ComponentType<DialogProps>}) {
   const en = useLocale() === 'en';
   const t = useTranslations('exhibition'), [photos, setPhotos] = useState<Photo[]>([]), [busy, setBusy] = useState(false), [error, setError] = useState(''), [warning, setWarning] = useState(''), [progress, setProgress] = useState(0), [autoRead, setAutoRead] = useState(true), [bulkDate, setBulkDate] = useState(artworkToday());
@@ -42,7 +42,7 @@ export default function ExhibitionUploadDialog({teacher, exhibitionId, students,
     finally {controllers.current.delete(controller);}
   }
   function add(files: FileList | null) {
-    if(!files||busy)return;if(!teacher&&photos.length+files.length>1){setError(t('oneWorkOnly'));return;}if(photos.length+files.length>BATCH){setError(t('uploadLimit'));return;}
+    if(!files||busy)return;if(!teacher&&photos.length+files.length>1){setError(t('oneWorkOnly'));return;}if(photos.length+files.length>MAX_PHOTOS){setError(t('uploadLimit'));return;}
     setError('');const added:Photo[]=[];
     for(const file of Array.from(files)){
       if(!['image/jpeg','image/png','image/webp'].includes(file.type)){setError(t('fileType'));continue;}if(!file.size||file.size>100*1024*1024){setError(t('fileSize'));continue;}
