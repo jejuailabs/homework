@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   AUDIO_BYTES, FILE_BYTES, assertContent, attachmentInput, attachmentMarker, gridsText, inlineForBerry, kindOfName, lessonDraft, sniff, tidy, timetableDraft, r2Access, r2Opened, r2HasRoom, r2QuotaBytes, R2_DEFAULT_QUOTA_GB,
-  BERRY_INLINE_CHARS, BERRY_PAGE_CHARS, BERRY_TEXT_MAX, MAX_PER_MESSAGE, berryMessage, filesWithin, jsonPrefix,
+  BERRY_INLINE_CHARS, BERRY_PAGE_CHARS, BERRY_TEXT_MAX, MAX_PER_MESSAGE, berryMessage, filesWithin, jsonPrefix, STORE_ONLY_NOTE, NOT_READ_NOTE, holdsNoText, keptNote, waitsForReading,
 } from './policy';
 
 // Kinds come from the extension; the size limit depends on the kind (recordings get 30MB, everything else 10MB).
@@ -97,3 +97,15 @@ console.log('attachments policy tests passed');
   assert.equal(r2HasRoom(10, 5, 15), true);
   assert.equal(r2HasRoom(11, 5, 15), false);
 }
+
+// A photo stored without being read can still be read later; a file nobody can read cannot.
+assert.equal(keptNote('image'), NOT_READ_NOTE);
+assert.equal(keptNote('file'), STORE_ONLY_NOTE);
+assert.equal(waitsForReading('image', NOT_READ_NOTE), true);
+assert.equal(waitsForReading('image', STORE_ONLY_NOTE), true, 'photos kept before the new note count too');
+assert.equal(waitsForReading('file', STORE_ONLY_NOTE), false);
+assert.equal(waitsForReading('image', '3월 가정통신문'), false);
+assert.ok(holdsNoText(NOT_READ_NOTE) && holdsNoText(STORE_ONLY_NOTE) && !holdsNoText('글'));
+// The day a photo was taken travels with a photo only, and only as a real day.
+assert.deepEqual(attachmentInput({name: 'a.jpg', size: 10, takenOn: '2026-12-21'}), {name: 'a.jpg', kind: 'image', size: 10, takenOn: '2026-12-21'});
+assert.ok(!('takenOn' in attachmentInput({name: 'a.jpg', size: 10, takenOn: '2026-02-30'})) && !('takenOn' in attachmentInput({name: 'a.pdf', size: 10, takenOn: '2026-12-21'})));

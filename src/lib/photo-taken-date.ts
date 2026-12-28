@@ -51,7 +51,22 @@ function fromTiff(view: DataView, start: number, end: number): string | null {
   return null;
 }
 
+/** iPhone HEIC keeps the same EXIF block somewhere in its opening bytes, behind the word "Exif". */
+export function takenDateFromHeic(buffer: ArrayBuffer): string | null {
+  const view = new DataView(buffer), end = view.byteLength - 14;
+  for (let at = 4; at < end; at++) {
+    if (view.getUint8(at) !== 0x45 || view.getUint32(at) !== 0x45786966 || view.getUint16(at + 4) !== 0) continue;
+    const day = fromTiff(view, at + 6, view.byteLength);
+    if (day) return day;
+  }
+  return null;
+}
+
 /** Browser helper: reads only the first 256 KB of the file. */
 export async function photoTakenDate(file: Blob): Promise<string | null> {
-  try {return takenDateFromBytes(await file.slice(0, 256 * 1024).arrayBuffer());} catch {return null;}
+  try {
+    const head = await file.slice(0, 256 * 1024).arrayBuffer(), brand = new DataView(head);
+    // "ftyp" right after the first box size marks the HEIC family.
+    return head.byteLength > 12 && brand.getUint32(4) === 0x66747970 ? takenDateFromHeic(head) : takenDateFromBytes(head);
+  } catch {return null;}
 }

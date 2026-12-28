@@ -36,6 +36,10 @@ import type {BearerContext, McpTool} from './types';
 import {homeworkExhibitionRoom} from '@/lib/server/homework-sync';
 import type {ExhibitionTheme} from '@/lib/exhibition-types';
 import {DEFAULT_HALL} from '@/lib/exhibition-halls';
+import {ApiError} from '@/lib/server/policy';
+import {attachedPhotos, lastSent} from '@/modules/attachments/server';
+import {handleExhibitionHang, hangPlan} from '@/modules/exhibition-hang/server';
+import {HANG_MAX, HangError, ONE_SPACE, type HangRoom} from '@/modules/exhibition-hang/policy';
 
 /**
  * Berry's manage_* tools: every teacher action a menu offers, said in words. A call only plans: it checks ownership,
@@ -43,7 +47,7 @@ import {DEFAULT_HALL} from '@/lib/exhibition-halls';
  * as the teacher (runAsTeacher), so validation, ownership, idempotency and side effects are exactly the screen's.
  */
 type Data = Record<string, any>;
-type Route = 'api' | 'visibility' | 'exhibitions' | 'boards' | 'quiz' | 'review' | 'playground' | 'points' | 'cards' | 'links' | 'canvases' | 'workspace' | 'notices' | 'rolling-paper';
+type Route = 'api' | 'visibility' | 'exhibitions' | 'boards' | 'quiz' | 'review' | 'playground' | 'points' | 'cards' | 'links' | 'canvases' | 'workspace' | 'notices' | 'rolling-paper' | 'exhibition-hangs';
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 /** chain 'setId': this call needs the set the previous call saved (its id and version go into the body); it is skipped when that call failed. */
 export type ManageCall = {route: Route; segments: string[]; method: Method; body?: unknown; query?: string; label?: string; chain?: 'setId'};
@@ -58,7 +62,7 @@ const ROUTES: Record<Route, (request: Request, segments: string[]) => Promise<Re
   api: (request, segments) => handle(request, segments[0], segments[1], segments[2]),
   visibility: request => handleAssignmentVisibility(request),
   exhibitions: handleExhibitions, boards: handleParticipation, quiz: handlePublicQuiz, review: handleLessonReview, playground: handlePlayground,
-  points: handlePoints, cards: handleCards, links: handleLearningLinks, canvases: handleCanvases, workspace: handleWorkspace, notices: handleClassNotice, 'rolling-paper': handleRollingPaper,
+  points: handlePoints, cards: handleCards, links: handleLearningLinks, canvases: handleCanvases, workspace: handleWorkspace, notices: handleClassNotice, 'rolling-paper': handleRollingPaper, 'exhibition-hangs': handleExhibitionHang,
 };
 const ORIGIN = 'http://berry.internal';
 
@@ -132,7 +136,7 @@ const PLAN_NOTE = '저장하지 않고 확인 카드를 만듭니다. 선생님�
 const noticeKind = {type: 'string', enum: [...NOTICE_KINDS]}, noticeItems = {type: 'array', maxItems: 20, items: {type: 'object', properties: {text: str, kind: noticeKind}, required: ['text'], additionalProperties: false}};
 export const MANAGE_TOOLS: McpTool[] = [
   {name: 'manage_homework', scope: 'classroom:write', description: `숙제 고치기·숨기기·검사. action: edit(숙제 수정 화면과 같은 항목: title·description·due_at("none"이면 마감 없앰)·submission_type(text 글·image 사진·video 동영상·audio 녹음, 제출한 학생이 아직 없을 때만 바뀜)·sync_exhibition·sync_board(전시실·참여보드 자동 연동 켜기/끄기, 글·녹음 숙제는 전시실 연동 불가)·exhibition_id·exhibition_theme(걸 전시실을 고르거나 바꿈). 바꿀 것만 보내면 나머지는 그대로), hide, restore, review(student_numbers의 제출을 status done|revision으로, feedback 선택), review_all(제출하고 검사 안 한 학생 모두 검사 완료, 1명당 보말 지급), draft_comments(제출한 글·사진을 AI가 읽고 학생마다 다른 코멘트 초안을 만들어 카드에 보임. 저장하면 코멘트가 발행되고 검사 완료됨. 기본은 검사 대기 전원, student_numbers로 고름. instruction은 말투·초점 요청으로, 바꾸면 모두 새로 씀. 특정 학생 문장만 고칠 때는 instruction 없이 comments로 보내면 나머지 초안은 그대로). assignment_id는 list_assignments에서 확인. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['edit', 'hide', 'restore', 'review', 'review_all', 'draft_comments']}, assignment_id: str, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 5000}, due_at: {type: 'string', description: 'YYYY-MM-DD HH:mm (Asia/Seoul) 또는 none'}, submission_type: {type: 'string', enum: ['text', 'image', 'video', 'audio']}, sync_exhibition: boolSchema, sync_board: boolSchema, ...roomSchema, student_numbers: nums, status: {type: 'string', enum: ['done', 'revision']}, feedback: {type: 'string', maxLength: 1000}, instruction: {type: 'string', maxLength: INSTRUCTION_MAX}, comments: {type: 'array', maxItems: MAX_STUDENTS, items: {type: 'object', properties: {student_number: {type: 'integer', minimum: 1, maximum: 999}, comment: {type: 'string', maxLength: 1000}}, required: ['student_number', 'comment'], additionalProperties: false}}}, required: ['action', 'assignment_id'], additionalProperties: false}},
-  {name: 'manage_exhibition', scope: 'classroom:write', description: `전시실 설정·작품 관리. action: update(title, description, tags, status draft|open|closed, theme stone(돌담 너머 미술관 3D, 새 전시실 기본)|wall-classic(클래식)|wall-white(화이트)|wall-hanok(한옥)|wall-dark(다크): 돌담관에서 걷지 않고 한 벽에 30점까지 보는 전시실|cozy(아늑한)|forest(숲)|sky(하늘)|ocean(바다)|earth(우주·지구 궤도 3D)|moon(우주·달 분화구 3D)|saturn(우주·토성 고리 3D)|coral(바다·산호 아치 3D)|kelp(바다·켈프 회랑 3D)|abyss(바다·심해 블루아이 3D)|lagoon(바다·화이트 라군 3D), comments, student_uploads, qr_public, docent, docent_public_audio, guestbook, artbook 중 바꿀 것만), edit_artwork(artwork_id와 artwork_title·artwork_description·artwork_date·artwork_status approved|revision·feedback), set_dates(date, artwork_ids 비우면 전체), delete(위험). 전시실의 "배경"은 theme입니다. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['update', 'edit_artwork', 'set_dates', 'delete']}, exhibition_id: str, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 2000}, tags: {type: 'array', items: {type: 'string', maxLength: 20}, maxItems: 10}, status: {type: 'string', enum: ['draft', 'open', 'closed']}, theme: {type: 'string', enum: ['stone', 'wall-classic', 'wall-white', 'wall-hanok', 'wall-dark', 'cozy', 'forest', 'sky', 'ocean', 'earth', 'moon', 'saturn', 'coral', 'kelp', 'abyss', 'lagoon']}, comments: boolSchema, student_uploads: boolSchema, qr_public: boolSchema, docent: boolSchema, docent_public_audio: boolSchema, guestbook: boolSchema, artbook: boolSchema, artwork_id: str, artwork_title: {type: 'string', maxLength: 120}, artwork_description: {type: 'string', maxLength: 2000}, artwork_date: {type: 'string', description: 'YYYY-MM-DD'}, artwork_status: {type: 'string', enum: ['approved', 'revision']}, feedback: {type: 'string', maxLength: 1000}, date: {type: 'string', description: 'YYYY-MM-DD'}, artwork_ids: {type: 'array', items: str, maxItems: 300}}, required: ['action', 'exhibition_id'], additionalProperties: false}},
+  {name: 'manage_exhibition', scope: 'classroom:write', description: `전시실 설정·작품 관리. action: update(title, description, tags, status draft|open|closed, theme stone(돌담 너머 미술관 3D, 새 전시실 기본)|wall-classic(클래식)|wall-white(화이트)|wall-hanok(한옥)|wall-dark(다크): 돌담관에서 걷지 않고 한 벽에 30점까지 보는 전시실|cozy(아늑한)|forest(숲)|sky(하늘)|ocean(바다)|earth(우주·지구 궤도 3D)|moon(우주·달 분화구 3D)|saturn(우주·토성 고리 3D)|coral(바다·산호 아치 3D)|kelp(바다·켈프 회랑 3D)|abyss(바다·심해 블루아이 3D)|lagoon(바다·화이트 라군 3D), comments, student_uploads, qr_public, docent, docent_public_audio, guestbook, artbook 중 바꿀 것만), edit_artwork(artwork_id와 artwork_title·artwork_description·artwork_date·artwork_status approved|revision·feedback), set_dates(date, artwork_ids 비우면 전체), hang_photos(선생님이 붙인 사진을 전시실에 걸기: exhibition_id는 list_exhibitions의 id, 새 전시실이면 new와 class_id·title·exhibition_theme. attachment_ids를 비우면 방금 붙인 사진 모두. 사진을 읽지 말고 바로 부르고, 붙인 사진이 없으면 대화창에 붙여 달라고 한다. 학생 이름·제목·날짜는 앱이 채우고 선생님이 카드에서 고치니 묻지 않는다), delete(위험). 전시실의 "배경"은 theme입니다. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['update', 'edit_artwork', 'set_dates', 'hang_photos', 'delete']}, exhibition_id: str, class_id: str, exhibition_theme: roomSchema.exhibition_theme, attachment_ids: {type: 'array', items: str, maxItems: HANG_MAX}, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 2000}, tags: {type: 'array', items: {type: 'string', maxLength: 20}, maxItems: 10}, status: {type: 'string', enum: ['draft', 'open', 'closed']}, theme: {type: 'string', enum: ['stone', 'wall-classic', 'wall-white', 'wall-hanok', 'wall-dark', 'cozy', 'forest', 'sky', 'ocean', 'earth', 'moon', 'saturn', 'coral', 'kelp', 'abyss', 'lagoon']}, comments: boolSchema, student_uploads: boolSchema, qr_public: boolSchema, docent: boolSchema, docent_public_audio: boolSchema, guestbook: boolSchema, artbook: boolSchema, artwork_id: str, artwork_title: {type: 'string', maxLength: 120}, artwork_description: {type: 'string', maxLength: 2000}, artwork_date: {type: 'string', description: 'YYYY-MM-DD'}, artwork_status: {type: 'string', enum: ['approved', 'revision']}, feedback: {type: 'string', maxLength: 1000}, date: {type: 'string', description: 'YYYY-MM-DD'}, artwork_ids: {type: 'array', items: str, maxItems: 300}}, required: ['action', 'exhibition_id'], additionalProperties: false}},
   {name: 'manage_board', scope: 'classroom:write', description: `참여보드 설정·글 관리. action: update(title, description, layout wall|columns|grid|table|freeform|rows|timeline|stream|map, theme peach|mint|lavender|sky|lemon|rose, status open|frozen(잠금), sort manual|newest|oldest, comments, reactions, moderation(승인제), anonymous, public_view, visitor_comments 중 바꿀 것만), post(선생님 글: post_title·text·link), hide_post·show_post·pin_post·unpin_post·delete_post(post_id), share_link, rotate_link(위험), archive. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['update', 'post', 'hide_post', 'show_post', 'pin_post', 'unpin_post', 'delete_post', 'share_link', 'rotate_link', 'archive']}, board_id: str, title: {type: 'string', maxLength: 120}, description: {type: 'string', maxLength: 2000}, layout: {type: 'string', enum: ['wall', 'columns', 'grid', 'table', 'freeform', 'rows', 'timeline', 'stream', 'map']}, theme: {type: 'string', enum: ['peach', 'mint', 'lavender', 'sky', 'lemon', 'rose']}, status: {type: 'string', enum: ['open', 'frozen']}, sort: {type: 'string', enum: ['manual', 'newest', 'oldest']}, comments: boolSchema, reactions: boolSchema, moderation: boolSchema, anonymous: boolSchema, public_view: boolSchema, visitor_comments: boolSchema, post_id: str, post_title: {type: 'string', maxLength: 200}, text: {type: 'string', maxLength: 10000}, link: {type: 'string', maxLength: 2000}}, required: ['action', 'board_id'], additionalProperties: false}},
   {name: 'manage_quiz', scope: 'classroom:write', description: `매일 퀴즈 범위와 학년. action: set_range(date today|tomorrow 또는 YYYY-MM-DD, english_from·english_to 영어 단계 0~11, math_stage 수학 단계 0~11), clear_range(date), set_grade(grade 1~6, 위험: 반 전체 퀴즈가 바뀜). ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['set_range', 'clear_range', 'set_grade']}, class_id: str, date: str, english_from: {type: 'integer', minimum: 0, maximum: 11}, english_to: {type: 'integer', minimum: 0, maximum: 11}, math_stage: {type: 'integer', minimum: 0, maximum: 11}, grade: {type: 'integer', minimum: 1, maximum: 6}}, required: ['action', 'class_id'], additionalProperties: false}},
   {name: 'manage_review', scope: 'classroom:write', description: `복습하기 관리. action: hide, show(숨긴 복습 다시 보이기), delete_draft(초안 삭제, 위험), rewards_on, rewards_off(복습 보상). lesson_id는 get_review_status에서 확인. 배포는 publish_review. ${PLAN_NOTE}`, inputSchema: {type: 'object', properties: {action: {type: 'string', enum: ['hide', 'show', 'delete_draft', 'rewards_on', 'rewards_off']}, class_id: str, lesson_id: str}, required: ['action', 'class_id'], additionalProperties: false}},
@@ -258,7 +262,41 @@ async function homeworkComments(id: string, task: Data, submissions: Data[], num
 }
 
 export const THEMES: Record<string, string> = {stone: '돌담 너머 미술관', 'wall-classic': '돌담 · 클래식 한 벽', 'wall-white': '돌담 · 화이트 한 벽', 'wall-hanok': '돌담 · 한옥 한 벽', 'wall-dark': '돌담 · 다크 한 벽', cozy: '아늑한', forest: '숲', sky: '하늘', ocean: '바다', earth: '우주·지구 궤도', moon: '우주·달 분화구', saturn: '우주·토성 고리', coral: '바다·산호 아치', kelp: '바다·켈프 회랑', abyss: '바다·심해 블루아이', lagoon: '바다·화이트 라군'}, ROOM_STATUS: Record<string, string> = {draft: '준비 중', open: '열림', closed: '마감'};
+/**
+ * Photos the teacher gave Berry go up on a wall. The whole batch is worked out now, so saving needs no more questions;
+ * the panel opens the same batch (`hang`) as rows the teacher can correct first. The view carries counts, never pupils.
+ */
+async function hangPhotos(args: Data, ctx: BearerContext): Promise<ManagePlan> {
+  const teacher = await contextForUid(ctx.uid), fresh = args.exhibition_id === 'new';
+  try {
+    const chosen = Array.isArray(args.attachment_ids) && args.attachment_ids.length ? args.attachment_ids.map((value: unknown) => safeId(value, '사진')) : null;
+    const ids = chosen ?? (await attachedPhotos(ctx.uid, await lastSent(ctx.uid))).filter(photo => photo.kind === 'image').map(photo => photo.id);
+    if (!ids.length) throw new BerryError('걸 사진이 없어요. 대화창에 사진을 붙여 달라고 말씀드려 주세요.');
+    const theme = pick(args.exhibition_theme, roomSchema.exhibition_theme.enum as ExhibitionTheme[], 'exhibition_theme');
+    if (theme && !fresh) throw new BerryError('이미 있는 전시실에 걸 때는 exhibition_theme을 빼 주세요.');
+    const room: HangRoom = fresh ? {classId: (await ownedClass(ctx.uid, args.class_id)).id, title: String(args.title ?? '').trim(), ...(theme ? {theme} : {})} : {id: safeId(args.exhibition_id, '전시실')};
+    const plan = await hangPlan(teacher, room, ids), items = plan.items.filter(item => !item.hung), already = plan.items.length - items.length;
+    if (!items.length) throw new BerryError('이 사진은 모두 그 전시실에 이미 걸려 있어요.');
+    const busy = new Set(plan.students.filter(student => student.hasWork).map(student => student.id)), named = items.filter(item => item.studentId).length, beside = items.filter(item => busy.has(item.studentId)).length;
+    const changes = [
+      `학생 이름을 찾은 사진 ${named}장${named < items.length ? `, 못 찾은 사진 ${items.length - named}장(이름 없이 걸려요)` : ''}`,
+      beside ? `이미 작품이 있는 학생 ${beside}명: 있던 작품은 그대로 두고 옆에 걸어요` : '', already ? `이미 걸린 사진 ${already}장은 빼요` : '',
+      plan.room.works + items.length > ONE_SPACE ? `모두 ${plan.room.works + items.length}점이 되어 전시실 공간이 나뉘어 보여요` : '',
+    ].filter(Boolean);
+    const key = `berry_${randomUUID()}`;
+    return {
+      view: {target: `${plan.room.className} · ${plan.room.title}`, action: fresh ? `새 전시실(${THEMES[theme ?? DEFAULT_HALL]})을 열고 사진 걸기` : '사진 걸기', count: items.length, changes, note: plan.room.hidden ? '준비 중인 전시실이라 학생에게는 아직 보이지 않아요.' : STUDENT, hang: {key, room, attachment_ids: items.map(item => item.attachmentId)}},
+      calls: [{route: 'exhibition-hangs', segments: [], method: 'POST', body: {key, room, run: true, items: items.map(({name: _name, hung: _hung, ...item}) => item)}, label: '사진'}],
+      savedNote: `사진 ${items.length}장을 "${plan.room.title}" 전시실에 걸었어요.`,
+    };
+  } catch (error) {
+    if (error instanceof HangError) throw new BerryError(error.message);
+    if (error instanceof ApiError) throw new BerryError(error.message, error.status === 404 ? 404 : 400, error.status === 404 ? 'not_found' : 'invalid_request');
+    throw error;
+  }
+}
 async function exhibition(args: Data, ctx: BearerContext): Promise<ManagePlan> {
+  if (args.action === 'hang_photos') return hangPhotos(args, ctx);
   const id = safeId(args.exhibition_id, '전시실'), room = await owned(`exhibitions/${id}`, ctx.uid, '전시실'), target = `${room.className ?? ''} · ${room.title}`;
   if (args.action === 'update') {
     const body: Data = {}, changes: string[] = [];

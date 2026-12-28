@@ -4,7 +4,7 @@ import {db} from '@/lib/server/admin';
 import {assertOrigin, requireTeacher} from '@/lib/server/auth';
 import {AiError} from '@/lib/server/ai-policy';
 import {ApiError} from '@/lib/server/policy';
-import {MAX_PER_MESSAGE, STORE_ONLY_NOTE} from '@/modules/attachments/policy';
+import {MAX_PER_MESSAGE, holdsNoText} from '@/modules/attachments/policy';
 import {attachmentTexts, attachmentsAvailable, teacherAiText} from '@/modules/attachments/server';
 import {calendarInput} from '@/modules/teacher-workspace/policy';
 import {createCalendarEvent, workspaceOpenFor} from '@/modules/teacher-workspace/server';
@@ -28,7 +28,7 @@ const view = (id: string, data: Stored): OfficialDoc => ({...data, id, deadlines
 
 async function sourceText(uid: string, attachmentId: string) {
   const [file] = await attachmentTexts(uid, [attachmentId], 1);
-  if (!file || !file.text.trim() || file.text === STORE_ONLY_NOTE) throw new ApiError(422, '이 파일은 내용을 글로 읽지 못했어요. PDF·한글(HWP/HWPX)·사진으로 올려 주세요.', 'OFFICIAL_UNREADABLE');
+  if (!file || !file.text.trim() || holdsNoText(file.text)) throw new ApiError(422, '이 파일은 내용을 글로 읽지 못했어요. PDF·한글(HWP/HWPX)·사진으로 올려 주세요.', 'OFFICIAL_UNREADABLE');
   return file;
 }
 async function analyse(uid: string, text: string): Promise<OfficialAnalysis> {

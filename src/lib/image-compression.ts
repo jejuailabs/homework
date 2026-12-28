@@ -62,23 +62,56 @@ async function encodeOnPage(file: File): Promise<Encoded> {
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
   // Applies EXIF rotation so phone photos keep their orientation after the resize.
   const bitmap = await createImageBitmap(file, {imageOrientation: 'from-image'});
+  try {return await encodeDrawn(bitmap, bitmap.width, bitmap.height);} finally {bitmap.close();}
+}
+async function encodeDrawn(source: CanvasImageSource, width: number, height: number): Promise<Encoded> {
+  if (!width || !height || width * height > IMAGE_MAX_SOURCE_PIXELS) return null;
+  const size = targetSize(width, height), canvas = document.createElement('canvas');
+  canvas.width = size.width; canvas.height = size.height;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  // JPEG has no alpha; transparent PNG areas would otherwise turn black.
+  context.fillStyle = '#fff'; context.fillRect(0, 0, size.width, size.height);
+  context.imageSmoothingQuality = 'high'; context.drawImage(source, 0, 0, size.width, size.height);
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', IMAGE_QUALITY));
+  const thumbSize = targetSize(size.width, size.height, THUMBNAIL_EDGE), small = document.createElement('canvas');
+  small.width = thumbSize.width; small.height = thumbSize.height;
+  small.getContext('2d')?.drawImage(canvas, 0, 0, thumbSize.width, thumbSize.height);
+  const thumb = await new Promise<Blob | null>(resolve => small.toBlob(resolve, 'image/jpeg', THUMBNAIL_QUALITY));
+  canvas.width = canvas.height = small.width = small.height = 0;
+  return blob ? {blob, thumb} : null;
+}
+
+/** HEIC is how an iPhone keeps its photos. */
+export const isHeic = (file: {name: string; type: string}) => /\.(heic|heif)$/i.test(file.name) || /^image\/hei[cf]/i.test(file.type);
+// Safari opens HEIC in an <img> even where createImageBitmap refuses it.
+async function encodeFromImage(file: File): Promise<Encoded> {
+  if (typeof document === 'undefined') return null;
+  const url = URL.createObjectURL(file), image = new Image();
   try {
-    if (bitmap.width * bitmap.height > IMAGE_MAX_SOURCE_PIXELS) return null;
-    const size = targetSize(bitmap.width, bitmap.height), canvas = document.createElement('canvas');
-    canvas.width = size.width; canvas.height = size.height;
-    const context = canvas.getContext('2d');
-    if (!context) return null;
-    // JPEG has no alpha; transparent PNG areas would otherwise turn black.
-    context.fillStyle = '#fff'; context.fillRect(0, 0, size.width, size.height);
-    context.imageSmoothingQuality = 'high'; context.drawImage(bitmap, 0, 0, size.width, size.height);
-    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', IMAGE_QUALITY));
-    const thumbSize = targetSize(size.width, size.height, THUMBNAIL_EDGE), small = document.createElement('canvas');
-    small.width = thumbSize.width; small.height = thumbSize.height;
-    small.getContext('2d')?.drawImage(canvas, 0, 0, thumbSize.width, thumbSize.height);
-    const thumb = await new Promise<Blob | null>(resolve => small.toBlob(resolve, 'image/jpeg', THUMBNAIL_QUALITY));
-    canvas.width = canvas.height = small.width = small.height = 0;
-    return blob ? {blob, thumb} : null;
-  } finally {bitmap.close();}
+    image.src = url;
+    await image.decode();
+    return await encodeDrawn(image, image.naturalWidth, image.naturalHeight);
+  } finally {URL.revokeObjectURL(url);}
+}
+/**
+ * An iPhone photo as an ordinary JPEG, made by the browser itself. Safari (iPhone, iPad, Mac) can open HEIC; Chrome and
+ * Edge on a PC cannot, and there this is null: the caller keeps the original and says so.
+ */
+export async function heicToJpeg(file: File): Promise<{file: File; thumbnail?: File} | null> {
+  if (file.size > IMAGE_MAX_SOURCE_BYTES) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<null>(resolve => {timer = setTimeout(() => resolve(null), IMAGE_TIMEOUT_MS * 2);});
+  const attempt = async () => {
+    const made = workerSupported() ? await encodeInWorker(file, IMAGE_TIMEOUT_MS).catch(() => null) : null;
+    return made && made !== 'timeout' ? made : encodeFromImage(file).catch(() => null);
+  };
+  try {
+    const made = await Promise.race([attempt(), limit]);
+    if (made?.blob.type !== 'image/jpeg') return null;
+    const thumbnail = made.thumb?.type === 'image/jpeg' ? new File([made.thumb], 'thumbnail.jpg', {type: 'image/jpeg'}) : undefined;
+    return {file: new File([made.blob], jpegName(file.name), {type: 'image/jpeg', lastModified: file.lastModified}), ...(thumbnail ? {thumbnail} : {})};
+  } finally {clearTimeout(timer);}
 }
 
 export async function compressImage(file: File, type = file.type): Promise<ImageCompressionResult> {

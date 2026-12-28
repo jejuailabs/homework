@@ -143,6 +143,7 @@ await import('../../modules/berry-connector/run-tests.mjs');
 await import('../../modules/curriculum/run-tests.mjs');
 await import('../../modules/pyeongeo-studio/run-tests.mjs');
 await import('../../modules/attachments/run-tests.mjs');
+await import('../../modules/exhibition-hang/run-tests.mjs');
 await import('../../modules/data-store/run-tests.mjs');
 
 const adminConsolePolicyUrl=moduleUrl(compile('../admin-console-policy.ts'));

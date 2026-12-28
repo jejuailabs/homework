@@ -36,6 +36,7 @@ const GROUPS: GroupSource[] = [
   ]},
   {key: 'exhibition', label: '작품전시', emoji: '🖼️', read: CLASS_READ, change: CLASS_WRITE, abilities: [
     {label: '전시실 열기', prompt: '[학급]에 [전시실 이름] 전시실 열어 줘', write: true},
+    {label: '사진 전시실에 걸기', prompt: '붙인 사진 모두 [학급] [전시실 이름] 전시실에 걸어 줘', write: true},
     {label: '대기 작품 모두 승인', prompt: '[전시실 이름] 승인 대기 작품 모두 승인해 줘', write: true},
     {label: '테마 바꾸기', prompt: '[전시실 이름] 테마를 [아늑한/숲/하늘/바다]로 바꿔 줘', write: true},
     {label: 'QR 공개 켜기·끄기', prompt: '[전시실 이름] QR 공개 [켜/꺼] 줘', write: true},

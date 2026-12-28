@@ -630,6 +630,44 @@ async function finalize(ctx: Context, exhibition: Exhibition, request: Request) 
   }
 }
 
+/** The staged-upload id one stored picture always gets in one room, so asking twice hangs it once. */
+export const storedImageUploadId = (uid: string, exhibitionId: string, sourceId: string) => hash(`${uid}:${exhibitionId}:stored:${sourceId}`);
+/**
+ * Hangs a picture the server already holds (a photo the teacher gave Berry) through the same door as an upload from
+ * the exhibition screen: the bytes become a staged upload and `finalize` does the rest, so quota, limits, the pupil's
+ * place, passports and later steps stay in one spot. Safe to repeat after a dropped connection.
+ */
+export async function hangStoredImage(ctx: Context, exhibitionId: string, source: {id: string; bytes: Uint8Array; contentType: string; fileName: string}, fields: {title: string; artistName: string; studentId: string; artworkDate: string}): Promise<'hung' | 'already'> {
+  const exhibition = await loadExhibition(ctx, exhibitionId);
+  owner(ctx, exhibition);
+  const {contentType, size} = exhibitionUploadPolicy(source.contentType, source.bytes.length);
+  const uploadId = storedImageUploadId(ctx.uid, exhibition.id, source.id), ref = db().doc(`exhibitionUploads/${uploadId}`), path = `exhibition-uploads/${ctx.uid}/${uploadId}/original`;
+  const old = (await ref.get()).data();
+  if (old?.status === 'submitted') return 'already';
+  if (old?.status === 'cleanup') await cleanupUpload(exhibition.ownerUid, uploadId, undefined, true);
+  const reservedBytes = size + EXHIBITION_DERIVATIVE_RESERVATION, expiresAt = Timestamp.fromMillis(Date.now() + 3_600_000);
+  if (!old) await assertTeacherStorage(exhibition.ownerUid, reservedBytes);
+  const ready = await uploadTransaction(async tx => {
+    const quota = await tx.get(quotaRef(exhibition.ownerUid)), staged = await tx.get(ref), value = staged.data();
+    if (value?.status === 'submitted') return false;
+    if (value && value.status !== 'pending') throw new ApiError(409, '사진을 정리하고 있어요. 잠시 뒤 다시 시도해 주세요.', 'UPLOAD_PROCESSING');
+    if (value) {tx.update(ref, {expiresAt, cleanupAt: expiresAt}); return true;}
+    tx.set(quota.ref, {...reserveExhibitionBytes(storageValue(quota.data()), reservedBytes), updatedAt: now()});
+    tx.create(ref, {exhibitionId: exhibition.id, classId: exhibition.classId, userUid: ctx.uid, ownerUid: exhibition.ownerUid, studentId: null, path, fileName: source.fileName.slice(0, 255), contentType, size, reservedBytes, status: 'pending', createdAt: now(), expiresAt, cleanupAt: expiresAt});
+    return true;
+  });
+  if (!ready) return 'already';
+  try {await bucket().file(path).save(Buffer.from(source.bytes), {resumable: false, contentType, metadata: {contentType, cacheControl: 'private,no-store'}});}
+  catch (error) {await cleanupUpload(exhibition.ownerUid, uploadId, undefined, true); throw error;}
+  await finalize(ctx, exhibition, new Request('http://exhibition.internal', {method: 'POST', body: JSON.stringify({uploadId, ...fields, description: ''})}));
+  return 'hung';
+}
+/** Pupils who already have a work of their own in the room; homework copies hang beside it and do not count. */
+export async function studentsWithWork(exhibitionId: string, ignoreUploads: ReadonlySet<string> = new Set()) {
+  const works = await exhibitionRef(exhibitionId).collection('artworks').select('studentId', 'source', 'uploadId').limit(EXHIBITION_ARTWORK_LIMIT).get();
+  return new Set(works.docs.map(doc => doc.data()).filter(value => value.studentId && !isHomeworkCopy(value) && !ignoreUploads.has(String(value.uploadId))).map(value => String(value.studentId)));
+}
+
 /** Approves waiting artworks of one exhibition (all of them, or the given ids), exactly as a teacher's 승인 does. Berry's approve_artworks uses it. */
 export async function approvePendingArtworks(ownerUid: string, exhibitionId: string, artworkIds?: string[]) {
   const room = await exhibitionRef(exhibitionId).get();

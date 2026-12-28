@@ -1,0 +1,43 @@
+/* Hanging photos from the Berry chat: room picker, the filled rows, progress. Lives inside .bp-msg. */
+.hg-card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:11px 12px;border:1px solid #d8c7ea;border-radius:14px;background:var(--surface);color:var(--text);font-size:13px}
+.hg-card.is-done{border-color:var(--accent)}.hg-card.is-off{opacity:.7}
+.bp-msg:has(.hg-card){width:100%;max-width:100%}
+.hg-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}.hg-head strong{color:#6f4d8c;font-size:14px;overflow-wrap:anywhere}.hg-head small{color:var(--muted);font-size:12px}
+.hg-text{min-height:28px;padding:2px 4px;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;align-self:flex-start}.hg-head .hg-text{margin-left:auto}.hg-actions .hg-text{align-self:center;margin-right:auto}
+.bp-msg.is-assistant .hg-card p{margin:0;padding:0;border-radius:0;background:none;font-size:12.5px;line-height:1.55}
+.bp-msg.is-assistant .hg-card .hg-line{display:flex;align-items:flex-start;gap:5px;white-space:normal}.hg-line svg{flex:none;margin-top:3px}
+.bp-msg.is-assistant .hg-card .hg-line.is-soft{color:var(--muted);font-size:12px}
+.bp-msg.is-assistant .hg-card .hg-line.is-note{padding:6px 8px;border-radius:9px;background:#fff6e0;color:#6e4f1d}
+.bp-msg.is-assistant .hg-card .hg-error{display:flex;align-items:flex-start;gap:5px;padding:7px 9px;border-radius:9px;background:#fae8e3;color:#8e4737}.hg-error svg{flex:none;margin-top:2px}
+.hg-rooms{display:grid;gap:6px;max-height:min(40vh,320px);overflow-y:auto;overscroll-behavior:contain}
+.hg-rooms button{display:flex;align-items:center;gap:8px;min-height:48px;padding:7px 11px;border:1px solid var(--border);border-radius:12px;background:var(--surface-alt);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.hg-rooms button>span{display:grid;flex:1;min-width:0}.hg-rooms b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}.hg-rooms small{color:var(--muted);font-size:11.5px}.hg-rooms svg{flex:none;color:#9b7bc0}
+.hg-rooms button:hover,.hg-rooms button:focus-visible{border-color:#9b7bc0;background:#f3ebfa}
+.hg-new{display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;border:1.5px dashed #c9b2e0;border-radius:12px;background:none;color:#6f4d8c;font:inherit;font-weight:700;cursor:pointer}
+.hg-form{display:grid;gap:8px;padding:10px;border-radius:12px;background:var(--surface-alt)}.hg-form label{display:grid;gap:3px;min-width:0;color:var(--muted);font-size:12px;font-weight:700}
+.hg-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.hg-form input,.hg-form select,.hg-fields input,.hg-fields select,.hg-date input{width:100%;min-width:0;min-height:38px;padding:6px 9px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}
+.hg-date{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}.hg-date>span{color:var(--muted);font-weight:700}.hg-date input{width:auto;min-height:34px}
+.hg-date button,.hg-conflict button{min-height:34px;padding:4px 11px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--muted);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.hg-date button[aria-pressed=true],.hg-conflict button[aria-pressed=true]{border-color:#6f4d8c;background:#6f4d8c;color:#fff}
+.hg-list{display:flex;flex-direction:column;gap:6px;max-height:min(46vh,420px);margin:0;padding:0;overflow-y:auto;overscroll-behavior:contain;list-style:none}
+.hg-list li{display:grid;flex:none;grid-template-columns:76px minmax(0,1fr) 30px;gap:8px;align-items:center;padding:6px;border:1px solid var(--border);border-radius:12px}.hg-list li.is-check{border-color:#ecd9a8;background:#fffaf0}
+.hg-thumb{width:76px;height:80px;padding:0;overflow:hidden;border:0;border-radius:9px;background:var(--surface-alt);cursor:zoom-in}.hg-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.hg-noimage{display:grid;place-items:center;width:100%;height:100%;min-height:60px;color:var(--muted)}
+.hg-fields{display:grid;gap:4px;min-width:0}
+.hg-remove{display:grid;place-items:center;width:30px;height:44px;min-height:0;padding:0;border:0;border-radius:9px;background:none;color:var(--muted);cursor:pointer}.hg-remove:hover{background:var(--surface-alt)}
+.hg-conflict{display:flex;grid-column:1/-1;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:12px}.hg-conflict>div{display:flex;gap:4px;margin-left:auto}.hg-conflict small{flex:1 0 100%;color:var(--muted);font-size:11.5px}
+.hg-big{grid-column:1/-1}.hg-big img{display:block;width:100%;max-height:60vh;border-radius:9px;object-fit:contain;background:var(--surface-alt)}
+.hg-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}.hg-actions>small{flex:1 0 100%;color:var(--muted);font-size:11.5px}.hg-actions .button{min-height:40px;padding:6px 14px;font-size:13px}
+.hg-card progress,.hg-card progress[value]{width:100%;height:6px;accent-color:#6f4d8c}
+.hg-failed{display:grid;gap:4px;max-height:180px;margin:0;padding:8px 10px;overflow-y:auto;border-radius:9px;background:#fff8f6;list-style:none;font-size:12px}.hg-failed b{margin-right:6px}
+.hg-choice{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:8px 10px;border-radius:12px;background:#f3ebfa;color:#4d3663;font-size:12.5px;font-weight:700}.hg-choice>div{display:flex;gap:6px;margin-left:auto}.hg-choice .button{min-height:38px;padding:5px 12px;font-size:12.5px}
+[data-mode=dark] .hg-head strong,[data-mode=dark] .hg-new{color:#dcc8ef}[data-mode=dark] .hg-choice{background:#3a2d47;color:#dcc8ef}
+[data-mode=dark] .hg-list li.is-check,[data-mode=dark] .bp-msg.is-assistant .hg-card .hg-line.is-note{border-color:#6b5430;background:#3d3120;color:#f1dcb4}[data-mode=dark] .hg-failed{background:#4c302a}
+[data-mode=dark] .hg-rooms button:hover,[data-mode=dark] .hg-rooms button:focus-visible{background:#3a2d47}
+/* iOS zooms the page into any field under 16px. */
+@media(max-width:640px){
+  /* The whole chat width: thirty rows need it more than the avatar's margin does. */
+  .bp-msg.is-assistant>p~.hg-card,.bp-msg.hg-only>.hg-card{margin-left:-34px}.hg-list{max-height:min(38vh,340px)}
+  .hg-form input,.hg-form select,.hg-fields input,.hg-fields select,.hg-date input{font-size:16px}.hg-list li{grid-template-columns:72px minmax(0,1fr) 34px}.hg-thumb{width:72px;height:84px}.hg-remove{width:34px}
+}

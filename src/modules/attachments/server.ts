@@ -9,7 +9,7 @@ import {AiError, completedAiText, providerFailure, readBoundedJson} from '@/lib/
 import {ApiError} from '@/lib/server/policy';
 import {documentText} from './documents';
 import {
-  AttachError, STORE_ONLY_NOTE, LESSON_INSTRUCTIONS, LESSON_SCHEMA, MAX_PER_DRAFT, MAX_PER_MESSAGE, PREVIEW_CHARS, READ_INSTRUCTIONS, TEXT_MAX, TIMETABLE_INSTRUCTIONS, TIMETABLE_SCHEMA,
+  AttachError, holdsNoText, keptNote, waitsForReading, STORE_ONLY_NOTE, LESSON_INSTRUCTIONS, LESSON_SCHEMA, MAX_PER_DRAFT, MAX_PER_MESSAGE, PREVIEW_CHARS, READ_INSTRUCTIONS, TEXT_MAX, TIMETABLE_INSTRUCTIONS, TIMETABLE_SCHEMA,
   assertContent, attachmentInput, attachmentLink, clip, extensionOf, jsonPrefix, lessonDraft, r2Access, r2HasRoom, r2Opened, r2QuotaBytes, sizeLimit, tidy, timetableDraft,
   type AttachKind, type AttachStatus, type AttachmentView, type R2Access,
 } from './policy';
@@ -21,7 +21,7 @@ import {
  * when Berry needs more than the kept text, and the teacher can download the original through a short-lived link.
  * Nothing here deletes a finished file by itself; only the teacher's own remove does.
  */
-type Doc = {name: string; kind: AttachKind; size: number; path: string; status: AttachStatus; stored: boolean; text: string; fullChars?: number; error: string | null; createdAt: string; readAt?: string; store?: 'r2'};
+type Doc = {name: string; kind: AttachKind; size: number; path: string; status: AttachStatus; stored: boolean; text: string; fullChars?: number; error: string | null; createdAt: string; readAt?: string; store?: 'r2'; takenOn?: string};
 const json = (value: unknown, status = 200) => NextResponse.json(value, {status, headers: {'Cache-Control': 'private, no-store'}});
 const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const ID = /^[A-Za-z0-9]{12,40}$/, UPLOAD_WINDOW = 15 * 60_000, STALE_MS = 60 * 60_000, DOWNLOAD_WINDOW = 5 * 60_000, MATERIAL_MAX = 20_000;
@@ -177,7 +177,9 @@ async function owned(uid: string, id: string) {
 }
 async function read(uid: string, id: string) {
   const {ref, doc} = await owned(uid, id);
-  if (doc.status === 'read') return view(ref.id, doc);
+  // A photo kept without reading is read when someone asks for its words.
+  const kept = doc.status === 'read' && waitsForReading(doc.kind, doc.text);
+  if (doc.status === 'read' && !kept) return view(ref.id, doc);
   if (!doc.stored) throw new ApiError(409, '파일을 다시 올려 주세요.', 'ATTACH_GONE');
   // The original is kept whether or not it could be read: the teacher can still download it.
   const done = async (patch: Partial<Doc>) => {const next = {...doc, ...patch, readAt: new Date().toISOString()}; await ref.set(next); return view(ref.id, next);};
@@ -200,6 +202,8 @@ async function read(uid: string, id: string) {
     // A busy or unreachable model leaves the file unread so the same upload can be read again.
     // So does the same picture being read twice at once (409), which a batch of 30 photos can hold.
     if (error instanceof AiError && (error.status >= 500 || error.status === 409)) throw error;
+    // A kept photo stays as it is: it may already hang in a room or go with a notice.
+    if (kept) throw error instanceof ApiError ? error : new ApiError(422, error instanceof AttachError ? error.message : '사진에서 글을 읽지 못했어요.', 'ATTACH_UNREADABLE');
     return done({status: 'failed', text: '', error: error instanceof AttachError || error instanceof ApiError ? error.message : '파일을 읽지 못했어요. 다른 형식으로 저장해 다시 올려 주세요.'});
   }
 }
@@ -212,7 +216,7 @@ async function keep(uid: string, id: string) {
   if (doc.status === 'read') return view(ref.id, doc);
   if (!doc.stored) throw new ApiError(409, '파일을 다시 올려 주세요.', 'ATTACH_GONE');
   if (!await original(doc).exists().catch(() => false)) throw new ApiError(409, '파일이 아직 다 올라가지 않았어요. 잠시 뒤 다시 눌러 주세요.', 'ATTACH_NOT_UPLOADED');
-  const next: Doc = {...doc, status: 'read', text: STORE_ONLY_NOTE, fullChars: STORE_ONLY_NOTE.length, error: null, readAt: new Date().toISOString()};
+  const note = keptNote(doc.kind), next: Doc = {...doc, status: 'read', text: note, fullChars: note.length, error: null, readAt: new Date().toISOString()};
   await ref.set(next);
   return view(ref.id, next);
 }
@@ -223,6 +227,30 @@ export async function attachmentInfo(uid: string, ids: string[]) {
     if (!doc.stored || doc.status === 'uploading') throw new ApiError(409, '파일이 아직 다 올라가지 않았어요.', 'ATTACH_NOT_UPLOADED');
     return {id: ref.id, name: doc.name, kind: doc.kind, size: doc.size};
   }));
+}
+export type AttachedPhoto = {id: string; name: string; kind: AttachKind; takenOn: string | null};
+/** The teacher's own stored files for the exhibition, in the order asked. Foreign, unfinished or removed ones are refused. */
+export async function attachedPhotos(uid: string, ids: string[]): Promise<AttachedPhoto[]> {
+  const snaps = ids.length ? await db().getAll(...ids.map(id => files(uid).doc(safeId(id)))) : [];
+  return snaps.map(snap => {
+    const doc = snap.data() as Doc | undefined;
+    if (!doc || !doc.stored || doc.status === 'uploading') throw new ApiError(404, '사진을 찾을 수 없어요. 다시 붙여 주세요.', 'ATTACH_GONE');
+    return {id: snap.id, name: doc.name, kind: doc.kind, takenOn: doc.takenOn ?? null};
+  });
+}
+/** The bytes of one original, for server work on the teacher's behalf. They never leave the server through this. */
+export async function attachmentBytes(uid: string, id: string): Promise<{name: string; kind: AttachKind; bytes: Uint8Array}> {
+  const {doc} = await owned(uid, id);
+  if (!doc.stored || doc.status === 'uploading') throw new ApiError(404, '사진 원본이 남아 있지 않아요.', 'ATTACH_GONE');
+  return {name: doc.name, kind: doc.kind, bytes: await original(doc).download()};
+}
+/** The files of the teacher's latest Berry message, so "이 사진들" needs no list of ids from the model. Kept for a day. */
+const SENT_FOR = 24 * 60 * 60_000;
+export const rememberSent = (uid: string, ids: string[]) => db().collection('teacherAttachments').doc(uid).set({lastSent: {ids, at: new Date().toISOString()}}, {merge: true});
+export async function lastSent(uid: string): Promise<string[]> {
+  const sent = (await db().collection('teacherAttachments').doc(uid).get()).data()?.lastSent as {ids?: unknown; at?: unknown} | undefined;
+  if (!sent || !Array.isArray(sent.ids) || typeof sent.at !== 'string' || Date.now() - Date.parse(sent.at) > SENT_FOR) return [];
+  return sent.ids.filter((id): id is string => typeof id === 'string' && ID.test(id));
 }
 async function destroy(uid: string, id: string) {
   const ref = files(uid).doc(safeId(id)), snap = await ref.get();
@@ -251,7 +279,9 @@ export async function attachmentTexts(uid: string, ids: unknown, max = MAX_PER_M
   }));
 }
 export async function attachmentPage(uid: string, id: unknown, offset: number, size: number) {
-  const {ref, doc} = await owned(uid, typeof id === 'string' ? id : '');
+  let {ref, doc} = await owned(uid, typeof id === 'string' ? id : '');
+  // An unread photo is read now that its words are wanted.
+  if (doc.status === 'read' && waitsForReading(doc.kind, doc.text)) {await read(uid, ref.id); ({ref, doc} = await owned(uid, ref.id));}
   if (doc.status !== 'read') throw new ApiError(400, doc.error ?? '아직 읽지 못한 파일이에요.', 'ATTACH_NOT_READY');
   // The kept text stops at TEXT_MAX. Past that, a document the server reads by itself is read again from the original.
   const longer = doc.stored && (doc.fullChars ?? 0) > doc.text.length, beyond = longer && offset + size >= doc.text.length;
@@ -279,7 +309,7 @@ export async function recentAttachments(uid: string, limit = 30) {
 /** Every file the teacher has handed over (Berry chat, notebook, student notes, official documents), newest first. */
 async function library(uid: string) {
   const snap = await files(uid).orderBy('createdAt', 'desc').limit(500).get();
-  return {files: snap.docs.map(doc => ({doc: doc.data() as Doc, id: doc.id})).filter(({doc}) => doc.stored && doc.status !== 'uploading').map(({doc, id}) => ({...view(id, doc), preview: doc.text === STORE_ONLY_NOTE ? '' : doc.text.slice(0, PREVIEW_CHARS)}))};
+  return {files: snap.docs.map(doc => ({doc: doc.data() as Doc, id: doc.id})).filter(({doc}) => doc.stored && doc.status !== 'uploading').map(({doc, id}) => ({...view(id, doc), preview: holdsNoText(doc.text) ? '' : doc.text.slice(0, PREVIEW_CHARS)}))};
 }
 
 /** Timetable cells or lesson log lines from attachments and/or typed text. Nothing is saved here. */

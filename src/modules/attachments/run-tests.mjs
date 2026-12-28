@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import ts from 'typescript';
 const compile = filename => ts.transpileModule(fs.readFileSync(new URL(filename, import.meta.url), 'utf8'), {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}}).outputText;
 const moduleUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
-const policy = moduleUrl(compile('./policy.ts'));
+const metadata = moduleUrl(compile('../../lib/exhibition-metadata.ts'));
+const policy = moduleUrl(compile('./policy.ts').replace("'../../lib/exhibition-metadata'", JSON.stringify(metadata)));
 await import(moduleUrl(compile('./policy.test.ts').replace("'./policy'", JSON.stringify(policy))));
 // The old-Hangul reader, on a hand-built record stream: body text, then a 2x2 table.
 const hwp = await import(moduleUrl(compile('./hwp.ts')));
