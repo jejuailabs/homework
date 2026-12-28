@@ -10,11 +10,14 @@ import {useVoiceInput} from './voice';
 import {pickGreeting, remember, seoul, type Greeting, type GreetingHistory} from './greetings';
 import {AttachButton, AttachChips, useAttachments} from '@/modules/attachments/client';
 import {ACCEPT_HINT, MAX_PER_MESSAGE, TOO_LONG_WITH_FILES, attachmentLink, berryMessage} from '@/modules/attachments/policy';
+import {HangCard, PhotoChoice, UnfinishedHangs} from '@/modules/exhibition-hang/card';
+import {useHangs} from '@/modules/exhibition-hang/use-hangs';
+import {aboutExhibition, type HangRoom} from '@/modules/exhibition-hang/policy';
 import {lockBodyScrollWhen} from '@/lib/body-scroll-lock';
 import './styles.css';
 
 type Card = {inbox_id: string; tool: string; preview: Record<string, unknown> | null; state: 'open' | 'saving' | 'saved' | 'rejected' | 'error'; note?: string};
-type Message = {role: 'user' | 'assistant'; text: string; cards?: Card[]; files?: {id: string; name: string}[]; form?: BerryForm; formSent?: boolean};
+type Message = {role: 'user' | 'assistant'; text: string; cards?: Card[]; files?: {id: string; name: string}[]; form?: BerryForm; formSent?: boolean; hang?: string};
 type InboxItem = {id: string; kind: string; rule: string | null; title_generic: string; payload: Record<string, unknown>; status: string; created_at: string};
 const TOOL_LABELS: Record<string, string> = {
   add_calendar_event: '일정 추가', add_lesson_log: '수업 일지 추가', add_work_item: '업무 항목 추가', add_notebook_entry: '교무수첩에 기록할까요?', create_assignment: '숙제방 열기', create_exhibition: '전시실 열기', create_board: '참여보드 열기', approve_artworks: '작품 승인', approve_posts: '게시물 공개', publish_review: '복습 배포', get_signals: '현황 확인', get_catalog: '메뉴 살펴보기', get_storage: '저장 공간 확인', list_exhibitions: '전시실 확인', search_exhibitions: '전시 보관함 찾기', list_boards: '보드 확인', get_moderation_queue: '승인 대기 확인', get_quiz_status: '퀴즈 확인', get_review_status: '복습 확인', get_playground_status: '말놀이터 확인', get_points: '보말 확인', list_card_sets: '카드 확인', find_base_vocab: '기본 어휘 찾기', list_class_tools: '수업 도구 확인', list_neighborhood_packs: '동네 탐험 자료 찾기', get_neighborhood_pack: '동네 탐험 자료 열기',
@@ -24,6 +27,14 @@ const TOOL_LABELS: Record<string, string> = {
   manage_homework: '숙제 관리', manage_exhibition: '전시실 관리', manage_board: '참여보드 관리', manage_quiz: '퀴즈 관리', manage_review: '복습 관리', manage_playground: '말놀이터 관리', manage_points: '보말', manage_cards: '카드 배부', manage_class_tools: '수업 도구', manage_class: '학급 관리', manage_workspace: '업무 공간 관리', manage_notice: '알림장', list_notices: '알림장 확인', manage_rolling_paper: '롤링페이퍼', list_rolling_papers: '롤링페이퍼 확인',
 };
 const PREVIEW_LABELS: Record<string, string> = {title: '제목', date: '날짜', start: '시작', end: '끝', kind: '종류', subject: '과목', period: '교시', unit: '단원', note: '메모', body: '내용', type: '종류', due_at: '기한', tags: '태그', students: '학생', checklist: '체크리스트', url: '링크', class: '학급', submission: '제출 방식', sync_exhibition: '전시실 연동', theme: '전시관', sync_board: '보드 연동', exhibition: '전시실', board: '보드', count: '개수', target: '대상', action: '할 일', changes: '바꿀 내용', left_out: '뺀 학생', reason: '사유', amount: '점수'};
+/** A photo batch Berry planned: the panel opens it as rows to correct instead of a plain preview. */
+type HangOffer = {key: string; room: HangRoom; attachment_ids: string[]};
+const hangOffer = (preview: Record<string, unknown> | null): HangOffer | null => {
+  const offer = preview?.hang as Partial<HangOffer> | undefined;
+  return offer && typeof offer.key === 'string' && !!offer.room && Array.isArray(offer.attachment_ids) ? offer as HangOffer : null;
+};
+/** This many photos picked together wait for "전시실에 넣기 / 내용 읽기" instead of being read at once. */
+const HOLD_FROM = 3;
 const CONVERSATION = 'berry.conversation', GREETED = 'berry.greeted', GREETINGS = 'berry.greetings', LEFT = 'berry.left';
 type TodayBriefing = {state: 'loading'} | {state: 'ready'; item: InboxItem | null; readyAt?: string} | {state: 'hidden'};
 
@@ -168,7 +179,12 @@ export default function BerryPanel() {
   const conversation = useRef<string | null>(null), list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), panel = useRef<HTMLElement>(null);
   const voice = useVoiceInput(text, setText);
   // Files are read into text as soon as they are attached, so sending is as quick as a plain message.
-  const files = useAttachments(MAX_PER_MESSAGE), [dropping, setDropping] = useState(false);
+  const files = useAttachments(MAX_PER_MESSAGE, {holdFrom: HOLD_FROM}), [dropping, setDropping] = useState(false);
+  const hangs = useHangs((inboxId, decision) => {
+    patchCard(inboxId, {state: decision === 'approve' ? 'saved' : 'rejected'});
+    // The photos are already on their way (or left alone); this only closes Berry's approval.
+    void api(`inbox/${inboxId}/${decision}`, {}).catch(() => {});
+  });
   useEffect(() => {
     try {conversation.current = sessionStorage.getItem(CONVERSATION);} catch {}
     const result = new URLSearchParams(window.location.search).get('berry');
@@ -204,6 +220,8 @@ export default function BerryPanel() {
       keep(id); setMessages(id ? data.messages : []);
     }).catch(() => {}).finally(() => {resume.current = null; setResuming(false);});
   }, [open, status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const {loadUnfinished} = hangs;
+  useEffect(() => {if (open && status?.connected && status.attach) loadUnfinished();}, [open, status, loadUnfinished]);
   const loadPast = useCallback(() => {setPast(null); api<{conversations: PastConversation[]}>('conversations/past').then(data => setPast(data.conversations)).catch(e => {setPast([]); setError((e as Error).message);});}, []);
   useEffect(() => {if (open && tab === 'past' && status?.connected) loadPast();}, [open, tab, status, loadPast]);
   // The list unmounts on the menu and inbox tabs, so coming back lands on the latest message too.
@@ -250,6 +268,20 @@ export default function BerryPanel() {
     sent.current = true; keep(opened.talk.id); setMessages(opened.turns); setOpened(null); setTab('chat');
   }
   const patchCard = (id: string, patch: Partial<Card>) => setMessages(old => old.map(message => message.cards?.some(card => card.inbox_id === id) ? {...message, cards: message.cards.map(card => card.inbox_id === id ? {...card, ...patch} : card)} : message));
+  // From here on this is the teacher's own conversation: a late answer about today's earlier one no longer replaces it.
+  const claim = () => {sent.current = true;};
+  /** "전시실에 넣기": the attached photos leave the message box and the card asks for the room. */
+  async function hangPhotos() {
+    if (busy) return;
+    const photos = files.takePhotos();
+    if (!photos.length) return;
+    setError('');
+    // Today's conversation may still be loading; it must not replace this card when it arrives.
+    if (resume.current) await resume.current;
+    claim();
+    const key = hangs.open(photos);
+    setMessages(old => [...old, {role: 'user', text: `사진 ${photos.length}장을 전시실에 넣을게요.`, files: photos.map(({id, name}) => ({id, name}))}, {role: 'assistant', text: '어느 전시실로 넣으실 건가요?', hang: key}]);
+  }
   async function decide(card: Card, decision: 'approve' | 'reject') {
     patchCard(card.inbox_id, {state: 'saving'});
     try {
@@ -278,12 +310,16 @@ export default function BerryPanel() {
     if (resume.current) await resume.current;
     sent.current = true;
     setText(''); setBusy(true); setError(''); setActivity('생각하는 중…');
+    // Photos nobody read yet are read now, unless the message only wants them on a wall.
+    const unread = new Set(attached.filter(file => file.unread).map(file => file.id));
+    if (unread.size && !aboutExhibition(message)) {setActivity('사진을 읽는 중…'); await files.readUnread(); unread.clear(); setActivity('생각하는 중…');}
     // The files now belong to this message: the list empties, the read text stays on the server for later turns.
     if (attached.length) files.clear();
     setMessages(old => [...old, {role: 'user', text: message, ...(attached.length ? {files: attached.map(file => ({id: file.id, name: file.name}))} : {})}, {role: 'assistant', text: '', cards: []}]);
+    const previews = new Map(attached.map(file => [file.id, file]));
     const update = (fn: (last: Message) => Message) => setMessages(old => [...old.slice(0, -1), fn(old[old.length - 1])]);
     // A file that reads like an official document is also filed under 공문처리 (summary, deadlines on the calendar).
-    const filed: Promise<{title: string; deadlines: unknown[]}[]> = attached.length ? fetch('/api/official-docs/detect', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({attachmentIds: attached.map(file => file.id)})}).then(r => r.ok ? r.json() : null).then(data => Array.isArray(data?.registered) ? data.registered : []).catch(() => []) : Promise.resolve([]);
+    const filed: Promise<{title: string; deadlines: unknown[]}[]> = attached.length > unread.size ? fetch('/api/official-docs/detect', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({attachmentIds: attached.map(file => file.id).filter(id => !unread.has(id))})}).then(r => r.ok ? r.json() : null).then(data => Array.isArray(data?.registered) ? data.registered : []).catch(() => []) : Promise.resolve([]);
     void filed.then(list => {if (list.length) setMessages(old => [...old, {role: 'assistant', text: `${list.map(doc => `「${doc.title}」`).join(', ')} 공문을 공문처리에 정리해 뒀어요.${list.some(doc => doc.deadlines.length) ? ` 마감 ${list.reduce((sum, doc) => sum + doc.deadlines.length, 0)}건은 달력에 넣었고, 날짜가 다가오면 알려 드릴게요.` : ''} [공문처리 열기](/teacher/me/documents)`}]);});
     try {
       // A new conversation carries the hello Berry just showed, so a reply to it reads naturally.
@@ -305,7 +341,11 @@ export default function BerryPanel() {
           if (event === 'conversation' && typeof data.conversation_id === 'string') keep(data.conversation_id);
           if (event === 'status') setActivity(`${TOOL_LABELS[String(data.tool)] ?? '확인'} 중…`);
           if (event === 'form') {const form = readBerryForm(data); if (form) update(last => ({...last, form}));}
-          if (event === 'card') update(last => ({...last, cards: [...(last.cards ?? []), {inbox_id: String(data.inbox_id), tool: String(data.tool), preview: (data.preview ?? null) as Record<string, unknown> | null, state: 'open'}]}));
+          if (event === 'card') {
+            const preview = (data.preview ?? null) as Record<string, unknown> | null, inboxId = String(data.inbox_id), offer = hangOffer(preview);
+            if (offer) hangs.open(offer.attachment_ids.map(id => ({id, name: previews.get(id)?.name ?? '사진', preview: previews.get(id)?.preview})), {key: offer.key, room: offer.room, inboxId});
+            update(last => ({...last, cards: [...(last.cards ?? []), {inbox_id: inboxId, tool: String(data.tool), preview, state: 'open'}]}));
+          }
           if (event === 'message') update(last => ({...last, text: String(data.text ?? '')}));
           if (event === 'error') throw new Error(String(data.message ?? '답을 만들지 못했어요.'));
         }
@@ -320,6 +360,7 @@ export default function BerryPanel() {
   }
   const newChat = () => {try {if (conversation.current) localStorage.setItem(LEFT, conversation.current);} catch {} sent.current = true; keep(null); setMessages([]);};
   const todayItem = brief.state === 'ready' ? brief.item : null, todaySummary = todayItem ? summaryLine(todayItem.payload) : null;
+  const photoItems = files.items.filter(item => item.kind === 'image'), photosReady = photoItems.filter(item => item.state === 'read').length, photosComing = photoItems.filter(item => item.state !== 'read' && item.state !== 'failed').length;
   const missing = status.scopes ? missingPermissions(status.scopes) : null;
   const reconnect = status.connected && missing && missing.scopes.length > 0 && tab !== 'inbox' && <div className="bp-reconnect" role="status">
     <p><strong>베리를 다시 연결해 주세요.</strong> 지금 연결에는 {missing.titles.join(', ')} 권한이 없어서 자물쇠 버튼을 쓸 수 없어요. 연결 화면에서 <strong>쓰기 항목까지 모두 선택</strong>해 주세요.</p>
@@ -366,18 +407,20 @@ export default function BerryPanel() {
             </div>}
             {!messages.length && <small className="bp-today-hint"><Sparkles size={11} aria-hidden="true"/>버튼으로 부탁하려면 입력창 옆 ✨이나 메뉴 탭을 눌러 주세요.</small>}
           </div>
+          {hangs.unfinished.length > 0 && <div className="bp-msg is-assistant hg-only"><UnfinishedHangs states={hangs.unfinished} onDrop={hangs.drop} onResume={state => {claim(); const key = hangs.resume(state); setMessages(old => [...old, {role: 'assistant', text: '남은 사진을 이어서 걸게요.', hang: key}]);}}/></div>}
           {resuming && !messages.length && <p className="bp-activity" role="status"><LoaderCircle className="spin" size={14}/>오늘 나눈 대화를 불러오는 중…</p>}
           {/* The empty answer placeholder stays hidden until text or a card arrives, so Berry never shows an avatar with nothing beside it. */}
-          {messages.map((message, index) => !message.text && !message.cards?.length && !message.files?.length && !message.form ? null : <div key={index} className={`bp-msg is-${message.role}`}>
+          {messages.map((message, index) => !message.text && !message.cards?.length && !message.files?.length && !message.form && !message.hang ? null : <div key={index} className={`bp-msg is-${message.role}`}>
             {message.role === 'assistant' && <img className="bp-avatar" src="/berry/raspberry-64.webp" alt="" width="26" height="26"/>}
             {message.files && <FileLinks files={message.files}/>}
             {message.text && (() => {const view = withBanners(message.text); return <><p><Bold text={view.text}/></p><Banners links={view.links}/></>;})()}
-            {message.cards?.map(card => <Preview key={card.inbox_id} card={card} onDecide={(c, d) => void decide(c, d)}/>)}
+            {message.cards?.map(card => {const flow = hangs.flows[hangOffer(card.preview)?.key ?? '']; return flow ? <HangCard key={card.inbox_id} flow={flow} hangs={hangs}/> : <Preview key={card.inbox_id} card={card} onDecide={(c, d) => void decide(c, d)}/>;})}
+            {message.hang && hangs.flows[message.hang] && <HangCard flow={hangs.flows[message.hang]} hangs={hangs}/>}
             {message.form && <BerryFormCard form={message.form} disabled={busy} sent={message.formSent} onSubmit={answer => {setMessages(old => old.map((m, i) => i === index ? {...m, formSent: true} : m)); void send(answer);}}/>}
           </div>)}
           {activity && <div className="bp-msg is-assistant" role="status"><img className="bp-avatar" src="/berry/raspberry-64.webp" alt="" width="26" height="26"/><p className="bp-thinking"><LoaderCircle className="spin" size={14}/>{activity}</p></div>}
         </div>
-        {status.attach && (files.items.length > 0 || files.notice) && <div className="bp-attached"><AttachChips items={files.items} onRemove={files.remove}/>{files.notice && <small>{files.notice}</small>}</div>}
+        {status.attach && (files.items.length > 0 || files.notice) && <div className="bp-attached"><PhotoChoice ready={photosReady} uploading={photosComing} held={files.items.filter(item => item.unread && item.state === 'read').length} disabled={busy} onHang={() => void hangPhotos()} onRead={() => void files.readUnread()}/><AttachChips items={files.items} onRemove={files.remove}/>{files.notice && <small>{files.notice}</small>}</div>}
         <div className={`bp-input${dropping ? ' att-drop' : ''}`} onDragOver={status.attach ? event => {if (event.dataTransfer.types.includes('Files')) {event.preventDefault(); setDropping(true);}} : undefined} onDragLeave={() => setDropping(false)} onDrop={status.attach ? event => {event.preventDefault(); setDropping(false); if (event.dataTransfer.files.length) files.add(event.dataTransfer.files);} : undefined}>
           <button type="button" className="bp-ability-toggle" aria-label="메뉴 열기" title="메뉴 열기" onClick={() => setTab('menu')}><Sparkles size={17}/></button>
           {status.attach && <AttachButton className="bp-attach" label={`파일 붙이기 (${ACCEPT_HINT})`} disabled={busy || files.full} onFiles={files.add}/>}

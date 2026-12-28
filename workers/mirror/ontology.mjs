@@ -61,7 +61,9 @@ export const NOT_ON_MAP = new Set(['users', 'platformRoles', 'featureAccess', 'r
   // One-day timetable changes: the weekly timetable node already carries the subjects.
   'timetableDays',
   // 교실 하루: attendance and reasons are sealed and sensitive; its lessons are on the map through the lesson log.
-  'classDays']);
+  'classDays',
+  // Photos being hung in a room by Berry: a week's bookkeeping; the hung works are on the map themselves.
+  'hangs']);
 
 /**
  * ctx: {path, parts, data, look} where look has async classOwner(classId), studentNumber(classId, studentId),

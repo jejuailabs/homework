@@ -30,9 +30,10 @@ export const DOMAINS: CatalogDomain[] = [
     '"숙제 코멘트 써 줘"는 manage_homework draft_comments. 글·사진만 읽고 영상·녹음·PDF는 못 읽는다. "남음" 오류가 오면 같은 입력으로 바로 다시 부른다. 카드가 뜨면 코멘트를 답에 되풀이하지 말고 직접 볼 학생만 말한다.',
   ], metrics: ['submitted', 'missing', 'waiting_review', 'overdue'], tools: ['manage_homework', 'list_assignments', 'get_missing_submissions', 'get_submission_times', 'get_student_homework', 'get_homework_report', 'get_review_queue', 'list_deadlines', 'create_assignment'], sensitivity: '가명. 제출물 본문은 주지 않음(코멘트 초안만)', cost: 'medium', words: ['숙제', '과제', '제출', '검사', '안 낸', '늦게 낸', '피드백', '코멘트']},
   {key: 'exhibitions', menu: '작품전시', what: '3D 전시실, 작품 승인, QR 공개, 보관함', guide: [
-    '전시실 상태(준비·열림·마감), 작품 수·승인 대기, QR 공개 여부, 주제 해시태그·연 날짜·직접 올림/숙제 연동을 읽는다. 지난 전시는 보관함에서 태그·기간으로 찾는다(search_exhibitions).',
-    '도슨트 녹음, 작품과 함께 올리는 소리 파일(mp3·m4a·wav·ogg), 작품 이미지·음성 감상은 화면에서 한다.',
-    '새 전시실 기본은 돌담 너머 미술관(stone)이다. 걷지 않고 한 벽에 30점까지 보는 전시실 4종(wall-*)도 돌담관에 들어간다. 돌담·우주·바다는 테마 하나가 전시관 하나, 포근한 4색은 모두 포근한 미술실 한 관이다. 전시관 삭제는 "삭제를원함" 입력이 필요해 화면에서만 한다.',
+    '전시실 상태(준비·열림·마감), 작품 수·승인 대기, QR 공개 여부, 주제 해시태그·연 날짜·직접 올림/숙제 연동을 읽는다. 지난 전시는 태그·기간으로 찾는다(search_exhibitions).',
+    '"이 사진 전시실에 걸어 줘"는 manage_exhibition hang_photos. 어느 전시실인지만 묻는다.',
+    '도슨트 녹음, 작품에 붙이는 소리 파일(mp3·m4a·wav·ogg)은 화면에서 한다.',
+    '새 전시실 기본은 stone. 한 벽에 30점까지 보는 4종(wall-*)도 돌담관이다. 돌담·우주·바다는 테마마다 전시관 하나, 포근한 4색은 포근한 미술실 한 관이다. 전시관 삭제는 화면에서만("삭제를원함" 입력) 한다.',
   ], metrics: ['pending_artworks', 'artworks', 'qr_open'], tools: ['manage_exhibition', 'list_exhibitions', 'search_exhibitions', 'get_moderation_queue', 'approve_artworks', 'create_exhibition'], sensitivity: '가명. 작품 이미지·음성은 화면에서만', cost: 'light', words: ['전시', '작품', '도슨트']},
   {key: 'boards', menu: '참여보드', what: '글·사진·영상 카드 보드, 승인, 댓글·반응', guide: ['보드 상태·게시물·참여자 수, 승인 대기 게시물, 숙제 연동 여부를 읽는다.'], metrics: ['pending_posts', 'posts', 'participants'], tools: ['manage_board', 'list_boards', 'get_moderation_queue', 'approve_posts', 'create_board'], sensitivity: '가명. 위치 정보·첨부 원본 제외', cost: 'light', words: ['보드', '게시물', '게시글']},
   {key: 'notices', menu: '알림장', what: '날짜별 알림장 쓰기·예약, 안 본 학생', guide: [

@@ -11,7 +11,7 @@ import {notebookAvailableFor} from '@/modules/teacher-notebook/server';
 import {recordBerryTurn} from '@/lib/server/ai';
 import {HISTORY_LIMIT, HISTORY_MESSAGES, pastConversations, pastTurns, todayConversation} from './history';
 import {BERRY_DEFAULT_MODEL, meterBerryStream, type BerryTurnResult} from './usage-meter';
-import {attachmentTexts, attachmentsAvailable} from '@/modules/attachments/server';
+import {attachmentTexts, attachmentsAvailable, rememberSent} from '@/modules/attachments/server';
 import {accountStatus, cancelDeletion, deleteAccount, handleAccountAdmin, reportAnswer} from '@/modules/berry-account/server';
 import {BERRY_ATTACHMENT_NOTE, BERRY_INLINE_CHARS, TOO_LONG_WITH_FILES, berryMessage, inlineForBerry} from '@/modules/attachments/policy';
 
@@ -120,6 +120,8 @@ export async function handleBerry(request: Request, segments: string[]) {
       // The marker stays in the conversation so a later turn can still name the file and read it again.
       const text = berryMessage(typed, attached);
       if (text === null) throw new ApiError(400, TOO_LONG_WITH_FILES, 'TEXT_TOO_LONG');
+      // "이 사진들" in this turn or a later one means these files; hanging photos looks them up here.
+      if (attached.length) await rememberSent(ctx.uid, attached.map(file => file.id)).catch(() => {});
       const given = (data.context ?? {}) as {route?: unknown; greeting?: unknown};
       const route = typeof given.route === 'string' ? given.route.slice(0, 200) : undefined;
       // The panel's first hello of the day, so Berry can pick up a reply to it; a short written line, never teacher data.

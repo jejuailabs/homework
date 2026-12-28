@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {takenDateFromBytes} from './photo-taken-date';
+import {photoTakenDate, takenDateFromBytes} from './photo-taken-date';
 
 /** A minimal JPEG: SOI, APP1 Exif with IFD0 (DateTime + Exif pointer) and an Exif IFD (DateTimeOriginal), then SOS. */
 function jpeg(little: boolean, original: string | null, modified: string | null) {
@@ -30,4 +30,14 @@ test('falls back to DateTime, then gives up quietly', () => {
   assert.equal(takenDateFromBytes(new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer), null);
   assert.equal(takenDateFromBytes(new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2]).buffer), null);
   assert.equal(takenDateFromBytes(new ArrayBuffer(0)), null);
+});
+
+test('reads the same day from an iPhone HEIC, whose EXIF sits deeper in the file', async () => {
+  const exif = new Uint8Array(jpeg(false, '2026:12:21 09:30:00', null)).slice(6, -4), box = new Uint8Array(400);
+  box.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]);
+  box.set([0x45, 0x78, 0x69, 0x66, 0, 1], 40); // a box that is merely called Exif
+  box.set(exif, 200);
+  assert.equal(await photoTakenDate(new Blob([box])), '2026-12-21');
+  assert.equal(await photoTakenDate(new Blob([box.slice(0, 190)])), null);
+  assert.equal(await photoTakenDate(new Blob([jpeg(true, '2026:09:14 10:21:03', null)])), '2026-09-14', 'a JPEG is read as before');
 });
