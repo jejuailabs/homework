@@ -1,5 +1,13 @@
 /** All 25 classmates' works fit in the same room. Additional wings start at 33. */
 export const WORLD_WING_CAPACITY = 32;
+
+/** Works the big screen shows at once (모아보기): a whole class on one page. */
+export const SCREEN_OVERVIEW = 30;
+export function overviewBatch<T>(works: T[], index: number) {
+  const page = Math.floor(index / SCREEN_OVERVIEW), batch = works.slice(page * SCREEN_OVERVIEW, (page + 1) * SCREEN_OVERVIEW);
+  // Up to 25 stay five across; a fuller page goes six across, so it never needs a sixth row.
+  return {page, batch, columns: Math.min(batch.length > 25 ? 6 : 5, batch.length)};
+}
 /** Screen area is approximately four times a regular 2.65 × 1.87 frame. */
 export const GALLERY_SCREEN = {width: 6.4, height: 3, outerWidth: 6.75, outerHeight: 4.97, y: 3.4, imageOffsetX: 0, imageOffsetY: 0};
 
