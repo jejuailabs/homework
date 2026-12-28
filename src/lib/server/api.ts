@@ -1,5 +1,5 @@
 import 'server-only';
-import {markHomeworkUploadsSubmitted, prepareHomeworkUpload, verifiedHomeworkUploads} from './homework-uploads';
+import {markForTidying, markHomeworkUploadsSubmitted, prepareHomeworkUpload, verifiedHomeworkUploads} from './homework-uploads';
 import {deleteSubmission, editSubmission, restoreSubmission, submissionFingerprint, submissionTrashRef} from './submission-edits';
 import {cleanSubmissionTitle, restorableSubmission, workTitle} from '../submission-edit';
 import {stableReadUrl} from './signed-urls';
@@ -31,6 +31,9 @@ import {personalExhibition} from '@/modules/personal-exhibition/identity';
 import {assignmentVisibility, assertAssignmentVisible} from './assignment-visibility-policy';
 import {logServerFailure} from '@/modules/failure-log/server';
 import {normalizeCode} from '@/modules/failure-log/policy';
+import {catchUp, queueTidy, runTidyJob} from '@/modules/photo-tidy/jobs';
+import {teacherPhoto} from '@/modules/photo-tidy/homework';
+import {tidyingLate, tidyingNow} from '@/modules/photo-tidy/policy';
 import {createLinkedRooms, homeworkExhibitionRoom, linkExhibition, resyncHomeworkRooms, setSyncedWithdrawn, syncSubmission} from './homework-sync';
 import {studentNews, studentSeen} from './student-news';
 import {newAssignmentIds} from '../student-news';
@@ -74,13 +77,13 @@ async function withFileUrls(submission: Data, title?: unknown): Promise<Data> {
   // Files the teacher cleared are never signed again; restoring removes the marker.
   if (submission.filesRemoved) {
     const {filesRemoved, ...rest} = submission;
-    return {...rest, uploads: (submission.uploads ?? []).map(({path: _path, thumbnailPath: _thumb, ...upload}: Data) => ({...upload, removed: true, purgeAt: filesRemoved.purgeAt ?? null}))};
+    return {...rest, uploads: (submission.uploads ?? []).map(({path: _path, thumbnailPath: _thumb, tidy: _tidy, tidying: _tidying, photoAt: _photoAt, ...upload}: Data) => ({...upload, removed: true, purgeAt: filesRemoved.purgeAt ?? null}))};
   }
-  const uploads = await Promise.all((submission.uploads ?? []).map(async (upload: Data, index: number) => {
+  const uploads = await Promise.all((submission.uploads ?? []).map(async ({tidy, tidying, photoAt: _photoAt, ...upload}: Data, index: number) => {
     // Saved as 이름_숙제제목(10자); the stored original name stays unchanged.
     const url = await stableReadUrl(upload.path, {responseDisposition: downloadDisposition(friendlyFileName(submission.studentName, workTitle(submission, title), extensionOf(upload.fileName, upload.contentType), index + 1, '숙제'))});
     const thumbnailUrl=upload.thumbnailPath?await stableReadUrl(upload.thumbnailPath):undefined;
-    return { ...upload, url, ...(thumbnailUrl?{thumbnailUrl}:{}) };
+    return { ...upload, url, ...(thumbnailUrl?{thumbnailUrl}:{}), ...(tidy&&!tidy.off?{tidied:true}:{}), ...(tidying&&tidyingNow(submission.editedAt??submission.submittedAt)?{tidying:true}:{}) };
   }));
   return { ...submission, uploads };
 }
@@ -348,6 +351,7 @@ async function assignmentDetail(request: Request, assignmentId: string) {
   const targets = roster.docs.filter(doc => assignment.targetStudentIds.includes(doc.id));
   // Show each student's My Space friend and clothes, matching what they see at home.
   const rooms = process.env.MY_SPACE_DISABLED === 'true' || !targets.length ? [] : await db().getAll(...targets.map(doc => doc.ref.collection('mySpace').doc('room')));
+  if (submissions.docs.some(doc => doc.data().uploads?.some((upload: Data) => upload.tidying) && tidyingLate(doc.data().editedAt ?? doc.data().submittedAt))) after(catchUp);
   const students = targets.map((doc, index) => ({...publicStudent(doc), spaceCompanion: rooms.length ? companionProfile(doc.data(), rooms[index].data()) : null}));
   return json({ assignment: {...assignment, materials: await signedAssignmentMaterials(assignment.materials)}, students: students.sort((a, b) => a.number - b.number), submissions: await Promise.all(submissions.docs.map(doc => withFileUrls(mapped(doc), assignment.title))) });
 }
@@ -425,6 +429,7 @@ async function finalize(request: Request) {
   // Submitted/done content still returns the existing attempt on retries.
   if (previous.data()?.fingerprint === fingerprint && previous.data()?.status !== 'revision') return json({ submission: await withFileUrls(mapped(previous), assignment.title) });
   const {uploadDocs, uploads} = await verifiedHomeworkUploads(ctx.uid, assignmentId, assignment.submissionType, uploadIds);
+  const tidyJob = await markForTidying(assignment.ownerUid, uploads) ? `hw_${randomUUID()}` : null;
   const profile = await studentProfile(ctx);
   const attemptId = randomUUID();
   const result = await db().runTransaction(async tx => {
@@ -440,20 +445,26 @@ async function finalize(request: Request) {
     tx.set(ref, submission);
     tx.create(ref.collection('attempts').doc(attemptId), submission);
     markHomeworkUploadsSubmitted(tx, uploadDocs, uploads, ref.id, assignment.ownerUid);
+    if (tidyJob) queueTidy(tx, tidyJob, {kind: 'homework', submissionId: ref.id});
     // A fresh submission replaces whatever was deleted; those files follow the normal trash clean-up.
     if (trashed.exists) tx.delete(trashRef);
     tx.update(db().doc(`assignments/${assignmentId}`), { submittedCount: FieldValue.increment(old ? 0 : 1), reviewedCount: FieldValue.increment(old && old.status !== 'submitted' ? -1 : 0) });
     return submission;
   });
-  // Linked exhibition / board copies happen after the response; the submission never waits for them.
-  if (assignment.sync?.exhibitionId || assignment.sync?.boardId) after(() => syncSubmission(assignmentId, ctx.studentId!));
+  // Tidying the photos and the linked exhibition / board copies happen after the response; the submission never waits for them.
+  afterHandIn(assignment, ctx.studentId!, tidyJob);
   // The student can reopen the result immediately, before the home refresh.
   return json({ submission: await withFileUrls(result, assignment.title) });
 }
+/** Photos first, so the copies in the linked rooms are made from the tidied ones. Neither step ever throws. */
+function afterHandIn(assignment: Data, studentId: string, tidyJob: string | null) {
+  const linked = assignment.sync?.exhibitionId || assignment.sync?.boardId;
+  if (tidyJob || linked) after(async () => {if (tidyJob) await runTidyJob(tidyJob); if (linked) await syncSubmission(assignment.id, studentId); if (tidyJob) await catchUp();});
+}
 async function editOwnSubmission(request: Request, assignmentId: string) {
   const ctx = await requireStudent(request), input = await body(request), assignment = await assignmentForStudent(ctx, assignmentId);
-  const submission = await editSubmission(ctx, assignment as Parameters<typeof editSubmission>[1], input);
-  if (assignment.sync?.exhibitionId || assignment.sync?.boardId) after(() => syncSubmission(assignmentId, ctx.studentId!));
+  const {submission, tidyJob} = await editSubmission(ctx, assignment as Parameters<typeof editSubmission>[1], input);
+  afterHandIn(assignment, ctx.studentId!, tidyJob);
   return json({ submission: await withFileUrls(submission, assignment.title) });
 }
 async function deleteOwnSubmission(request: Request, assignmentId: string) {
@@ -502,6 +513,14 @@ async function review(request: Request, assignmentId: string) {
   const input = await body(request);
   const submission = await reviewSubmission(ctx, task, id(input.studentId), input.attemptId, input.status, text(input.feedback, '피드백', 5000, true));
   return json({ submission });
+}
+/** One photo of a handed-in work: shown as it was handed in, or tidied. The linked rooms follow after the answer. */
+async function reviewPhoto(request: Request, assignmentId: string) {
+  const { task } = await reviewTask(request, assignmentId);
+  const input = await body(request), studentId = id(input.studentId), ref = db().doc(`submissions/${assignmentId}_${studentId}`);
+  await teacherPhoto(ref.id, id(input.uploadId), input.action);
+  if (task.data()!.sync?.exhibitionId || task.data()!.sync?.boardId) after(() => syncSubmission(assignmentId, studentId));
+  return json({ submission: await withFileUrls(mapped(await ref.get()), task.data()!.title) });
 }
 async function reviewBatch(request: Request, assignmentId: string) {
   const { ctx, task } = await reviewTask(request, assignmentId);
@@ -605,6 +624,7 @@ export async function handle(request: Request, operation: string, parameter?: st
       case 'submission-delete': return await deleteOwnSubmission(request, id(parameter));
       case 'submission-restore': return await restoreOwnSubmission(request, id(parameter));
       case 'review': return await review(request, id(parameter));
+      case 'review-photo': return await reviewPhoto(request, id(parameter));
       case 'review-batch': return await reviewBatch(request, id(parameter));
       case 'admin-overview': return await adminOverview(request);
       case 'admin-users': return await adminUsers(request, parameter);

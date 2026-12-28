@@ -58,7 +58,7 @@ export function editedHomeworkSync(current: Partial<HomeworkSync> | null | undef
 }
 
 /** The submission files an exhibition can show: photos first, then a processed video. */
-type SyncUpload = {path?: string; contentType?: string; thumbnailPath?: string};
+type SyncUpload = {path?: string; contentType?: string; thumbnailPath?: string; tidying?: boolean; photoAt?: string; tidy?: {recipe: unknown; off?: true; original: {path: string; thumbnailPath?: string | null}}};
 export type SyncMedia = {kind: 'image' | 'video'; upload: SyncUpload & {path: string}};
 export function syncableUploads(uploads: SyncUpload[]): SyncMedia[] {
   return uploads.flatMap((upload): SyncMedia[] => {
@@ -90,9 +90,11 @@ export function exhibitSelection(raw: unknown): {id: string; version: string}[] 
   return rows;
 }
 
-/** A failed sync is retried, but not forever: three tries per submission attempt. */
-export function syncDue(state: {attemptId?: string; status?: string; tries?: number} | undefined, attemptId: string) {
-  if (!state || state.attemptId !== attemptId) return true;
+/** Which pictures an attempt shows: changes when a photo is tidied or put back after it was handed in. */
+export const photosOf = (uploads: SyncUpload[] | undefined) => (uploads ?? []).map(upload => upload.photoAt).filter(Boolean).join(',');
+/** A failed sync is retried, but not forever: three tries per submission attempt and its pictures. */
+export function syncDue(state: {attemptId?: string; status?: string; tries?: number; photos?: string} | undefined, attemptId: string, photos = '') {
+  if (!state || state.attemptId !== attemptId || (state.photos ?? '') !== photos) return true;
   if (state.status === 'synced') return false;
   return (state.tries ?? 0) < 3;
 }

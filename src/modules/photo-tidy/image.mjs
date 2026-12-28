@@ -7,14 +7,19 @@ const chroma = (r, g, b) => Math.max(r, g, b) - Math.min(r, g, b);
 const paperLike = (r, g, b, least = 120) => {const y = r * .299 + g * .587 + b * .114; return y > least && chroma(r, g, b) < 26 + y * .1;};
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+/** Long pixel loops are written as steps: `atOnce` runs them through, and render.mjs lets other requests in between. */
+export const atOnce = steps => {for (;;) {const {done, value} = steps.next(); if (done) return value;}};
 export const quadArea = q => Math.abs(q.reduce((n, p, i) => {const r = q[(i + 1) % q.length]; return n + p[0] * r[1] - r[0] * p[1];}, 0)) / 2;
 
-function smooth({data, width: w, height: h}) {
+function* smooth({data, width: w, height: h}) {
   const out = new Float32Array(w * h * 3);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) {
-    let sum = 0, n = 0;
-    for (let v = Math.max(0, y - 1); v <= Math.min(h - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) {sum += data[(v * w + u) * 3 + c]; n++;}
-    out[(y * w + x) * 3 + c] = sum / n;
+  for (let y = 0; y < h; y++) {
+    if (y % 32 === 31) yield;
+    for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) {
+      let sum = 0, n = 0;
+      for (let v = Math.max(0, y - 1); v <= Math.min(h - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) {sum += data[(v * w + u) * 3 + c]; n++;}
+      out[(y * w + x) * 3 + c] = sum / n;
+    }
   }
   return out;
 }
@@ -69,10 +74,12 @@ function inOrder(q) {
 }
 
 /** Works on a small copy (480px is plenty). `sure` corners may be used as they are; `check` ones are shown to the teacher first. */
-export function findPaper(image) {
+export const findPaper = image => atOnce(findPaperSteps(image));
+export function* findPaperSteps(image) {
   const {width: w, height: h} = image, none = {corners: null, trust: 'none'};
   if (w < 60 || h < 60) return none;
-  const px = smooth(image), groups = edgeColours(px, w, h), isPaper = g => paperLike(...g.c);
+  const px = yield* smooth(image), groups = edgeColours(px, w, h), isPaper = g => paperLike(...g.c);
+  yield;
   // Paper that runs out of the photo is on the edge too; it is not the desk as long as something else is.
   const other = groups.filter(g => !isPaper(g)).reduce((n, g) => n + g.share, 0), desk = other >= .3 ? groups.filter(g => !isPaper(g)) : groups;
   const limits = desk.map(g => clamp(g.spread * 2.4, 13, 26)), out = new Uint8Array(w * h), queue = new Int32Array(w * h);
@@ -82,10 +89,12 @@ export function findPaper(image) {
   for (let x = 0; x < w; x++) {visit(x); visit((h - 1) * w + x);}
   for (let y = 0; y < h; y++) {visit(y * w); visit(y * w + w - 1);}
   for (let head = 0; head < tail; head++) {const i = queue[head], x = i % w; if (x) visit(i - 1); if (x < w - 1) visit(i + 1); if (i >= w) visit(i - w); if (i < w * (h - 1)) visit(i + w);}
+  yield;
   // Erode by two pixels so a pencil or a cable touching the sheet lets go, then keep the largest piece.
   const r = 2, solid = new Uint8Array(w * h), run = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {let ok = 1; for (let u = Math.max(0, x - r); u <= Math.min(w - 1, x + r) && ok; u++) ok = out[y * w + u] ? 0 : 1; run[y * w + x] = ok;}
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {let ok = 1; for (let v = Math.max(0, y - r); v <= Math.min(h - 1, y + r) && ok; v++) ok = run[v * w + x]; solid[y * w + x] = ok;}
+  yield;
   const mark = new Int32Array(w * h); let best = 0, size = 0, label = 0;
   for (let s = 0; s < w * h; s++) if (solid[s] && !mark[s]) {
     label++; tail = 0; queue[tail++] = s; mark[s] = label;
@@ -130,26 +139,33 @@ export function findPaper(image) {
 
 const FULL = [[0, 0], [1, 0], [1, 1], [0, 1]];
 /** The part inside the corners as a straight rectangle, then turned right by `turn` quarter turns. */
-export function straighten(image, corners, turn = 0) {
+export const straighten = (image, corners, turn = 0) => atOnce(straightenSteps(image, corners, turn));
+export function* straightenSteps(image, corners, turn = 0) {
   const {data, width: w, height: h} = image, plain = !corners || corners.every((p, i) => Math.abs(p[0] - FULL[i][0]) < .002 && Math.abs(p[1] - FULL[i][1]) < .002);
   let flat = image;
   if (!plain) {
     const q = corners.map(p => [p[0] * w, p[1] * h]), W = Math.max(16, Math.round(Math.max(dist(q[0], q[1]), dist(q[3], q[2])))), H = Math.max(16, Math.round(Math.max(dist(q[0], q[3]), dist(q[1], q[2]))));
     const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q, sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3, dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2, den = dx1 * dy2 - dx2 * dy1 || 1e-9;
     const g = (sx * dy2 - dx2 * sy) / den, k = (dx1 * sy - sx * dy1) / den, a = x1 - x0 + g * x1, b = x3 - x0 + k * x3, d = y1 - y0 + g * y1, e = y3 - y0 + k * y3, out = new Uint8ClampedArray(W * H * 3);
-    for (let y = 0, o = 0; y < H; y++) for (let x = 0; x < W; x++, o += 3) {
-      const u = (x + .5) / W, v = (y + .5) / H, z = g * u + k * v + 1, px = clamp((a * u + b * v + x0) / z - .5, 0, w - 1), py = clamp((d * u + e * v + y0) / z - .5, 0, h - 1);
-      const ix = Math.min(w - 2, px | 0), iy = Math.min(h - 2, py | 0), fx = px - ix, fy = py - iy, i = (iy * w + ix) * 3, j = i + w * 3;
-      for (let c = 0; c < 3; c++) out[o + c] = (data[i + c] * (1 - fx) + data[i + 3 + c] * fx) * (1 - fy) + (data[j + c] * (1 - fx) + data[j + 3 + c] * fx) * fy;
+    for (let y = 0, o = 0; y < H; y++) {
+      if (y % 32 === 31) yield;
+      for (let x = 0; x < W; x++, o += 3) {
+        const u = (x + .5) / W, v = (y + .5) / H, z = g * u + k * v + 1, px = clamp((a * u + b * v + x0) / z - .5, 0, w - 1), py = clamp((d * u + e * v + y0) / z - .5, 0, h - 1);
+        const ix = Math.min(w - 2, px | 0), iy = Math.min(h - 2, py | 0), fx = px - ix, fy = py - iy, i = (iy * w + ix) * 3, j = i + w * 3;
+        for (let c = 0; c < 3; c++) out[o + c] = (data[i + c] * (1 - fx) + data[i + 3 + c] * fx) * (1 - fy) + (data[j + c] * (1 - fx) + data[j + 3 + c] * fx) * fy;
+      }
     }
     flat = {data: out, width: W, height: H};
   }
   const t = ((turn % 4) + 4) % 4;
   if (!t) return flat;
   const W = t === 2 ? flat.width : flat.height, H = t === 2 ? flat.height : flat.width, out = new Uint8ClampedArray(W * H * 3), s = flat.data, fw = flat.width, fh = flat.height;
-  for (let y = 0, o = 0; y < H; y++) for (let x = 0; x < W; x++, o += 3) {
-    const i = (t === 1 ? (fh - 1 - x) * fw + y : t === 2 ? (fh - 1 - y) * fw + fw - 1 - x : x * fw + fw - 1 - y) * 3;
-    out[o] = s[i]; out[o + 1] = s[i + 1]; out[o + 2] = s[i + 2];
+  for (let y = 0, o = 0; y < H; y++) {
+    if (y % 64 === 63) yield;
+    for (let x = 0; x < W; x++, o += 3) {
+      const i = (t === 1 ? (fh - 1 - x) * fw + y : t === 2 ? (fh - 1 - y) * fw + fw - 1 - x : x * fw + fw - 1 - y) * 3;
+      out[o] = s[i]; out[o + 1] = s[i + 1]; out[o + 2] = s[i + 2];
+    }
   }
   return {data: out, width: W, height: H};
 }
@@ -174,13 +190,27 @@ function light({data, width: w, height: h}) {
   const sorted = soft.slice().sort((a, b) => a - b);
   return {cells: soft, share: paper / seen, tint: paper ? sum.map(v => v / paper) : null, low: at(.01), high: at(.985), middle: at(.5), top: sorted[Math.floor(sorted.length * .9)], bottom: sorted[Math.floor(sorted.length * .1)]};
 }
-/** 0 leave as it is, 1 clear a little. Never suggests the strong setting by itself. */
+/**
+ * How much of the picture is crayon, paint or coloured pencil, measured against the tint of its own paper, so a sheet
+ * under yellow light still counts as white. 0 is a page of writing; a page that is coloured all over gives 1.
+ */
+export function colouredShare({data, width: w, height: h}) {
+  const step = Math.max(1, Math.floor(Math.sqrt(w * h / 40000))), all = [];
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {const i = (y * w + x) * 3; all.push([data[i], data[i + 1], data[i + 2], luma(data, i)]);}
+  const middle = list => list.sort((a, b) => a - b)[list.length >> 1], bright = all.map(p => p[3]).sort((a, b) => a - b)[Math.floor((all.length - 1) * .95)];
+  const pale = all.filter(p => p[3] >= bright * .72 && p[3] > 1), tint = [0, 1, 2].map(c => middle(pale.map(p => p[c] / p[3])) || 1);
+  if (!pale.length || Math.max(...tint) - Math.min(...tint) > .3) return 1;
+  return all.filter(p => chroma(p[0] / tint[0], p[1] / tint[1], p[2] / tint[2]) > Math.max(14, p[3] * .11)).length / all.length;
+}
+/** 0 leave as it is, 1 clear a little. Never suggests the strong setting by itself, and never clears a coloured picture: pale crayon would turn vivid. */
 export function clearNeeded(image) {
+  if (colouredShare(image) > .06) return 0;
   const l = light(image), uneven = l.share > .45 && l.bottom > 0 && l.top / l.bottom > 1.22;
   return l.high - l.low < 150 || l.low > 78 || uneven || l.share > .45 && l.top < 196 ? 1 : 0;
 }
 /** Evens out shadow on paper, takes the grey veil off and gives lines more contrast. Colours keep their hue. */
-export function clear(image, level) {
+export const clear = (image, level) => atOnce(clearSteps(image, level));
+export function* clearSteps(image, level) {
   if (!level) return image;
   const {data, width: w, height: h} = image, l = light(image), out = new Uint8ClampedArray(data.length), strong = level > 1, flatten = l.share > .4 && l.top > 0;
   const white = l.top, even = strong ? 1 : .8, most = strong ? 2.1 : 1.6, tint = [1, 1, 1];
@@ -189,7 +219,9 @@ export function clear(image, level) {
   const base = lo > lowest ? lowest : lo, gain = Math.min(strong ? 3.2 : 2.2, (target - base) / Math.max(40, high - dark)), curve = strong ? .32 : .14, table = new Float32Array(1024);
   // A gentle S around the middle: light stays light, pencil gets darker.
   for (let v = 0; v < 1024; v++) {const t = v / 1023; table[v] = 255 * (t + curve * (t - .5) * (1 - (2 * t - 1) ** 2) * (flatten && t > .5 ? .6 : 1));}
+  yield;
   for (let y = 0; y < h; y++) {
+    if (y % 32 === 31) yield;
     const gy = clamp((y + .5) / h * GRID - .5, 0, GRID - 1), y0 = Math.min(GRID - 2, gy | 0), fy = gy - y0;
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 3; let k = 1;

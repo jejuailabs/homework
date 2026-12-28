@@ -136,3 +136,16 @@ test('homework goes into the class book drawer only when asked, and only the wor
   const [key] = f.data.get('classBookDrawers/c1').works; assert.ok(f.data.has(`exhibitions/e1/artworks/${key.split(':')[1]}`)); assert.equal(f.data.get('classBookDrawers/c1').ownerUid, 't1');
   await f.send({exhibitionId: 'e1', submissions: both, drawer: true}); assert.equal(f.data.get('classBookDrawers/c1').works.length, 1);
 });
+
+test('a tidied homework photo hangs tidied with the handed-in one beside it, and a later change keeps what the teacher set', async () => {
+  const f = fixture({'exhibitions/e1': room()}), original = {path: 'hw/p1.jpg', thumbnailPath: null}, photo = more => f.data.set('submissions/h1_p1', {...f.data.get('submissions/h1_p1'), uploads: [{contentType: 'image/jpeg', ...more}]});
+  f.data.set('assignments/h1', {...f.data.get('assignments/h1'), sync: {exhibitionId: 'e1', boardId: null}});
+  photo({path: 'hw/tidy-1', photoAt: 't1', tidy: {recipe: {clear: 1}, original}}); await f.sync.syncSubmission('h1', 'p1');
+  const first = works(f, 'e1')[0]; assert.match(first.displayPath, /\/tidy\.webp$/); assert.match(first.tidy.original.displayPath, /\/display\.webp$/); assert.equal(f.files.size, 4); assert.equal(first.storedBytes, 40); assert.equal(first.tidy.bytes, 20);
+  await f.sync.syncSubmission('h1', 'p1'); assert.equal(works(f, 'e1')[0].uploadId, first.uploadId);
+  // The teacher hides and renames the work; then the photo of the same answer is put back in the homework.
+  const key = [...f.data.keys()].find(name => name.startsWith('exhibitions/e1/artworks/')); f.data.set(key, {...f.data.get(key), status: 'hidden', title: '새 제목'}); f.data.set('exhibitions/e1', {...f.data.get('exhibitions/e1'), approvedCount: 0});
+  photo({path: 'hw/p1.jpg', photoAt: 't2', tidy: {recipe: {clear: 1}, original, off: true}}); await f.sync.syncSubmission('h1', 'p1');
+  const now = works(f, 'e1')[0]; assert.notEqual(now.uploadId, first.uploadId); assert.match(now.displayPath, /\/display\.webp$/); assert.equal(now.tidy, undefined); assert.equal(now.status, 'hidden'); assert.equal(now.title, '새 제목');
+  assert.equal(works(f, 'e1').length, 1); assert.equal(f.data.get('exhibitions/e1').approvedCount, 0); assert.equal(f.data.get('exhibitions/e1').artworkCount, 1); assert.equal(f.cleaned.length, 1);
+});

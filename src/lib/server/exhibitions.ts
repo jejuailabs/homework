@@ -31,6 +31,9 @@ import {reconcileHomeworkSync} from './homework-sync';
 import {autoTags, effectiveTags, normalizeTags} from '../exhibition-tags';
 import {archiveFiles, archiveRows, archiveTags} from './exhibition-archive';
 import {COVER_BATCH} from '../hall-index';
+import {autoTidyFor} from '@/modules/photo-tidy/access';
+import {catchUp, queueTidy, runTidyJob, uploadSeen} from '@/modules/photo-tidy/jobs';
+import {tidyingLate, tidyingNow, worthALook} from '@/modules/photo-tidy/policy';
 import {DELETE_PHRASE} from '../delete-phrase';
 import {DEFAULT_HALL, HALL_KINDS, hallOf, hallRecordId, isHallId, isHallKind, type HallKind} from '../exhibition-halls';
 import type { ArtReaction, ArtworkStatus, Exhibition, ExhibitionArtwork, ExhibitionComment, ExhibitionStudent, ExhibitionStorageUsage } from '../exhibition-types';
@@ -93,7 +96,7 @@ async function signedArtwork(ctx: Context, exhibition: Exhibition, value: Data, 
     title: value.title, description: value.description, status: value.status,
     feedback: canViewArtworkFeedback(ctx, exhibition, value.studentId) ? value.feedback : '',
     width: value.width, height: value.height, url, thumbnailUrl, ...(videoUrl ? {videoUrl} : {}), ...(audioUrl ? {audioUrl, audioFileName: String(value.audioFileName || '')} : {}),
-    ...(isHomeworkCopy(value) ? {fromHomework: true} : {}),
+    ...(isHomeworkCopy(value) ? {fromHomework: true} : {}), ...(value.tidy ? {tidied: true} : {}), ...(value.tidyPending && tidyingNow(value.createdAt) ? {tidying: true} : {}), ...(value.tidyCheck && ownsExhibition(ctx, exhibition) && worthALook(value.createdAt) ? {tidyCheck: true} : {}),
     createdAt: value.createdAt, reviewedAt: value.reviewedAt,
     ...(ownReaction ? { ownReaction: artReaction(ownReaction) } : {}),
     ...(canViewArtworkFeedback(ctx, exhibition, value.studentId) ? { reactionCounts: { music: value.reactionCounts?.music ?? 0, colors: value.reactionCounts?.colors ?? 0, idea: value.reactionCounts?.idea ?? 0, story: value.reactionCounts?.story ?? 0 } } : {}),
@@ -235,6 +238,7 @@ async function detail(ctx: Context, exhibition: Exhibition, request: Request) {
   const mine = new Map(reactions.docs.map(doc => [doc.data().artworkId, doc.data().kind]));
   const visible = works.docs.map(mapped).filter(value => canViewArtwork(ctx, exhibition, value as { studentId: string; status: ArtworkStatus })).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const artworks = await Promise.all(visible.map(value => signedArtwork(ctx, exhibition, value, mine.get(value.id))));
+  if (visible.some(value => value.tidyPending && tidyingLate(value.createdAt))) after(catchUp);
   return json({
     exhibition, artworks, artworkLimit: EXHIBITION_ARTWORK_LIMIT,
     ...(roster ? { students: roster.docs.filter(doc => !doc.data().disabled).map(studentValue).sort((a, b) => a.number - b.number) } : {}),
@@ -419,6 +423,7 @@ export async function cleanupExpiredExhibitionUploads() {
   return {cleaned,hasMore:expired.length===100};
 }
 async function initUpload(ctx: Context, exhibition: Exhibition, request: Request) {
+  uploadSeen();
   submissionAccess(ctx, exhibition);
   const input = await body(request);
   // kind 'audio': a sound file staged to go with the photo in the same finalize call.
@@ -464,6 +469,7 @@ async function cancelUpload(ctx: Context, exhibition: Exhibition, uploadId: stri
   return json({ok: true});
 }
 async function prepareImage(uploadId: string, upload: Data, processingToken: string) {
+  uploadSeen();
   const file = bucket().file(upload.path);
   const [metadata] = await file.getMetadata().catch(() => { throw new ApiError(409, '사진을 전송하고 있어요. 잠시 뒤 다시 시도해 주세요.', 'UPLOAD_INCOMPLETE'); });
   // Remove Firebase download tokens even for invalid files, before attempting decoding.
@@ -570,7 +576,7 @@ async function finalize(ctx: Context, exhibition: Exhibition, request: Request) 
   }
   if (!acquired) return json({ artwork: await signedArtwork(ctx, exhibition, mapped(await artRef(exhibition.id, upload.artworkId || uploadId).get())) });
   try {
-  const image = await prepareImage(uploadId, upload, processingToken);
+  const image = await prepareImage(uploadId, upload, processingToken), autoTidy = await autoTidyFor(exhibition.ownerUid);
   const audio = audioUploadId ? await prepareAudio(ctx, exhibition, audioUploadId) : null;
   const audioRef = audio ? db().doc(`exhibitionUploads/${audio.id}`) : null;
   const slot = studentId ? exhibitionRef(exhibition.id).collection('studentWorks').doc(studentId) : null;
@@ -607,12 +613,14 @@ async function finalize(ctx: Context, exhibition: Exhibition, request: Request) 
       studentId, studentName: freshStudent?.data()?.name ?? '', studentNumber: freshStudent?.data()?.number ?? 0,
       title, description, artworkDate, artistName: ctx.role === 'student' ? freshStudent?.data()?.name ?? '' : artistName || freshStudent?.data()?.name || '', status: ctx.role === 'student' ? 'pending' : 'approved', feedback: '', ...image,
       ...(audio ? {audioUploadId: audio.id, audioPath: audio.path, audioContentType: audio.contentType, audioFileName: audio.fileName, audioBytes: audio.size, storedBytes: image.storedBytes + audio.size} : {}),
+      ...(autoTidy ? {tidyPending: uploadId} : {}),
       createdAt: now(), reviewedAt: ctx.role === 'student' ? null : now(), commentCount: previous.data()?.commentCount || 0, reactionCounts: previous.data()?.reactionCounts || { music: 0, colors: 0, idea: 0, story: 0 },
     };
     const usage = settleExhibitionBytes(storageValue(quota.data()), (freshUpload.data()!.reservedBytes ?? 0) + (freshAudio?.data()?.reservedBytes ?? 0), image.storedBytes + (audio?.size ?? 0));
     if (audioRef && audio) tx.update(audioRef, { status: 'submitted', artworkId: ref.id, submittedAt: now(), reservedBytes: 0, storedBytes: audio.size, cleanupAt: null });
     tx.set(db().doc(`uploadTransferStats/gallery_${uploadId}`),{ownerUid:exhibition.ownerUid,bytes:upload.size,month:artworkToday().slice(0,7),createdAt:now(),source:'gallery'});
     tx.set(ref, value);
+    if (autoTidy) queueTidy(tx, `art_${uploadId}`, {kind: 'artwork', exhibitionId: exhibition.id, artworkId: ref.id, uploadId});
     if (slot) tx.set(slot, {artworkId: ref.id});
     if (previous.exists) cleanupJobs.add(queueReplacedArtwork(tx, exhibition.ownerUid, previous.data()!));
     extras.forEach(doc=>{cleanupJobs.add(queueReplacedArtwork(tx, exhibition.ownerUid, doc.data()!));tx.delete(doc.ref);});
@@ -623,6 +631,8 @@ async function finalize(ctx: Context, exhibition: Exhibition, request: Request) 
     return value;
   });
   await cleanupReplacedArtworks(exhibition.ownerUid,[...cleanupJobs]).catch(()=>console.error('Replaced artwork cleanup deferred'));
+  // The upload is done. The desk is cut away and the page straightened after the answer, and the shown picture changes then.
+  if (autoTidy) after(async () => {await runTidyJob(`art_${uploadId}`); await catchUp();});
   return json({ artwork: await signedArtwork(ctx, exhibition, result) }, 201);
   } catch (error) {
     await cleanupUpload(upload.ownerUid, uploadId, processingToken);

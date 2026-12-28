@@ -36,3 +36,28 @@ export function keysOf(value: unknown, limit: number): string[] {
 }
 /** What is ticked at first: only photos whose paper was found for certain, or that need clearing and nothing else. */
 export const pickedAtFirst = (s: Pick<Scanned, 'trust' | 'recipe'>) => (s.trust === 'sure' || s.trust === 'none') && changes(s.recipe);
+
+// ---- 올릴 때 저절로 다듬기 ----
+/** Photo files the server can open and write again. Phone HEIC files and drawings of other kinds stay as they came. */
+export const tidyable = (contentType: unknown) => ['image/jpeg', 'image/png', 'image/webp'].includes(String(contentType));
+/** A screen waits this long for a photo to change; later the photo simply stays as it was uploaded until the clean-up run. */
+export const TIDYING_MS = 3 * 60_000;
+export const tidyingNow = (since: unknown, at = Date.now()) => {const from = Date.parse(String(since ?? '')); return Number.isFinite(from) && at - from < TIDYING_MS;};
+
+/** Marked long ago and still not done: its turn was cut off. */
+export const tidyingLate = (since: unknown) => Number.isFinite(Date.parse(String(since ?? ''))) && !tidyingNow(since);
+/** A teacher is reminded of a photo that was left uncut for a week; after that it is simply as they want it. */
+export const worthALook = (since: unknown, at = Date.now()) => {const from = Date.parse(String(since ?? '')); return Number.isFinite(from) && at - from < 7 * 86_400_000;};
+
+/** featureAccess/photoAutoTidy (없으면 관리자 학급만). PHOTO_AUTO_TIDY_DISABLED=true면 모두 멈춘다. */
+export type AutoTidyAccess = {mode: 'off' | 'admins' | 'allowlist' | 'all'; teacherUids: string[]};
+export function autoTidyAccess(value: unknown): AutoTidyAccess {
+  const data = (value ?? {}) as Partial<AutoTidyAccess>;
+  const mode = data.mode === 'all' || data.mode === 'allowlist' || data.mode === 'off' ? data.mode : 'admins';
+  return {mode, teacherUids: Array.isArray(data.teacherUids) ? data.teacherUids.filter(uid => typeof uid === 'string' && /^[\w-]{1,128}$/.test(uid)).slice(0, 500) : []};
+}
+export function autoTidyAllowed(config: AutoTidyAccess, uid: string, role: string, killSwitch?: string) {
+  if (killSwitch === 'true' || config.mode === 'off') return false;
+  if (role === 'admin' || role === 'superadmin') return true;
+  return config.mode === 'all' || config.mode === 'allowlist' && config.teacherUids.includes(uid);
+}

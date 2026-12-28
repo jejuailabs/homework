@@ -12,8 +12,9 @@ import {autoTags} from '../exhibition-tags';
 import type {ExhibitionTheme} from '../exhibition-types';
 import {DEFAULT_HALL} from '../exhibition-halls';
 import {moduleOptions} from '@/modules/artwork-extensions/types';
+import {tidyingNow} from '@/modules/photo-tidy/policy';
 import {workTitle} from '../submission-edit';
-import {exhibitOutcome, homeworkSyncTargets, syncDue, syncableUploads, type ExhibitOutcome, type HomeworkSync, type SyncMedia} from './homework-sync-policy';
+import {exhibitOutcome, homeworkSyncTargets, photosOf, syncDue, syncableUploads, type ExhibitOutcome, type HomeworkSync, type SyncMedia} from './homework-sync-policy';
 
 /**
  * Homework auto-sync: a homework room may feed one exhibition and/or one participation board in the same class.
@@ -100,7 +101,7 @@ async function boardPost(assignment: Data, submission: Data, boardId: string) {
 }
 
 /** Display and thumbnail WebP copies in the exhibition's own storage, so deleting the room never touches homework files. */
-async function exhibitionImages(exhibitionId: string, fileId: string, sourcePaths: string[]) {
+async function exhibitionImages(exhibitionId: string, fileId: string, sourcePaths: string[], names = ['display', 'thumbnail']) {
   let buffer: Buffer | null = null, info: Metadata | null = null;
   for (const path of sourcePaths) {
     // Phones may send HEIC originals; the phone-made JPEG thumbnail is the fallback source.
@@ -110,7 +111,7 @@ async function exhibitionImages(exhibitionId: string, fileId: string, sourcePath
   const image = sharp(buffer, {limitInputPixels: EXHIBITION_PIXEL_LIMIT, animated: false});
   const display = await image.clone().rotate().resize({width: 2000, height: 2000, fit: 'inside', withoutEnlargement: true}).webp({quality: 86}).toBuffer();
   const thumbnail = await image.clone().rotate().resize({width: 480, height: 480, fit: 'inside', withoutEnlargement: true}).webp({quality: 78}).toBuffer();
-  const displayPath = `exhibition-assets/${exhibitionId}/${fileId}/display.webp`, thumbnailPath = `exhibition-assets/${exhibitionId}/${fileId}/thumbnail.webp`;
+  const [displayPath, thumbnailPath] = names.map(name => `exhibition-assets/${exhibitionId}/${fileId}/${name}.webp`);
   const options = {resumable: false, metadata: {contentType: 'image/webp', cacheControl: FILE_CACHE_CONTROL}};
   await Promise.all([bucket().file(displayPath).save(display, options), bucket().file(thumbnailPath).save(thumbnail, options)]);
   const swapped = [5, 6, 7, 8].includes(info.orientation ?? 1);
@@ -123,7 +124,7 @@ async function exhibitionArtwork(assignment: Data, submission: Data, exhibitionI
   if (!media) return setArtworkWithdrawn(assignment, submission.studentId, exhibitionId, true);
   const roomRef = db().doc(`exhibitions/${exhibitionId}`), room = (await roomRef.get()).data();
   if (!room || room.classId !== assignment.classId) return;
-  const fileId = artworkFileId(assignment, submission);
+  const fileId = artworkFileId(assignment, submission, media);
   return placeArtwork(assignment, submission, exhibitionId, room, media, fileId);
 }
 
@@ -136,12 +137,13 @@ export async function exhibitSubmission(assignment: Data, submission: Data, exhi
   if (!media) return 'nofile';
   const roomRef = db().doc(`exhibitions/${exhibitionId}`), room = (await roomRef.get()).data();
   if (!room || room.classId !== assignment.classId) throw new ApiError(404, '전시실을 찾을 수 없어요.');
-  const fileId = artworkFileId(assignment, submission), works = await roomRef.collection('artworks').where('studentId', '==', submission.studentId).get();
+  const fileId = artworkFileId(assignment, submission, media), works = await roomRef.collection('artworks').where('studentId', '==', submission.studentId).get();
   const outcome = exhibitOutcome(works.docs.map(doc => doc.data()), submission.id, fileId);
   if (outcome !== 'existing') await placeArtwork(assignment, submission, exhibitionId, room, media, fileId, description);
   return outcome;
 }
-const artworkFileId = (assignment: Data, submission: Data) => `hs_${hash(`${assignment.id}:${submission.studentId}:${submission.attemptId}`).slice(0, 24)}`;
+/** New for every attempt, and for every change of its photo, so a picture that was already shown is never overwritten. */
+const artworkFileId = (assignment: Data, submission: Data, media: SyncMedia) => `hs_${hash([assignment.id, submission.studentId, submission.attemptId, media.upload.photoAt].filter(Boolean).join(':')).slice(0, 24)}`;
 
 /** This homework's artwork of one student in a room (an earlier copy keeps its id), or where a first copy goes. */
 async function artworkRefOf(assignmentId: string, studentId: string, exhibitionId: string) {
@@ -154,7 +156,10 @@ async function placeArtwork(assignment: Data, submission: Data, exhibitionId: st
   const roomRef = db().doc(`exhibitions/${exhibitionId}`), video = media.kind === 'video';
   // A video artwork keeps playing the homework's processed file; only its poster is copied.
   const sources = (video ? [media.upload.thumbnailPath] : [media.upload.path, media.upload.thumbnailPath]).filter((path): path is string => !!path);
-  const image = await exhibitionImages(exhibitionId, fileId, sources);
+  // A tidied photo hangs tidied, with the handed-in one beside it, so 되돌리기 works in the room as well.
+  const before = media.upload.tidy?.off ? undefined : media.upload.tidy?.original, shown = await exhibitionImages(exhibitionId, fileId, sources, before ? ['tidy', 'tidy-small'] : undefined);
+  const original = before ? await exhibitionImages(exhibitionId, fileId, [before.path, before.thumbnailPath].filter((path): path is string => !!path)).catch(() => null) : null;
+  const image = original ? {...shown, storedBytes: shown.storedBytes + original.storedBytes, tidy: {recipe: media.upload.tidy!.recipe, bytes: shown.storedBytes, at: now(), original: {displayPath: original.displayPath, thumbnailPath: original.thumbnailPath, width: original.width, height: original.height}}} : shown;
   const ref = await artworkRefOf(assignment.id, submission.studentId, exhibitionId);
   const roster = (await db().doc(`classes/${assignment.classId}/students/${submission.studentId}`).get()).data();
   const cleanupJobs: string[] = [];
@@ -166,8 +171,11 @@ async function placeArtwork(assignment: Data, submission: Data, exhibitionId: st
       if (previous.data()?.uploadId === fileId) return;
       if (!previous.exists && (fresh.data()!.artworkCount ?? 0) >= EXHIBITION_ARTWORK_LIMIT) throw new ApiError(409, '전시 한 곳에는 작품 300점까지 담을 수 있어요.', 'ARTWORK_LIMIT');
       const usage = settleExhibitionBytes({usedBytes: quota.data()?.usedBytes ?? 0, reservedBytes: quota.data()?.reservedBytes ?? 0, limitBytes: exhibitionStorageLimit(process.env.EXHIBITION_STORAGE_LIMIT_BYTES)}, 0, image.storedBytes);
-      const stamp = now();
-      tx.set(ref, {
+      const stamp = now(), old = previous.data();
+      // Only the photo of the same answer changed: whatever the teacher set on the work since then stays.
+      const samePiece = !!old && old.source?.submissionId === submission.id && old.source?.attemptId === submission.attemptId, {tidy: _tidy, tidyPending: _pending, ...work} = old ?? {};
+      if (samePiece) tx.set(ref, {...work, uploadId: fileId, ...image, ...(description ? {description} : {})});
+      else tx.set(ref, {
         id: ref.id, uploadId: fileId, exhibitionId, classId: assignment.classId, uploaderUid: room.ownerUid,
         studentId: submission.studentId, studentName: submission.studentName || roster?.name || '', studentNumber: roster?.number || 0,
         // The day the child handed it in, not the day it reached the room.
@@ -176,16 +184,16 @@ async function placeArtwork(assignment: Data, submission: Data, exhibitionId: st
         source: {kind: 'assignment', assignmentId: assignment.id, submissionId: submission.id, attemptId: submission.attemptId},
         createdAt: previous.data()?.createdAt || stamp, reviewedAt: stamp, commentCount: previous.data()?.commentCount || 0, reactionCounts: previous.data()?.reactionCounts || {colors: 0, idea: 0, story: 0},
       });
-      if (previous.exists && previous.data()?.displayPath) {
-        const old = previous.data()!, oldFile = old.uploadId || old.displayPath.split('/')[2], jobId = hash(`${exhibitionId}:${oldFile}`);
+      if (old?.displayPath) {
+        const oldFile = old.uploadId || old.displayPath.split('/')[2], jobId = hash(`${exhibitionId}:${oldFile}`);
         tx.set(db().doc(`exhibitionAssetCleanup/${jobId}`), {ownerUid: room.ownerUid, paths: artworkPictures(old), bytes: old.storedBytes || 0, originalManifest: oldFile});
         cleanupJobs.push(jobId);
       }
       tx.set(quota.ref, {...usage, updatedAt: stamp});
-      tx.update(roomRef, {artworkCount: (fresh.data()!.artworkCount ?? 0) + (previous.exists ? 0 : 1), approvedCount: (fresh.data()!.approvedCount ?? 0) + (previous.exists && previous.data()?.status === 'approved' ? 0 : 1), updatedAt: stamp});
+      tx.update(roomRef, {artworkCount: (fresh.data()!.artworkCount ?? 0) + (previous.exists ? 0 : 1), approvedCount: (fresh.data()!.approvedCount ?? 0) + (samePiece || old?.status === 'approved' ? 0 : 1), updatedAt: stamp});
     });
   } catch (error) {
-    await Promise.allSettled([bucket().file(image.displayPath).delete({ignoreNotFound: true}), bucket().file(image.thumbnailPath).delete({ignoreNotFound: true})]);
+    await Promise.allSettled(artworkPictures(image).map(path => bucket().file(path).delete({ignoreNotFound: true})));
     throw error;
   }
   // Imported here: exhibitions.ts also imports this module.
@@ -238,13 +246,14 @@ export async function syncSubmission(assignmentId: string, studentId: string) {
     const assignment = assignmentDoc.exists ? {...assignmentDoc.data(), id: assignmentDoc.id} as Data : null, submission = submissionDoc.exists ? {...submissionDoc.data(), id: submissionDoc.id} as Data : null;
     const sync = assignment?.sync as HomeworkSync | undefined;
     if (!assignment || !submission || !sync || (!sync.exhibitionId && !sync.boardId) || !submission.attemptId || submission.filesRemoved) return;
-    if (!syncDue(state.data(), submission.attemptId)) return;
+    const photos = photosOf(submission.uploads), sent = state.data();
+    if (!syncDue(sent, submission.attemptId, photos)) return;
     const errors: string[] = [];
     // One quick retry absorbs a dropped storage connection; anything else waits for the next trigger.
     const attempt = async (label: string, work: () => Promise<void>) => {try {await work();} catch {await new Promise(resolve => setTimeout(resolve, 1000)); await work().catch(error => {errors.push(`${label}:${(error as ApiError).code || 'error'}`);});}};
     if (sync.boardId) await attempt('board', () => boardPost(assignment, submission, sync.boardId!));
     if (sync.exhibitionId) await attempt('exhibition', async () => {await exhibitionArtwork(assignment, submission, sync.exhibitionId!);});
-    await stateRef(assignmentId, studentId).set({assignmentId, studentId, attemptId: submission.attemptId, status: errors.length ? 'failed' : 'synced', errors, tries: state.data()?.attemptId === submission.attemptId ? (state.data()?.tries ?? 0) + 1 : 1, updatedAt: now()});
+    await stateRef(assignmentId, studentId).set({assignmentId, studentId, attemptId: submission.attemptId, photos, status: errors.length ? 'failed' : 'synced', errors, tries: sent?.attemptId === submission.attemptId && (sent?.photos ?? '') === photos ? (sent?.tries ?? 0) + 1 : 1, updatedAt: now()});
   } catch {console.error('Homework sync failed');}
 }
 
@@ -271,7 +280,9 @@ export async function reconcileHomeworkSync(assignmentId: string) {
     const synced = new Map(states.docs.map(doc => [doc.data().studentId, doc.data()]));
     for (const doc of submissions.docs) {
       const value = doc.data(), done = synced.get(value.studentId);
-      if (syncDue(done, value.attemptId)) await syncSubmission(assignmentId, value.studentId);
+      // Photos still being tidied reach the room right after that, from the upload's own turn.
+      if (value.uploads?.some((upload: Data) => upload.tidying) && tidyingNow(value.editedAt ?? value.submittedAt)) continue;
+      if (syncDue(done, value.attemptId, photosOf(value.uploads))) await syncSubmission(assignmentId, value.studentId);
     }
   } catch {console.error('Homework sync reconcile failed');}
 }
