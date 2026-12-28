@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {artScreenSize, CLASSROOM_CAPACITY, CLASSROOM_POSTER, CLASSROOM_WINDOW, classroomOrder, classroomPosterSlot, worldTakesKeys, exhibitionFrameSize, exhibitionRoomDimensions, exhibitionWallSlots, GALLERY_SCREEN, WORLD_WING_CAPACITY} from './exhibition-world-layout';
+import {artScreenSize, CLASSROOM_CAPACITY, CLASSROOM_POSTER, CLASSROOM_WINDOW, classroomOrder, classroomPosterSlot, worldTakesKeys, exhibitionFrameSize, exhibitionRoomDimensions, exhibitionWallSlots, GALLERY_SCREEN, overviewBatch, WORLD_WING_CAPACITY} from './exhibition-world-layout';
 
 // Clearance covers the displayed 2.65 × 1.87 frame, its name plaque,
 // and the 0.04 bevel, rather than just testing the frame's center point.
@@ -74,6 +74,16 @@ test('25 wall artworks surround the central screen without hiding any frame or c
 });
 
 test('the central screen follows portrait and landscape ratios within the wall and keeps a narrow white mat',()=>{for(const [width,height]of [[480,720],[720,480],[720,720],[100,1000],[1000,100]]){const value=artScreenSize(width,height);assert(Math.abs(value.imageWidth/value.imageHeight-width/height)<1e-9);assert(value.imageWidth<=6.40001&&value.imageHeight<=4.20001);assert(value.width<=GALLERY_SCREEN.outerWidth&&value.height<=GALLERY_SCREEN.outerHeight);assert(Math.abs(value.width-value.imageWidth-.35)<1e-9);assert(Math.abs(value.surfaceHeight-value.imageHeight-.42)<1e-9);}assert.deepEqual(artScreenSize(NaN,0),artScreenSize());assert.equal(artScreenSize(1,1,true).imageWidth,6.4);});
+
+test('the big screen shows a class of 30 on one overview page, in at most five rows', () => {
+  const works = Array.from({length: 31}, (_, i) => i);
+  for (let count = 1; count <= 30; count++) {
+    const {page, batch, columns} = overviewBatch(works.slice(0, count), count - 1);
+    assert.deepEqual([page, batch.length], [0, count]);
+    assert(Math.ceil(count / columns) <= 5);
+  }
+  assert.deepEqual(overviewBatch(works, 30), {page: 1, batch: [30], columns: 1});
+});
 
 test('the class lobby hangs six posters on each of three walls, none overlapping and none behind the window', () => {
   assert.equal(CLASSROOM_CAPACITY, 18);

@@ -5,7 +5,7 @@ import {FRAME_EDGE, LAMP_SPACE, NAME_SPACE, WALL_CAPACITY, hangWorks, wallPages}
 const W = 1200, H = 480;
 const mixes = [[4 / 3], [3 / 4], [4 / 3, 3 / 4, 1], [undefined, 9, .05, 16 / 9]];
 
-test('every count up to 25 hangs whole, inside the wall and without touching', () => {
+test('every count up to 30 hangs whole, inside the wall and without touching', () => {
   for (const mix of mixes) for (const [w, h] of [[W, H], [500, 700]]) for (let count = 1; count <= WALL_CAPACITY; count++) {
     const hung = hangWorks(Array.from({length: count}, (_, index) => mix[index % mix.length]), w, h);
     assert.deepEqual(hung.map(item => item.index), Array.from({length: count}, (_, index) => index));
@@ -22,18 +22,19 @@ test('the picture keeps its own shape inside the frame', () => {
   assert.ok(Math.abs((tall.width - edge) / (tall.height - edge) - 3 / 4) < 1e-6);
 });
 
-test('fewer works hang larger, and 25 stay readable on a desktop wall', () => {
+test('fewer works hang larger, and a class of 30 stays readable on a desktop wall', () => {
   const size = (count: number) => hangWorks(Array(count).fill(4 / 3), W, H)[0].height;
-  assert.ok(size(3) > size(12) && size(12) > size(25));
-  assert.ok(size(25) >= 66, `${size(25)}`);
+  assert.ok(size(3) > size(12) && size(12) > size(30));
+  // Four rows of eight: as large as 25 works were.
+  assert.ok(size(30) >= 85, `${size(30)}`);
 });
 
-test('26 works fill two even walls; an empty room still has one', () => {
-  assert.deepEqual(wallPages(25), [{start: 0, end: 25}]);
-  assert.deepEqual(wallPages(26), [{start: 0, end: 13}, {start: 13, end: 26}]);
+test('a class of 30 shares one wall, 31 fill two even walls; an empty room still has one', () => {
+  assert.deepEqual(wallPages(30), [{start: 0, end: 30}]);
+  assert.deepEqual(wallPages(31), [{start: 0, end: 16}, {start: 16, end: 31}]);
   assert.deepEqual(wallPages(0), [{start: 0, end: 0}]);
   const pages = wallPages(300);
-  assert.equal(pages.length, 12);
-  assert.ok(pages.every(page => page.end - page.start === 25));
+  assert.equal(pages.length, 10);
+  assert.ok(pages.every(page => page.end - page.start === 30));
   assert.deepEqual(hangWorks([], W, H), []);
 });
