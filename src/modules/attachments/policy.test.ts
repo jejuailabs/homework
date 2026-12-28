@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   AUDIO_BYTES, FILE_BYTES, assertContent, attachmentInput, attachmentMarker, gridsText, inlineForBerry, kindOfName, lessonDraft, sniff, tidy, timetableDraft, r2Access, r2Opened, r2HasRoom, r2QuotaBytes, R2_DEFAULT_QUOTA_GB,
+  BERRY_INLINE_CHARS, BERRY_PAGE_CHARS, BERRY_TEXT_MAX, MAX_PER_MESSAGE, berryMessage, filesWithin, jsonPrefix,
 } from './policy';
 
 // Kinds come from the extension; the size limit depends on the kind (recordings get 30MB, everything else 10MB).
@@ -34,11 +35,38 @@ assert.equal(gridsText([{name: '표 1', rows: [['', '월', '화'], ['1', '국어
 assert.equal(gridsText([{name: 'A', rows: [['x']]}, {name: 'B', rows: [['y']]}]), '[A]\nx\n\n[B]\ny');
 assert.equal(tidy('a\r\nb\u0000\n\n\n\n\nc  '), 'a\nb\n\n\nc');
 
-// What rides along with a Berry message: an even share per file, with a flag when there is more to read.
+// What rides along with a Berry message: an even share per file, what short files leave goes to long ones, and a flag when there is more to read.
 const inline = inlineForBerry([{id: 'a1', name: '공문.pdf', kind: 'pdf', text: '가'.repeat(5000)}, {id: 'b2', name: '표.xlsx', kind: 'xlsx', text: '짧음'}], 4000);
-assert.equal(inline[0].text.length, 2000);
+assert.equal(inline[0].text.length, 3998, 'the short table leaves its share to the document');
+assert.deepEqual(inlineForBerry([{id: 'a', name: 'a.pdf', kind: 'pdf', text: '가'.repeat(5000)}, {id: 'b', name: 'b.pdf', kind: 'pdf', text: '나'.repeat(5000)}], 4000).map(file => file.text.length), [2000, 2000]);
 assert.deepEqual([inline[0].truncated, inline[0].total_chars, inline[1].truncated, inline[1].kind], [true, 5000, false, '엑셀']);
 assert.equal(attachmentMarker([{id: 'a1', name: '공문.pdf'}]), '[첨부: 공문.pdf · a1]');
+
+// A class set of 30 files: every id survives in the stored message, in the request to the brain and in one tool result.
+{
+  const files = Array.from({length: MAX_PER_MESSAGE}, (_, i) => ({id: `Ab${String(i).padStart(18, '0')}`, name: `${i + 1}번 봄 풍경 그리기 작품 사진 최종 수정본 2026학년도 1학기.jpg`, kind: 'image' as const, text: i < 28 ? '[그림: 나무와 해]' : '표\t값\n'.repeat(3000)}));
+  assert.equal(MAX_PER_MESSAGE, 30);
+  const message = berryMessage('우리 반 전시실에 넣어 줘', files)!;
+  assert.ok(message.length <= BERRY_TEXT_MAX && message.startsWith('우리 반 전시실에 넣어 줘\n'));
+  for (const file of files) assert.ok(message.includes(` · ${file.id}]`), `${file.id} is whole`);
+  assert.ok(message.includes('.jpg · '), 'a shortened name keeps its extension');
+  assert.equal(berryMessage('', files.slice(0, 1)), `붙인 파일을 봐 줘.\n[첨부: ${files[0].name} · ${files[0].id}]`, 'one file keeps its full name');
+  assert.ok(berryMessage('가'.repeat(2700), files), 'a long request still fits');
+  assert.equal(berryMessage('가'.repeat(3900), files), null, 'never cut in silence: the teacher is asked to shorten');
+  assert.equal(berryMessage('안녕', []), '안녕');
+  const inline = inlineForBerry(files, BERRY_INLINE_CHARS);
+  assert.ok(inline.slice(0, 28).every(file => !file.truncated) && inline[29].text.length > 3000, 'photos are whole and the documents share the rest');
+  assert.ok(JSON.stringify({text: message, context: {attachments: inlineForBerry(files, 5000)}}).length < 18_500, 'fits the brain\'s 20,000 character request');
+  const rows = filesWithin(files, BERRY_PAGE_CHARS);
+  assert.equal(rows.length, 30);
+  assert.ok(JSON.stringify(rows).length <= BERRY_PAGE_CHARS && rows[0].text === '[그림: 나무와 해]' && rows[29].truncated);
+}
+// A page is measured as JSON: a table full of tabs still leaves the reader the way to the next page.
+{
+  const table = '국어\t수학\n'.repeat(2000), page = jsonPrefix(table.slice(0, BERRY_PAGE_CHARS), BERRY_PAGE_CHARS);
+  assert.ok(JSON.stringify(page).length - 2 <= BERRY_PAGE_CHARS && page.length > 3000);
+  assert.equal(jsonPrefix('짧은 글', 100), '짧은 글');
+}
 
 // Model answers are trimmed to what the screens can hold; nothing outside the grid or without a subject survives.
 const table = timetableDraft({slots: [{day: 1, period: 1, subject: ' 국어 ', room: null}, {day: 1, period: 1, subject: '수학'}, {day: 6, period: 1, subject: '체육'}, {day: 2, period: 8, subject: '음악'}, {day: 2, period: 3, subject: '과학', room: '과학실'}, {day: 3, period: 1, subject: ''}], unsure: [{day: 4, period: 2}, {day: 9, period: 9}], note: '목요일 2교시를 확인해 주세요.'});

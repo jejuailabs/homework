@@ -3,7 +3,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {FileUp, LoaderCircle, Mic, Sparkles, Square, Trash2, X} from 'lucide-react';
 import {useHomeworkRecorder} from '@/components/homework-recorder';
 import {AttachButton, AttachChips, attachmentsStatus, draftFrom, useAttachments} from '@/modules/attachments/client';
-import {ACCEPT_HINT, MAX_PER_MESSAGE, type LessonDraft} from '@/modules/attachments/policy';
+import {ACCEPT_HINT, MAX_PER_DRAFT, type LessonDraft} from '@/modules/attachments/policy';
 import {BerryPending, call, message, seoulToday, shortDate} from './api';
 import {addDays} from './shared';
 import {LESSON_PREFILL} from './timetable';
@@ -19,7 +19,7 @@ const clockOf = (seconds: number) => `${Math.floor(seconds / 60)}:${String(secon
  */
 function LessonComposer({date, onSaved, onClose}: {date: string; onSaved: () => Promise<void>; onClose: () => void}) {
   const [text, setText] = useState(''), [rows, setRows] = useState<Row[] | null>(null), [note, setNote] = useState(''), [busy, setBusy] = useState(''), [error, setError] = useState('');
-  const files = useAttachments(MAX_PER_MESSAGE), {add} = files;
+  const files = useAttachments(MAX_PER_DRAFT), {add} = files;
   const recorder = useHomeworkRecorder(useCallback((file: File) => add([file]), [add]), '수업메모');
   const set = (index: number, patch: Partial<Row>) => setRows(old => old!.map((row, at) => at === index ? {...row, ...patch} : row));
   async function organize() {

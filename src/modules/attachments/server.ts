@@ -9,8 +9,8 @@ import {AiError, completedAiText, providerFailure, readBoundedJson} from '@/lib/
 import {ApiError} from '@/lib/server/policy';
 import {documentText} from './documents';
 import {
-  AttachError, STORE_ONLY_NOTE, LESSON_INSTRUCTIONS, LESSON_SCHEMA, MAX_PER_MESSAGE, PREVIEW_CHARS, READ_INSTRUCTIONS, TEXT_MAX, TIMETABLE_INSTRUCTIONS, TIMETABLE_SCHEMA,
-  assertContent, attachmentInput, attachmentLink, clip, extensionOf, lessonDraft, r2Access, r2HasRoom, r2Opened, r2QuotaBytes, sizeLimit, tidy, timetableDraft,
+  AttachError, STORE_ONLY_NOTE, LESSON_INSTRUCTIONS, LESSON_SCHEMA, MAX_PER_DRAFT, MAX_PER_MESSAGE, PREVIEW_CHARS, READ_INSTRUCTIONS, TEXT_MAX, TIMETABLE_INSTRUCTIONS, TIMETABLE_SCHEMA,
+  assertContent, attachmentInput, attachmentLink, clip, extensionOf, jsonPrefix, lessonDraft, r2Access, r2HasRoom, r2Opened, r2QuotaBytes, sizeLimit, tidy, timetableDraft,
   type AttachKind, type AttachStatus, type AttachmentView, type R2Access,
 } from './policy';
 
@@ -198,7 +198,8 @@ async function read(uid: string, id: string) {
     return done({status: 'read', text: clip(text), fullChars: text.length, error: null});
   } catch (error) {
     // A busy or unreachable model leaves the file unread so the same upload can be read again.
-    if (error instanceof AiError && error.status >= 500) throw error;
+    // So does the same picture being read twice at once (409), which a batch of 30 photos can hold.
+    if (error instanceof AiError && (error.status >= 500 || error.status === 409)) throw error;
     return done({status: 'failed', text: '', error: error instanceof AttachError || error instanceof ApiError ? error.message : '파일을 읽지 못했어요. 다른 형식으로 저장해 다시 올려 주세요.'});
   }
 }
@@ -259,8 +260,9 @@ export async function attachmentPage(uid: string, id: unknown, offset: number, s
     try {source = documentText(doc.kind, await original(doc).download()) ?? doc.text;} catch {source = doc.text;}
   }
   const total = beyond || !longer ? source.length : doc.fullChars!;
-  const start = Math.min(Math.max(0, offset), source.length), text = source.slice(start, start + size), end = start + text.length;
-  return {attachment_id: ref.id, name: doc.name, total_chars: total, offset: start, text, next_offset: end < total ? end : null, original_link: doc.stored ? attachmentLink(ref.id) : null};
+  const start = Math.min(Math.max(0, offset), source.length), text = jsonPrefix(source.slice(start, start + size), size), end = start + text.length;
+  // next_offset stands before the text: a reader that cuts long results never loses the way to the next page.
+  return {attachment_id: ref.id, name: doc.name, total_chars: total, offset: start, next_offset: end < total ? end : null, text, original_link: doc.stored ? attachmentLink(ref.id) : null};
 }
 /** A short-lived address of the original file, for its owner only. */
 /** A short-lived address for one original. The caller has already decided that the reader may have it. */
@@ -285,7 +287,7 @@ async function draft(uid: string, input: Record<string, unknown>) {
   const purpose = input.purpose === 'timetable' || input.purpose === 'lesson' ? input.purpose : null;
   if (!purpose) throw new ApiError(400, '무엇을 만들지 확인해 주세요.');
   const typed = typeof input.text === 'string' ? input.text.trim().slice(0, MATERIAL_MAX) : '';
-  const attached = await attachmentTexts(uid, input.attachment_ids ?? []);
+  const attached = await attachmentTexts(uid, input.attachment_ids ?? [], MAX_PER_DRAFT);
   const material = [...attached.map(file => `[${file.name}]\n${file.text}`), typed].filter(Boolean).join('\n\n').slice(0, MATERIAL_MAX);
   if (!material) throw new ApiError(400, '파일을 붙이거나 내용을 적어 주세요.');
   const timetable = purpose === 'timetable';

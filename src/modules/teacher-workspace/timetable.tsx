@@ -2,7 +2,7 @@
 import {useCallback, useEffect, useState, type CSSProperties} from 'react';
 import {CalendarClock, ChevronLeft, ChevronRight, ClipboardPaste, Clock3, FileUp, LoaderCircle, NotebookPen, Pencil, Printer, X} from 'lucide-react';
 import {AttachButton, attachmentsStatus, draftFrom, uploadAttachment} from '@/modules/attachments/client';
-import {ACCEPT_HINT, MAX_PER_MESSAGE} from '@/modules/attachments/policy';
+import {ACCEPT_HINT, MAX_PER_DRAFT} from '@/modules/attachments/policy';
 import {call, message, seoulToday, shortDate} from './api';
 import DayChange, {cellText} from './day-change';
 import {addDays, weekDates, weekKeyOf} from './shared';
@@ -89,7 +89,7 @@ export function TimetableTab({onLessons}: {onLessons: () => void}) {
     setError(''); setPaste(null);
     const ids: string[] = [];
     try {
-      for (const file of [...list].slice(0, MAX_PER_MESSAGE)) ids.push((await uploadAttachment(file, stage => setReading(`${file.name} ${stage === 'uploading' ? '올리는 중…' : '읽는 중…'}`))).id);
+      for (const file of [...list].slice(0, MAX_PER_DRAFT)) ids.push((await uploadAttachment(file, stage => setReading(`${file.name} ${stage === 'uploading' ? '올리는 중…' : '읽는 중…'}`))).id);
       setReading('시간표로 정리하는 중…');
       const draft = await draftFrom('timetable', {attachmentIds: ids});
       if (!draft.slots.length) throw new Error('파일에서 시간표를 찾지 못했어요. 시간표가 잘 보이는 사진이나 파일로 다시 올려 주세요.');

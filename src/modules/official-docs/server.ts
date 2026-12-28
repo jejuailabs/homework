@@ -4,7 +4,7 @@ import {db} from '@/lib/server/admin';
 import {assertOrigin, requireTeacher} from '@/lib/server/auth';
 import {AiError} from '@/lib/server/ai-policy';
 import {ApiError} from '@/lib/server/policy';
-import {STORE_ONLY_NOTE} from '@/modules/attachments/policy';
+import {MAX_PER_MESSAGE, STORE_ONLY_NOTE} from '@/modules/attachments/policy';
 import {attachmentTexts, attachmentsAvailable, teacherAiText} from '@/modules/attachments/server';
 import {calendarInput} from '@/modules/teacher-workspace/policy';
 import {createCalendarEvent, workspaceOpenFor} from '@/modules/teacher-workspace/server';
@@ -62,9 +62,13 @@ export async function listOfficialDocs(uid: string, limit = 100) {
 }
 /** Files attached to Berry that read like an official document are registered here too; anything else is left alone. */
 async function detect(uid: string, ids: unknown) {
-  if (!Array.isArray(ids) || ids.length > 3) throw new ApiError(400, '파일을 확인해 주세요.');
-  const files = await attachmentTexts(uid, ids, 3).catch(() => []), registered: OfficialDoc[] = [];
-  for (const file of files) if (looksOfficial(file.text)) registered.push(await registerOfficialDoc(uid, file.id, 'berry'));
+  if (!Array.isArray(ids) || ids.length > MAX_PER_MESSAGE) throw new ApiError(400, '파일을 확인해 주세요.');
+  const files = (await attachmentTexts(uid, ids).catch(() => [])).filter(file => looksOfficial(file.text)), registered: OfficialDoc[] = [];
+  // A few at a time, so a folder of documents is done within the route's time; one that fails does not stop the rest.
+  for (let start = 0; start < files.length; start += 4) {
+    const done = await Promise.allSettled(files.slice(start, start + 4).map(file => registerOfficialDoc(uid, file.id, 'berry')));
+    done.forEach(result => {if (result.status === 'fulfilled') registered.push(result.value); else console.warn('Official document not registered', (result.reason as {code?: string}).code ?? 'INTERNAL');});
+  }
   return {registered};
 }
 async function owned(uid: string, id: string) {
