@@ -42,7 +42,7 @@
 
 AI 전사 때 원문을 프롬프트로 넘기지 않는다. 넘기면 아이가 실제로 읽은 말 대신 읽어야 할 말을 듣게 되기 때문이다. 기본 모델 `gpt-transcribe`는 글만 돌려주므로 "확인 필요" 구간 표시가 없다. `SPEECH_TRANSCRIBE_MODEL=whisper-1`(2027-02-26 종료 예정)로 바꾸면 구간별 신뢰도(`avg_logprob`, `no_speech_prob`, `compression_ratio`)가 낮은 부분을 표시한다.
 
-읽어 주기 AI 목소리는 2026-11-08부터 공용 서버 음성(`GOOGLE_TTS_ENABLED=true`, [CARDS_SPEC.md §37](../../../CARDS_SPEC.md))을 쓴다. 예전 OpenAI 목소리(`gpt-4o-mini-tts`, 기기 캐시만)는 `SPEECH_TTS_PROVIDER=openai`일 때만 남아 있고, 모델이 2027-01-06에 끝나므로 그때 `voice()` 경로와 함께 지운다. 기본값에서 예전 경로는 410 `VOICE_MOVED`를 돌려준다.
+읽어 주기 AI 목소리는 2026-11-08부터 공용 서버 음성(`GOOGLE_TTS_ENABLED=true`, [CARDS_SPEC.md §37](../../../CARDS_SPEC.md))을 쓴다. 예전 OpenAI 목소리(`gpt-4o-mini-tts`)와 `POST /api/speech-studio/voice`는 모델 종료(2027-01-06)를 앞두고 2026-12-28에 지웠다.
 
 ## 저장과 개인정보
 

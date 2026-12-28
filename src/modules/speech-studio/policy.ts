@@ -5,12 +5,11 @@
 import {sentences} from './scoring';
 export const SPEECH_MAX_SECONDS = 120, SPEECH_RATE_HZ = 16000;
 export const SPEECH_MAX_BYTES = 44 + SPEECH_RATE_HZ * 2 * SPEECH_MAX_SECONDS;
-export const TRANSCRIPT_LIMIT = 3000, REFERENCE_LIMIT = 1500, VOICE_TEXT_LIMIT = 1000;
+export const TRANSCRIPT_LIMIT = 3000, REFERENCE_LIMIT = 1500;
 export const speechModes = ['reading', 'speech', 'free'] as const;
 export type SpeechMode = (typeof speechModes)[number];
 export const speechModeName: Record<SpeechMode, string> = {reading: '따라 읽기', speech: '주제 말하기', free: '말로 쓰기'};
-export const readerVoices = {bright: 'nova', calm: 'alloy', warm: 'shimmer'} as const;
-export type ReaderVoice = keyof typeof readerVoices;
+export type ReaderVoice = 'bright' | 'calm' | 'warm';
 
 /** Same canonical PCM check as artwork voice, with the longer limit for reading a page. */
 export function speechWavSeconds(bytes: Uint8Array, maxBytes = SPEECH_MAX_BYTES): number {

@@ -10,8 +10,8 @@ import {handwritingImage} from '@/lib/server/handwriting-image';
 import {HANDWRITING_IMAGE_LIMIT} from '@/lib/server/handwriting-policy';
 import {googleTtsEnabled} from '@/lib/server/tts';
 import {
-  cleanFeedback, cleanMetrics, cleanRecord, feedbackInput, feedbackInstructions, feedbackSchema, readerVoices, REFERENCE_LIMIT,
-  speechModes, speechTranscript, speechWavSeconds, SPEECH_MAX_BYTES, TRANSCRIPT_LIMIT, VOICE_TEXT_LIMIT, type ReaderVoice, type SpeechMode,
+  cleanFeedback, cleanMetrics, cleanRecord, feedbackInput, feedbackInstructions, feedbackSchema, REFERENCE_LIMIT,
+  speechModes, speechTranscript, speechWavSeconds, SPEECH_MAX_BYTES, TRANSCRIPT_LIMIT, type SpeechMode,
 } from './policy';
 
 const hash = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
@@ -20,17 +20,12 @@ const RECORDS_LIMIT = 2000;
 const model = {
   transcribe: () => process.env.SPEECH_TRANSCRIBE_MODEL?.trim() || 'gpt-transcribe',
   feedback: () => process.env.SPEECH_FEEDBACK_MODEL?.trim() || 'gpt-6-luna',
-  voice: () => process.env.SPEECH_TTS_MODEL?.trim() || 'gpt-4o-mini-tts',
   pageText: () => process.env.SPEECH_FEEDBACK_MODEL?.trim() || 'gpt-6-luna',
 };
 /** Paid features stay off until the owner approves the cost and sets SPEECH_AI_ENABLED=true. */
 const aiEnabled = () => process.env.SPEECH_AI_ENABLED === 'true' && Boolean(process.env.OPENAI_API_KEY?.trim());
-/**
- * Reader voices come from the shared Google audio (/api/tts, GOOGLE_TTS_ENABLED=true). SPEECH_TTS_PROVIDER=openai
- * keeps the old per-device OpenAI voice until gpt-4o-mini-tts ends on 2027-01-06; remove it then.
- */
-const legacyVoice = () => process.env.SPEECH_TTS_PROVIDER?.trim() === 'openai';
-const voiceProvider = () => legacyVoice() ? (aiEnabled() ? 'openai' : null) : googleTtsEnabled() ? 'google' : null;
+/** Reader voices come from the shared Google audio (/api/tts), switched on by GOOGLE_TTS_ENABLED apart from the AI above. */
+const readerVoice = () => googleTtsEnabled() ? 'google' : null;
 function requireAi() {
   if (process.env.SPEECH_AI_ENABLED !== 'true') throw new ApiError(503, 'AI 기능이 꺼져 있어요. 기기 인식이나 직접 입력으로 계속할 수 있어요.', 'SPEECH_AI_DISABLED');
   if (!process.env.OPENAI_API_KEY?.trim()) throw new AiError(503, 'AI 연결 설정을 확인해 주세요.', 'AI_NOT_CONFIGURED');
@@ -119,32 +114,6 @@ async function feedback(request: Request, ctx: Context) {
   }, optionalClass(input.classId));
 }
 
-/** Legacy OpenAI read-aloud audio for one page (SPEECH_TTS_PROVIDER=openai). The browser caches it per book, so each page is paid for once per device. */
-async function voice(request: Request, ctx: Context) {
-  if (!legacyVoice()) throw new ApiError(410, '읽어 주기 목소리는 새 방식으로 바뀌었어요. 화면을 새로 고쳐 주세요.', 'VOICE_MOVED');
-  requireAi();
-  const input = await body(request, 16_000);
-  const text = typeof input.text === 'string' ? input.text.replace(/\s+/g, ' ').trim() : '';
-  if (!text || text.length > VOICE_TEXT_LIMIT) throw new ApiError(400, `한 번에 ${VOICE_TEXT_LIMIT}자까지 읽어 줄 수 있어요.`, 'VOICE_TEXT_INVALID');
-  const speaker = Object.hasOwn(readerVoices, String(input.voice)) ? readerVoices[input.voice as ReaderVoice] : readerVoices.bright;
-  const speed = typeof input.speed === 'number' && Number.isFinite(input.speed) ? Math.min(1.2, Math.max(0.7, input.speed)) : 1;
-  const name = model.voice();
-  const audio = await runMeteredAi(ctx.uid, 'speech-voice', name, hash(JSON.stringify(['speech-voice-v1', name, speaker, speed, text])), async observe => {
-    // tts-1 models take a numeric speed; gpt-4o-mini-tts takes spoken direction instead.
-    const legacy = name.startsWith('tts-1');
-    const request = legacy ? {model: name, voice: speaker, input: text, speed, response_format: 'mp3'}
-      : {model: name, voice: speaker, input: text, response_format: 'mp3', instructions: `초등학생에게 동화를 읽어 주듯 또렷하고 다정한 한국어로 읽어 주세요. ${speed < 0.95 ? '평소보다 천천히, 문장 끝에서 잠깐 쉬어 주세요.' : speed > 1.05 ? '조금 빠르고 경쾌하게 읽어 주세요.' : '알맞은 빠르기로 읽어 주세요.'}`};
-    const response = await openAi('audio/speech', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(request)}, 60_000, '읽어 줄 목소리를 만들지 못했어요. 잠시 후 다시 시도해 주세요.');
-    const size = Number(response.headers.get('content-length'));
-    if (size > 6 * 1024 * 1024) {await response.body?.cancel(); throw new ApiError(502, '음성이 너무 길어요. 페이지를 나눠 주세요.', 'VOICE_TOO_LARGE');}
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (!bytes.length || bytes.length > 6 * 1024 * 1024) throw new ApiError(502, '읽어 줄 목소리를 만들지 못했어요.', 'VOICE_EMPTY');
-    observe({}, {characters: text.length});
-    return bytes;
-  }, optionalClass(input.classId));
-  return new Response(Uint8Array.from(audio), {headers: {'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, no-store'}});
-}
-
 /** Text of a scanned picture-book page, for books whose PDF has no text layer. */
 async function pageText(request: Request, ctx: Context) {
   requireAi();
@@ -170,7 +139,7 @@ async function records(request: Request, ctx: Context, recordId?: string) {
     const snapshot = await db().collection('speechRecords').where('classId', '==', classId).limit(RECORDS_LIMIT + 1).get();
     const list = snapshot.docs.map(doc => ({...doc.data(), id: doc.id}) as Record<string, unknown>).filter(row => row.ownerUid === ctx.uid)
       .map(({ownerUid: _owner, ...row}) => row).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    return json({records: list.slice(0, RECORDS_LIMIT), truncated: snapshot.size > RECORDS_LIMIT, ai: aiEnabled(), voice: voiceProvider()});
+    return json({records: list.slice(0, RECORDS_LIMIT), truncated: snapshot.size > RECORDS_LIMIT, ai: aiEnabled(), voice: readerVoice()});
   }
   if (request.method === 'POST' && !recordId) {
     let record;
@@ -200,12 +169,11 @@ export async function speechStudio(request: Request, segments: string[] = []) {
     if (route === 'transcribe') assertAudioOrigin(request);
     else if (request.method !== 'GET') assertOrigin(request);
     const ctx = await requireTeacher(request);
-    if (route === 'status' && request.method === 'GET' && !extra) return json({ai: aiEnabled(), voice: voiceProvider()});
+    if (route === 'status' && request.method === 'GET' && !extra) return json({ai: aiEnabled(), voice: readerVoice()});
     if (route === 'records') return await records(request, ctx, extra);
     if (request.method === 'POST' && !extra) {
       if (route === 'transcribe') return json(await transcribe(request, ctx));
       if (route === 'feedback') return json(await feedback(request, ctx));
-      if (route === 'voice') return await voice(request, ctx);
       if (route === 'page-text') return json(await pageText(request, ctx));
     }
     throw new ApiError(404, '찾을 수 없어요.', 'NOT_FOUND');
