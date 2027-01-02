@@ -4,7 +4,7 @@ import type {WorldCompanion} from './whiteknee-world-model';
 export type ExhibitionStatus = 'draft' | 'open' | 'closed';
 /** cozy/forest/sky/ocean are the classic room; earth/moon/saturn open the space-mode 3D museum;
  * coral/kelp/abyss/lagoon open the ocean-mode 3D museum; wall-* are one-wall rooms of the stone museum. */
-export type ExhibitionTheme = 'stone' | 'wall-classic' | 'wall-white' | 'wall-hanok' | 'wall-dark' | 'cozy' | 'forest' | 'sky' | 'ocean' | 'earth' | 'moon' | 'saturn' | 'coral' | 'kelp' | 'abyss' | 'lagoon';
+export type ExhibitionTheme = 'stone' | 'wall-classic' | 'wall-white' | 'wall-hanok' | 'wall-dark' | 'wall-dolsum' | 'cozy' | 'forest' | 'sky' | 'ocean' | 'earth' | 'moon' | 'saturn' | 'coral' | 'kelp' | 'abyss' | 'lagoon';
 export type ClassicExhibitionTheme = 'cozy' | 'forest' | 'sky' | 'ocean';
 export type ArtworkStatus = 'pending' | 'approved' | 'revision';
 export type CommentStatus = 'pending' | 'approved' | 'hidden';

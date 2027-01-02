@@ -35,3 +35,35 @@
 @media(max-width:760px){.wx-lower{bottom:calc(14px + env(safe-area-inset-bottom))}.wx-lower .sx-pages span{font-size:.88rem}}
 @media(prefers-reduced-motion:reduce){.wx-room,.wx-world .wx-work{transition:none}.wx-world.is-lit .wx-works{animation-duration:1ms}}
 .ex-theme-field>div.ex-theme-walls{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+/* 돌숨 전시실: one grand frame over the basalt stand, the rest of the class beside it (below it on a phone). */
+.dx-world{background:#080706}
+.dx-view{position:absolute;inset:0;overflow:hidden auto;overscroll-behavior-y:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.dx-view::-webkit-scrollbar{display:none}
+.dx-world.is-wide .dx-view{overflow:hidden}
+.dx-room{position:relative;filter:brightness(.4);transition:filter .9s ease}
+.dx-world.is-lit .dx-room{filter:none}
+.dx-room-image{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:fill;user-select:none}
+.dx-world .dx-grand{position:absolute;padding:0;border:0;border-radius:0;background:none;mix-blend-mode:multiply;cursor:zoom-in}
+.dx-grand img{display:block;width:100%;height:100%;object-fit:contain;filter:brightness(1.18) saturate(1.06);animation:dx-in .45s ease}
+@keyframes dx-in{from{opacity:0}}
+.dx-plate{position:absolute;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 clamp(4px,2%,26px);color:#f4ead8}
+.dx-plate p{flex:1;min-width:0;margin:0;text-align:center;text-shadow:0 1px 5px #000c}
+.dx-plate b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(1.2rem,2vw,1.75rem);line-height:1.25;font-weight:750}
+.dx-plate span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(.82rem,1.1vw,1rem);line-height:1.4;color:#dccfb7}
+.dx-world .dx-plate button{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1.5px solid #cdbfa6b3;border-radius:4px;background:#0c0a08b3;color:#f4ead8}
+.dx-world .dx-plate button:hover{background:#f4ead8;color:#1c1510}
+.dx-beside,.dx-below{list-style:none;margin:0;padding:0}
+.dx-beside>li{position:absolute;margin:0}
+.dx-beside button,.dx-below button{display:block;width:100%;padding:0;border-radius:0;background:#efe4cf;transition:transform .18s ease,box-shadow .18s ease}
+.dx-world .dx-beside button{height:100%;padding:calc(var(--dx-edge)*.55);border:max(2px,calc(var(--dx-edge)*.45)) solid #33241a;box-shadow:0 calc(var(--dx-size)*.06) calc(var(--dx-size)*.12) #000b;filter:brightness(.86)}
+.dx-world .dx-beside button:hover{transform:scale(1.06);filter:none}
+.dx-beside img{display:block;width:100%;height:100%;object-fit:contain}
+.dx-world .dx-beside button.is-on,.dx-world .dx-below button.is-on{border-color:#f0c469;box-shadow:0 0 0 2px #f0c469,0 0 18px #f0c46966;filter:none}
+.dx-beside span{position:absolute;left:50%;top:calc(100% + var(--dx-size)*.04);transform:translateX(-50%);max-width:120%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:clamp(9px,calc(var(--dx-size)*.11),13px);line-height:1.3;color:#cdbfa6}
+.dx-below{position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px 8px;padding:0 12px calc(22px + env(safe-area-inset-bottom));margin-top:-6px}
+.dx-below>li{margin:0;min-width:0}
+.dx-world .dx-below button{aspect-ratio:3/2;padding:3px;border:2px solid #33241a}
+.dx-below img{display:block;width:100%;height:100%;object-fit:cover}
+.dx-below span{display:block;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;font-size:11px;line-height:1.3;color:#cdbfa6}
+@media(prefers-reduced-motion:reduce){.dx-room,.dx-beside button{transition:none}.dx-grand img{animation:none}}

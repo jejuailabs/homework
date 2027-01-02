@@ -2,6 +2,7 @@
 
 import {useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties} from "react";
 import {ArrowLeft, ChevronLeft, ChevronRight, MoveHorizontal, Presentation} from "lucide-react";
+import DolsumExhibitionWorld from "./dolsum-exhibition-world";
 import ExhibitionScreen from "./exhibition-screen";
 import {FRAME_EDGE, hangWorks, wallPages} from "@/lib/wall-exhibition/layout";
 import {WALL_AREA, WALL_THEME_TEXT, wallAssetUrl, wallRoomUrl, type WallTheme} from "@/lib/wall-exhibition/themes";
@@ -21,8 +22,13 @@ export type WallExhibitionWorldProps = {
 
 const ROOM_RATIO = 16 / 9;
 
+/** The one-wall rooms. 돌숨 has its own arrangement: one grand frame and the others beside it. */
+export default function WallExhibitionWorld(props: WallExhibitionWorldProps) {
+  return props.theme === "wall-dolsum" ? <DolsumExhibitionWorld {...props}/> : <WallRoom {...props}/>;
+}
+
 /** One lit wall with the class's works on it. Nothing to walk: tap a work to see it large; phones slide along the wall. */
-export default function WallExhibitionWorld({theme, roomTitle, artworks, locale = "ko", paused = false, onSelectArtwork, onExit}: WallExhibitionWorldProps) {
+function WallRoom({theme, roomTitle, artworks, locale = "ko", paused = false, onSelectArtwork, onExit}: WallExhibitionWorldProps) {
   const english = locale.startsWith("en"), text = WALL_THEME_TEXT[theme], area = WALL_AREA[theme];
   const view = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({width: 0, height: 0}), [wall, setWall] = useState(0), [slid, setSlid] = useState(false);

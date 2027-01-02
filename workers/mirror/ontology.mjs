@@ -55,7 +55,7 @@ export const NOT_ON_MAP = new Set(['users', 'platformRoles', 'featureAccess', 'r
   'players', 'rounds', 'answers', 'settlements', 'spelling', 'daily', 'days', 'active', 'settings', 'lessonReviewUploads', 'lessonRecords', 'teacherReports', 'changes',
   'sources', 'schoolInfo', 'classArtbookOwners', 'moduleArtbookOwners', 'teacherEvents', 'workspaceFiles', 'folders', 'recordings', 'attempts', 'tests',
   'cardMisses', 'cardSpeaking', 'cardGameScores', 'readingQuotes', 'readingAlerts', 'pointLedger', 'todos', 'studentSummaries',
-  'lessonReviewItems', 'votes', 'teacherAttachments', 'classNotices', 'classNoticeReads', 'classNoticeShares', 'classNoticeShareLinks', 'rollingPaperNotes', 'exhibitionVisits', 'exhibitionHalls', 'playRooms', 'selftest', 'learners', 'log',
+  'lessonReviewItems', 'votes', 'teacherAttachments', 'classNotices', 'classNoticeReads', 'classNoticeShares', 'classNoticeShareLinks', 'rollingPaperNotes', 'coloringSheets', 'coloringWorks', 'coloringQuota', 'exhibitionVisits', 'exhibitionHalls', 'playRooms', 'selftest', 'learners', 'log',
   // The works layer (works.mjs) holds the added pictures; the picks are the teacher's own list, read where it is used.
   'classBookPicks', 'classBookDrawers', 'classBookAdded',
   // One-day timetable changes: the weekly timetable node already carries the subjects.
@@ -141,6 +141,14 @@ export const RULES = {
     if (parts.length !== 2 || data.deletedAt) return null;
     const b = `board:rp-${parts[1]}`, c = data.classId, nodes = [n(b, 'board', data.title || '롤링페이퍼', {ref: parts[1], meta: {kind: 'rolling_paper', status: data.status ?? null, template: data.template ?? null}})], edges = [];
     if (c) {nodes.push(classNode(c)); edges.push(e(b, 'for_class', `class:${c}`, '학급 롤링페이퍼'));}
+    return {uid: data.ownerUid || await look.classOwner(c), nodes, edges};
+  },
+  /** 나눠 준 컬러링 한 장 = 보드 노드(kind coloring) —학급. 아이마다의 그림과 선생님 도안은 지도에 넣지 않는다. */
+  async coloringTasks({parts, data, look}) {
+    if (parts.length !== 2 || data.deletedAt) return null;
+    const b = `board:cl-${parts[1]}`, c = data.classId, nodes = [n(b, 'board', data.title || '컬러링', {ref: parts[1], meta: {kind: 'coloring', status: data.status ?? null}})], edges = [];
+    if (c) {nodes.push(classNode(c)); edges.push(e(b, 'for_class', `class:${c}`, '학급 컬러링'));}
+    if (data.room?.id) {nodes.push(stub(`exhibition:${data.room.id}`, 'exhibition', data.room.title || '전시')); edges.push(e(b, 'linked_to', `exhibition:${data.room.id}`, '컬러링을 건 전시실'));}
     return {uid: data.ownerUid || await look.classOwner(c), nodes, edges};
   },
   async participants({parts, data, look}) {

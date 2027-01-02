@@ -3,6 +3,8 @@ export type AiProviderUsage={inputTokens:number|null;cachedInputTokens:number|nu
 export type AiUsageHints={audioSeconds?:number;serviceTier?:string;characters?:number};
 /** Google Cloud Text-to-Speech, USD per 1M input characters (list price checked 2026-11-08). Cache hits are never metered. */
 export const TTS_USD_PER_MILLION_CHARS:Record<string,number>={'google-tts-chirp3-hd':30,'google-tts-neural2':16};
+/** OpenAI image models, USD per 1M tokens (list price checked 2027-01-02). */
+export const IMAGE_USD_PER_MILLION:Record<string,{imageIn:number;textIn:number;out:number}>=Object.fromEntries(['gpt-image-2.5-sunburst','gpt-image-2.6-sunburst'].map(model=>[model,{imageIn:8,textIn:5,out:30}]));
 /** National Institute of Korean Language APIs have no per-call charge; a known zero, not an unknown cost. */
 export const FREE_API_MODELS=new Set(['krdict-search','krdict-view','stdict-search','stdict-view','opendict-search','opendict-view']);
 export type AiUsageObserver=(payload:unknown,hints?:AiUsageHints)=>void;
@@ -17,6 +19,8 @@ export function aiProviderUsage(payload:unknown,model:string,hints:AiUsageHints=
   if(model==='gpt-6-luna'&&inputTokens!==null&&outputTokens!==null){const multiplier=serviceTier==='default'?1:serviceTier==='flex'?.5:serviceTier==='priority'||serviceTier==='fast'?2:null;if(multiplier!==null){const cached=Math.min(inputTokens,cachedInputTokens??0);estimatedUsd=((inputTokens-cached)*.1+cached*.01+outputTokens*.5)/1_000_000*multiplier+webSearchCalls*.01;}}
   if(model==='gpt-transcribe'&&audioSeconds!==null)estimatedUsd=audioSeconds/60*.0045;
   if(model==='whisper-1'&&audioSeconds!==null)estimatedUsd=audioSeconds/60*.006;
+  const image=IMAGE_USD_PER_MILLION[model],imageIn=amount(details.image_tokens)??0;
+  if(image&&inputTokens!==null&&outputTokens!==null)estimatedUsd=(Math.min(inputTokens,imageIn)*image.imageIn+Math.max(0,inputTokens-imageIn)*image.textIn+outputTokens*image.out)/1_000_000;
   if(FREE_API_MODELS.has(model))estimatedUsd=0;
   const characters=amount(hints.characters);
   if(Object.hasOwn(TTS_USD_PER_MILLION_CHARS,model)&&characters!==null)estimatedUsd=characters/1_000_000*TTS_USD_PER_MILLION_CHARS[model];
@@ -62,7 +66,7 @@ export function aiUsagePeriod(from:string|null,to:string|null,now=new Date()){
   const parse=(day:string)=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(day))throw Error('INVALID_DATE');const time=Date.parse(day+'T00:00:00+09:00');if(!Number.isFinite(time)||new Date(time+9*3600_000).toISOString().slice(0,10)!==day)throw Error('INVALID_DATE');return time;};
   const begin=parse(start),finish=parse(end)+86_400_000;if(finish<=begin||finish-begin>31*86_400_000)throw Error('INVALID_DATE_RANGE');return{from:start,to:end,start:new Date(begin).toISOString(),end:new Date(finish).toISOString()};
 }
-export const aiFeatureName=(tool:string)=>({berry:'베리 대화',handwriting:'사진 글 정리',resource:'수업자료',adapt:'수준 맞추기',feedback:'피드백',notice:'안내문',conference:'상담 준비',notes:'관찰·회의 기록','tool-plan':'도구 AI 보조',report:'수업 리포트',neighborhood:'우리 동네 탐험','artwork-author':'작가명 읽기','voice-caption':'음성 설명 텍스트 변환','speech-transcribe':'말하기 전사','speech-feedback':'말하기 피드백','speech-voice':'동화 읽어주기 음성','speech-page-text':'동화 페이지 글 읽기','attachment-read':'첨부 파일 읽기','attachment-audio':'첨부 녹음 받아쓰기','reading-voice':'독서 기록 녹음 받아쓰기','attachment-draft':'첨부로 시간표·일지 정리','student-summary':'평어 정리','official-doc':'공문 분석','official-doc-draft':'공문 제출 문서 작성','tts':'원어민 읽어주기 음성','tts-cards':'클래스카드 읽어주기','tts-speech':'말하기·동화 읽어주기','tts-dictionary':'국어사전 읽어주기','dictionary-search':'국어사전 검색','dictionary-explain':'국어사전 해설 조회','dictionary-easy':'국어사전 쉬운 해설'} as Record<string,string>)[tool]||tool;
+export const aiFeatureName=(tool:string)=>({berry:'베리 대화',handwriting:'사진 글 정리',resource:'수업자료',adapt:'수준 맞추기',feedback:'피드백',notice:'안내문',conference:'상담 준비',notes:'관찰·회의 기록','tool-plan':'도구 AI 보조',report:'수업 리포트',neighborhood:'우리 동네 탐험','artwork-author':'작가명 읽기','voice-caption':'음성 설명 텍스트 변환','speech-transcribe':'말하기 전사','speech-feedback':'말하기 피드백','speech-voice':'동화 읽어주기 음성','speech-page-text':'동화 페이지 글 읽기','attachment-read':'첨부 파일 읽기','attachment-audio':'첨부 녹음 받아쓰기','reading-voice':'독서 기록 녹음 받아쓰기','attachment-draft':'첨부로 시간표·일지 정리','student-summary':'평어 정리','official-doc':'공문 분석','official-doc-draft':'공문 제출 문서 작성','tts':'원어민 읽어주기 음성','tts-cards':'클래스카드 읽어주기','tts-speech':'말하기·동화 읽어주기','tts-dictionary':'국어사전 읽어주기','dictionary-search':'국어사전 검색','dictionary-explain':'국어사전 해설 조회','dictionary-easy':'국어사전 쉬운 해설','coloring-line':'컬러링 도안 그리기'} as Record<string,string>)[tool]||tool;
 /** Berry chat versus every other AI feature, so the two can be read side by side. */
 export function splitBerryUsage(jobs:AiUsageJob[]){return{berry:summarizeAiUsage(jobs.filter(job=>job.tool===BERRY_TOOL)).total,others:summarizeAiUsage(jobs.filter(job=>job.tool!==BERRY_TOOL)).total};}
 /** Per-teacher token totals with the same totals split by feature, largest token use first. */

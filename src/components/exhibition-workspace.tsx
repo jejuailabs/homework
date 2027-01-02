@@ -49,7 +49,7 @@ const reactionKinds = ["music", "colors", "story"] as const;
 const reactionIcons = {music: Music, colors: Palette, story: BookOpen};
 /** Children get the new entry (recent rooms + 전시관) instead of the old 3D village (kept behind this switch). */
 const KIDS_ENTRY = true;
-const roomThemeIcons = {stone: Landmark, "wall-classic": Landmark, "wall-white": Landmark, "wall-hanok": Landmark, "wall-dark": Landmark, cozy: Palette, forest: Leaf, sky: Cloud, ocean: Waves, earth: Globe2, moon: Moon, saturn: Orbit, coral: Waves, kelp: Waves, abyss: Waves, lagoon: Waves};
+const roomThemeIcons = {stone: Landmark, "wall-classic": Landmark, "wall-white": Landmark, "wall-hanok": Landmark, "wall-dark": Landmark, "wall-dolsum": Landmark, cozy: Palette, forest: Leaf, sky: Cloud, ocean: Waves, earth: Globe2, moon: Moon, saturn: Orbit, coral: Waves, kelp: Waves, abyss: Waves, lagoon: Waves};
 function RoomThemeIcon({theme, size = 16}: {theme?: Exhibition["theme"]; size?: number}) {const Icon = roomThemeIcons[theme || "cozy"] || Palette; return <Icon size={size}/>;}
 type Role = "teacher" | "student";
 type QueuedPhoto = {id: string; file: File; preview: string; title: string; description: string; studentId: string; uploadId?: string};

@@ -6,7 +6,7 @@ import type {ClassroomRosterEntry} from '@/components/classroom-shared';
 import {classMetadataFetch} from '@/lib/class-metadata-cache';
 import {toolCatalog, toolCategories, toolIds, type ToolCategory, type ToolDefinition, type ToolPreferences} from '@/lib/tool-catalog';
 import {berryPet, berrySetItems} from '@/modules/my-space/berry';
-import {LIMITS, SCENES, STAGE, defaultBoard, freeSpot, newId, newPage, parseBoard, place, topZ, widgetSize, type Board, type Buddy, type Page, type Widget} from './policy';
+import {LIMITS, SCENES, STAGE, defaultBoard, freeSpot, newId, newPage, openSet, parseBoard, place, readSet, topZ, widgetSize, type Board, type Buddy, type Page, type Widget} from './policy';
 import {NO_TILE_PICTURE, buddyArt, buddyLines, sceneNames, tilePicture} from './art';
 import Scene from './scene';
 import {BuddyView, WidgetView} from './widget';
@@ -96,9 +96,21 @@ export default function ToolBoard() {
     };
     window.addEventListener('berry-cheer', heard); return () => window.removeEventListener('berry-cheer', heard);
   }, [buddies, say]);
+  // The showcase sends teachers here with tools already chosen: put them out once, then forget the address so a reload does not repeat it.
+  const asked = useRef(false);
+  useEffect(() => {
+    const node = root.current; if (!ready || !node || !session || asked.current) return;
+    asked.current = true;
+    const set = readSet(new URLSearchParams(window.location.search), toolIds.filter(tool => !session.disabled.includes(tool)));
+    if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
+    if (!set || !boardRef.current) return;
+    const width = node.clientWidth, result = openSet(boardRef.current, set, width < 700 ? 900 : node.clientHeight / (width / STAGE));
+    update(() => result.board);
+    say('berry-blue', result.how === 'full' ? `한 보드에는 도구를 ${LIMITS.widgets}개까지 놓을 수 있어요` : result.how === 'same' ? '지난번에 꺼낸 그대로예요!' : '꺼내 뒀어요! 끌어서 옮겨 보세요');
+  }, [ready, session, update, say]);
   const available = useMemo(() => session ? toolCatalog.filter(tool => !session.disabled.includes(tool.id) && !session.preferences.hidden.includes(tool.id)) : [], [session]);
 
-  if (!session || !board || !page) return <div className="tb-root tb-loading"><Scene id="canola"/><div><img src={buddyArt('berry-blue', 'canola')} alt=""/><p role={error ? 'alert' : 'status'}>{error || '제리가 칠판을 닦고 있어요…'}</p>{error && <button type="button" onClick={() => void load()}>다시 시도</button>}<Link href="/teacher/tools/all">도구 목록으로</Link></div></div>;
+  if (!session || !board || !page) return <div className="tb-root tb-loading"><Scene id="canola"/><div><img src={buddyArt('berry-blue', 'canola')} alt=""/><p role={error ? 'alert' : 'status'}>{error || '제리가 칠판을 닦고 있어요…'}</p>{error && <button type="button" onClick={() => void load()}>다시 시도</button>}<Link href="/teacher/apps">교실 앱으로</Link></div></div>;
 
   const scale = view.width / STAGE, phone = view.width < 700, stageHeight = phone ? 900 : view.height / scale, locked = board.locked;
   const editPage = (edit: (old: Page) => Page) => update(old => ({...old, pages: old.pages.map(item => item.id === page.id ? edit(item) : item)}));
@@ -144,7 +156,7 @@ export default function ToolBoard() {
     </div>
 
     <header className="tb-top">
-      <Link href="/teacher" aria-label="베리 보드 나가기" title="나가기"><DoorOpen/></Link>
+      <Link href="/teacher/apps" aria-label="베리 보드 나가기" title="교실 앱으로 나가기"><DoorOpen/></Link>
       <nav className="tb-menu" aria-label="도구 종류">{menu.map(item => <button key={item.id} type="button" aria-pressed={panel === 'tools' && !words && category === item.id} onClick={() => openTools(item.id)}>{item.id === 'favorites' && <Star/>}{item.ko}</button>)}
         <Link href="/teacher/tools/all" title="모든 도구 목록 · 즐겨찾기와 숨기기"><List/>전체 목록</Link></nav>
       <nav className="tb-pages" aria-label="보드 고르기">{board.pages.map(item => <button key={item.id} type="button" aria-pressed={item.id === page.id} onClick={() => {setBig(''); setPanel(''); update(old => ({...old, active: item.id}));}}>{item.name}</button>)}
