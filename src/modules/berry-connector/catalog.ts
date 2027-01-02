@@ -46,6 +46,12 @@ export const DOMAINS: CatalogDomain[] = [
     '누가 아직 못 받았는지, 몇 장 썼는지는 list_rolling_papers(paper_id). 쪽지 내용은 학생끼리의 편지라 베리가 읽지 않는다. 내용을 묻거나 숨기려면 롤링페이퍼 화면으로 안내한다.',
     '공개(reveal) 전에 아직 하나도 못 받은 학생(empty)이 있으면 먼저 알린다. 선생님 한마디, 쪽지 숨기기, 학생별 인쇄는 화면에서 한다.',
   ], metrics: ['empty'], tools: ['manage_rolling_paper', 'list_rolling_papers'], sensitivity: '학생은 가명', cost: 'light', words: ['롤링페이퍼', '롤링 페이퍼', '친구에게 쪽지', '칭찬 쪽지', '마음 편지']},
+  {key: 'coloring', menu: '컬러링', what: '사진·기본 도안 나눠 주기, 칠한 정도, 전시', guide: [
+    '"이 사진으로 색칠 도안 만들어 줘"는 manage_coloring make_sheet(붙인 사진 한 장, 빠른 색칠판, 횟수 제한 없음). 몇 초 뒤 완성되니 도안 link로 먼저 보시게 하고, 마음에 든다고 하면 give로 나눠 준다.',
+    '빠른 색칠판이 마음에 들지 않으면 도안 화면의 "AI 선그림으로 바꾸기"로 안내한다. AI 선그림은 기본 10개이고 반에 나눠 줄 때 하나로 센다. 베리는 AI 선그림을 대신 그리지 않는다. 다 쓰면 화면의 "더 쓰기 신청"으로 안내하고 값은 말하지 않는다.',
+    '"돌하르방 도안 나눠 줘"처럼 주제만 말하면 list_colorings의 book에서 어울리는 기본 도안을 골라 give(book_id)로 한다. 없으면 사진을 붙여 달라고 한다.',
+    '"다 한 그림 전시해 줘"는 hang(말하지 않으면 돌숨 전시실을 새로 연다), "보드에 올려 줘"는 post. 다시 낸 그림은 바꿔 걸린다. 누가 아직 안 했는지는 list_colorings(coloring_id). 학생 그림은 볼 수 없다.',
+  ], metrics: ['started', 'done', 'waiting_to_hang'], tools: ['manage_coloring', 'list_colorings'], sensitivity: '가명. 학생 그림 제외', cost: 'light', words: ['컬러링', '색칠', '색칠공부', '도안']},
   {key: 'reading', menu: '독서기록장', what: '학생 독서 책장: 읽는 책·완독·기록, 가족 공개 승인, 베리 대화 알림', guide: [], metrics: ['waiting_approval', 'unseen_alerts', 'not_started'], tools: ['get_reading_status'], sensitivity: '가명. 기록 본문·학생 대화·표지 사진 제외', cost: 'medium', words: ['독서', '독서기록', '책장', '독후', '완독']},
   {key: 'quiz', menu: 'Quiz', what: '매일 영어·수학·복습 퀴즈와 주간 기록', guide: ['오늘·내일 범위 설정 여부, 학생별 오늘 완료, 이번 주 맞힌 문제 수를 읽는다. 범위·학년은 manage_quiz.'], metrics: ['quiz_today_set', 'quiz_tomorrow_set', 'completed_all_today'], tools: ['manage_quiz', 'get_quiz_status'], sensitivity: '가명, 모두의 교실 기록 그대로', cost: 'medium', words: ['퀴즈']},
   {key: 'lesson_review', menu: '복습하기', what: '수업 복습 문제 발행과 참여', guide: ['복습 목록(초안·발행·숨김)과 발행 복습별 참여 학생 수를 읽는다. AI 초안은 화면에서 수업 사진 10장·PDF 1개로 만든다. 발행은 publish_review.'], metrics: ['review_drafts', 'joined'], tools: ['manage_review', 'get_review_status', 'publish_review'], sensitivity: '가명', cost: 'medium', words: ['복습']},
@@ -58,12 +64,12 @@ export const DOMAINS: CatalogDomain[] = [
     '기본 어휘 3,000개 그림은 그림 묶음 연결이 완료된 경우에만 표시된다. 단어와 선택한 뜻이 맞으면 학습·목록에 자동 표시하며 그림 보기로 끌 수 있다. 연결 준비 중·문장·연습문제·뜻 불일치는 글자만 표시한다. 고르기·쓰기·복습은 답 확인 뒤, 시험에는 그림 힌트를 추가하지 않는다. 그림 표시는 기기 설정이라 베리가 변경하거나 저장하지 않는다.',
     '복습 게임은 학생 혼자 한다. 학부모 링크·카드 보말 켜기는 선생님 몫. game_players·parent_links·bomal_given·speaking은 수뿐, 순위·이름 없음. 스피킹 켜기와 녹음 듣기는 리포트 화면에서. 게임 점수·보말은 성적과 별개.',
   ], metrics: ['card_sets', 'unfinished', 'late', 'goal_reached', 'average_best_score', 'most_missed', 'average_mastery', 'minutes'], tools: ['manage_cards', 'list_card_sets', 'find_base_vocab'], sensitivity: '가명. 학생 답안 원문 제외', cost: 'medium', words: ['카드', '단어', '어휘', '세트'], flag: 'cards'},
-  {key: 'tools', menu: 'Tools', what: '캔버스·투표·말하기 기록 등 수업 도구', guide: ['열린 캔버스, 투표(마감·참여 수), 말하기·읽기 기록(get_speech)을 읽는다. 투표 열기·닫기 등은 manage_class_tools.'], metrics: ['polls_open'], tools: ['manage_class_tools', 'list_class_tools', 'get_speech'], sensitivity: '가명, 개별 투표 선택 제외', cost: 'light', words: ['투표', '캔버스', '말하기']},
-  {key: 'dictionary', menu: 'Tools > 국어사전', what: '국어사전(기초·표준) 3단계 해설·읽어주기', guide: [
+  {key: 'tools', menu: '교실 앱', what: '캔버스·투표·말하기 기록 등 수업 도구', guide: ['열린 캔버스, 투표(마감·참여 수), 말하기·읽기 기록(get_speech)을 읽는다. 투표 열기·닫기 등은 manage_class_tools.'], metrics: ['polls_open'], tools: ['manage_class_tools', 'list_class_tools', 'get_speech'], sensitivity: '가명, 개별 투표 선택 제외', cost: 'light', words: ['투표', '캔버스', '말하기']},
+  {key: 'dictionary', menu: '교실 앱 > 국어사전', what: '국어사전(기초·표준) 3단계 해설·읽어주기', guide: [
     '연결 상태, 정확히/포함 검색, 뜻·품사·원어·출처, 초급·중급·고급 해설이 있다는 안내만 읽는다.',
     '검색·Google 음성은 화면에서 선생님이 실행한다. 기기 단어장·최근 검색어는 볼 수 없다. 표준국어대사전 낱말에 임의 난이도를 붙이지 않는다.',
   ], metrics: ['configured', 'available'], tools: ['get_dictionary_info'], sensitivity: '기기 단어장·검색 기록 제외. 검색·음성 실행 불가', cost: 'light', words: ['사전'], flag: 'dictionary'},
-  {key: 'neighborhood', menu: 'Tools > 우리 동네 탐험', what: '우리 동네 탐험: 저장한 사회 수업 자료', guide: [
+  {key: 'neighborhood', menu: '교실 앱 > 우리 동네 탐험', what: '우리 동네 탐험: 저장한 사회 수업 자료', guide: [
     '학교 둘레 지도에서 고른 수업 장소(최대 12곳), 약도·백지도, 수업 브리핑을 묶어 저장한 자료다. 제목·지역·학년·단원·연결 학급·저장한 날, 고른 장소(이름·종류·설명·교사 확인), AI 약도 제목·큰길, 지도 출처·기준일·참고 자료를 읽는다.',
     '읽기만 한다. 지도 불러오기·장소 고르기·약도 만들기·인쇄는 그 도구 화면에서 하도록 안내한다.',
   ], metrics: ['count', 'selected_places'], tools: ['list_neighborhood_packs', 'get_neighborhood_pack'], sensitivity: '선생님 자료, 학생 정보 없음. 좌표·도로 원본은 내보내지 않음', cost: 'light', words: ['동네', '탐험', '약도']},
@@ -97,7 +103,7 @@ export const CATALOG_RULES = [
 ];
 
 /** Where each menu opens; it travels on the menu's root line. Tools add item links (one homework, one room) on top of these. */
-export const MENU_LINKS: Partial<Record<string, string>> = {overview: '/teacher', curriculum: '/teacher/curriculum', classes: '/teacher/homework', homework: '/teacher/homework', notices: '/teacher/notices', rolling_paper: '/teacher/rolling-paper', reading: '/teacher/reading', exhibitions: '/teacher/exhibitions', boards: '/teacher/boards', quiz: '/teacher/daily-quiz', lesson_review: '/teacher/lesson-review', playground: '/teacher/playground', points: '/teacher/points', cards: '/teacher/cards', tools: '/teacher/tools', dictionary: '/teacher/tools/dictionary', neighborhood: '/teacher/tools/neighborhood', kids_daily: '/teacher/diary', storage: '/teacher', workspace: '/teacher/me/workspace', official_docs: '/teacher/me/documents', notebook: '/teacher/me/notebook'};
+export const MENU_LINKS: Partial<Record<string, string>> = {overview: '/teacher', curriculum: '/teacher/curriculum', classes: '/teacher/homework', homework: '/teacher/homework', notices: '/teacher/notices', rolling_paper: '/teacher/rolling-paper', coloring: '/teacher/coloring', reading: '/teacher/reading', exhibitions: '/teacher/exhibitions', boards: '/teacher/boards', quiz: '/teacher/daily-quiz', lesson_review: '/teacher/lesson-review', playground: '/teacher/playground', points: '/teacher/points', cards: '/teacher/cards', tools: '/teacher/apps', dictionary: '/teacher/tools/dictionary', neighborhood: '/teacher/tools/neighborhood', kids_daily: '/teacher/diary', storage: '/teacher', workspace: '/teacher/me/workspace', official_docs: '/teacher/me/documents', notebook: '/teacher/me/notebook'};
 
 /** Builds the tree from the domain list and the live tool registry; unknown tools land in "기타" so nothing is ever missing. */
 export function buildCatalog(tools: CatalogTool[], enabled: Record<string, unknown>) {
@@ -128,7 +134,7 @@ export function catalogBudget(catalog: Pick<ReturnType<typeof buildCatalog>, 'do
 }
 
 /** The flat form is at its size limit: for these menus only the tree carries the guide and the link (their tool descriptions say the essentials). */
-const TREE_ONLY = new Set(['rolling_paper']);
+const TREE_ONLY = new Set(['rolling_paper', 'coloring', 'neighborhood']);
 /**
  * The same tree, flattened for a client that still reads the whole table at once (Berry's brain before it learned to
  * walk the tree, and any other connector that does not ask for `tree`). Menu guides travel as rules, one per menu, and

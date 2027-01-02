@@ -1,13 +1,14 @@
 // Rules for the public "how do I start for real?" inquiry. Pure functions so the runner can test them without a server.
 
 /** Where the visitor pressed the button. Anything else is counted as 'other' so the tally cannot be flooded with new keys. */
-export const inquirySources = ['try-header', 'try-start', 'try-end', 'landing', 'other'] as const;
+export const inquirySources = ['try-header', 'try-start', 'try-end', 'landing', 'coloring', 'other'] as const;
 export type InquirySource = typeof inquirySources[number];
 export const inquirySourceLabels: Record<InquirySource, string> = {
   'try-header': '체험 화면 위 버튼',
   'try-start': '체험 마지막 코너',
   'try-end': '체험 마지막 다음 버튼',
   landing: '첫 화면',
+  coloring: '컬러링 AI 도안 더 쓰기',
   other: '직접 방문·기타',
 };
 

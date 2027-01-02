@@ -61,6 +61,7 @@ const samples = {
   'moduleVoices/mv1': {classId: 'c1', ownerUid: 't1', title: '작품 설명', recordIds: ['r']},
   'classArtbooks/ab1': {classId: 'c1', ownerUid: 't1', title: '작품집'},
   'rollingPapers/rp1': {classId: 'c1', ownerUid: 't1', title: '학년말 롤링페이퍼', template: 'tree', status: 'writing'},
+  'coloringTasks/cl1': {classId: 'c1', ownerUid: 't1', title: '가을 나무', status: 'open', room: {id: 'x1', title: '가을 전시'}},
 };
 
 test('every menu sample maps to a valid, pseudonymous graph for the right teacher', async () => {

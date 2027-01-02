@@ -66,7 +66,7 @@ const flat = flatCatalog(open, tools);
 assert.ok(!('tree' in flat), 'the flat form does not claim to be a tree');
 assert.ok(flat.rules.some(rule => rule.includes('가명')));
 assert.ok(flat.rules.some(rule => rule.startsWith('카드놀이: ') && rule.includes('create_set') && rule.includes('create_review_set')), 'menu guides travel as rules');
-assert.ok(flat.rules.some(rule => rule.includes('숙제 /teacher/homework') && rule.includes('Tools > 국어사전 /teacher/tools/dictionary')), 'menu links travel as one rule');
+assert.ok(flat.rules.some(rule => rule.includes('숙제 /teacher/homework') && rule.includes('교실 앱 > 국어사전 /teacher/tools/dictionary')), 'menu links travel as one rule');
 assert.ok(flat.rules.length <= 30 && flat.rules.every(rule => rule.length <= 800), 'within what an older client keeps');
 assert.equal(flat.tools.find(row => row.name === 'get_signals')?.summary, 'get_signals 설명입니다.', 'summaries keep the first sentence');
 assert.notEqual(flat.version, open.version);
