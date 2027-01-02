@@ -184,7 +184,8 @@ export async function staleReasons(host: BookHost, items: BookItem[]): Promise<s
     const data = docs[n].data();
     if (item.origin === 'homework') {
       if (!data || data.classId !== host.classId || data.status !== 'done' || data.filesRemoved) return '숙제 검사 상태가 바뀌었거나 파일이 지워졌어요.';
-      return (data.uploads ?? []).some((file: Data) => file.path === item.sourcePath) ? '' : '숙제 사진이 바뀌었어요.';
+      // Tidied or put back in between: still the same handed-in photo.
+      return (data.uploads ?? []).some((file: Data) => file.path === item.sourcePath || String(file.path).split('/').slice(0, 3).join('/') === item.sourcePath.split('/').slice(0, 3).join('/')) ? '' : '숙제 사진이 바뀌었어요.';
     }
     if (item.origin === 'board') {
       if (!data || data.deleted || data.status !== 'published') return '보드 글이 숨겨졌거나 지워졌어요.';

@@ -5,7 +5,8 @@ import {db} from './admin';
 import type {Context} from './auth';
 import {ApiError, id, submissionContentPolicy, text} from './policy';
 import {assertAssignmentVisible} from './assignment-visibility-policy';
-import {markHomeworkUploadsSubmitted, verifiedHomeworkUploads} from './homework-uploads';
+import {markForTidying, markHomeworkUploadsSubmitted, verifiedHomeworkUploads} from './homework-uploads';
+import {queueTidy} from '@/modules/photo-tidy/jobs';
 import {purgeTime} from '../homework-archive';
 import {cleanSubmissionTitle, editedUploads, restorableSubmission, submissionDeleteBlock, submissionEditBlock, videoJobBusy, type SubmissionChangeBlock} from '../submission-edit';
 
@@ -61,8 +62,8 @@ export async function editSubmission(ctx: Context, assignment: Task, input: Data
   if (assignment.submissionType === 'video' && newIds.length) throw new ApiError(400, '영상을 바꾸려면 제출을 지우고 다시 올려 주세요.', 'VIDEO_REPLACE');
   const {uploadDocs, uploads: added} = await verifiedHomeworkUploads(ctx.uid, assignmentId, assignment.submissionType, newIds);
   const ref = submissionRef(assignmentId, studentId), fingerprint = submissionFingerprint(answer, [...keepIds, ...newIds], title);
-  const attemptId = randomUUID();
-  return db().runTransaction(async tx => {
+  const attemptId = randomUUID(), tidyJob = await markForTidying(assignment.ownerUid, added) ? `hw_${randomUUID()}` : null;
+  const submission = await db().runTransaction(async tx => {
     const [task, oldDoc, fresh] = await Promise.all([tx.get(db().doc(`assignments/${assignmentId}`)), tx.get(ref), Promise.all(uploadDocs.map(doc => tx.get(doc.ref)))]);
     assertTask(ctx, task);
     const old = oldDoc.data();
@@ -80,8 +81,10 @@ export async function editSubmission(ctx: Context, assignment: Task, input: Data
     tx.create(ref.collection('attempts').doc(attemptId), submission);
     markHomeworkUploadsSubmitted(tx, uploadDocs, added, ref.id, assignment.ownerUid);
     trashFiles(tx, removed, ctx.uid, stamp, new Date(purgeTime(Date.now())).toISOString());
+    if (tidyJob) queueTidy(tx, tidyJob, {kind: 'homework', submissionId: ref.id});
     return {id: ref.id, ...submission} as Data;
   });
+  return {submission, tidyJob};
 }
 
 export async function deleteSubmission(ctx: Context, assignment: Task, input: Data) {

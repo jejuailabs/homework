@@ -33,7 +33,7 @@ import {badgeLabel, type StudentNewsCounts} from "@/lib/student-news";
 import {StudentNoticeCard} from "@/modules/class-notice/student";
 
 type Status = "pending" | "submitted" | "done" | "revision";
-type Upload = {id: string; fileName: string; contentType: string; path?: string; url?: string; thumbnailUrl?:string; size: number; removed?: boolean};
+type Upload = {id: string; fileName: string; contentType: string; path?: string; url?: string; thumbnailUrl?:string; size: number; removed?: boolean; tidying?: boolean};
 type Submission = {id: string; text: string; uploads: Upload[]; feedback?: string; status: Status; attemptId?: string; rewardGranted?: boolean; editedAt?: string; title?: string};
 type Assignment = {youtubeIds?: string[]; materials?: AssignmentMaterial[]; id: string; title: string; description: string; dueAt?: string | null; status: Status; visibility?: 'visible' | 'hidden'; submissionType?: AssignmentSubmissionType; videoStorageTest?: boolean; submission?: Submission;videoJob?:VideoJobView|null;deletedSubmission?:{deletedAt: string; restoreUntil: string; fileCount: number}|null; isNew?: boolean};
 type Home = {profile: {id: string; name: string; number: number; classId: string; className: string; character: Character; xp: number; points?: number; pointSettings?: PointSettings; wardrobeOutfit?: WardrobeOutfit; mySpaceEnabled?:boolean;readingLogEnabled?:boolean;spaceCompanion?:{pet:string;art:string;name:string;pose?:'rest'|'raised';outfit:Partial<Record<'body'|'bag',string>>}}; assignments: Assignment[]; news?: StudentNewsCounts};
@@ -73,7 +73,7 @@ function SubmittedImage({upload, onRefresh}: {upload: Upload; onRefresh: () => P
 function SubmittedFiles({uploads, revision, onRefresh}: {uploads: Upload[]; revision: boolean; onRefresh: () => Promise<void>}) {
   const t = useTranslations("product");
   if (!uploads.length) return null;
-  return <section className="ws-submitted-files sd-sent-files"><h3>{t(revision ? "student.previousFiles" : "student.submittedFiles", {count: uploads.length})}</h3>{uploads.map(upload => upload.removed ? <div className="sd-submitted-attachment" key={upload.id}><div className="ws-file-link"><Paperclip size={17}/><span>{upload.fileName}<small>{t("homeworkArchive.removedFile")}</small></span></div></div> : <div className="sd-submitted-attachment" key={upload.id}>
+  return <section className="ws-submitted-files sd-sent-files"><h3>{t(revision ? "student.previousFiles" : "student.submittedFiles", {count: uploads.length})}</h3>{uploads.some(upload => upload.tidying) && <p className="ws-small sd-tidying" role="status"><LoaderCircle className="ws-spin" size={15}/>{t("student.photoTidying")}</p>}{uploads.map(upload => upload.removed ? <div className="sd-submitted-attachment" key={upload.id}><div className="ws-file-link"><Paperclip size={17}/><span>{upload.fileName}<small>{t("homeworkArchive.removedFile")}</small></span></div></div> : <div className="sd-submitted-attachment" key={upload.id}>
     {imageSubmissionMimeTypes.includes(upload.contentType as (typeof imageSubmissionMimeTypes)[number]) ? <SubmittedImage upload={upload} onRefresh={onRefresh}/> : upload.url && upload.contentType.startsWith("video/") ? <VideoPreview url={upload.url} name={upload.fileName} poster={upload.thumbnailUrl} usageId={upload.id}/> : upload.url && isAudioSubmission(upload.contentType) ? <audio className="sd-audio-preview" src={upload.url} controls preload="none" aria-label={upload.fileName}/> : null}
     {upload.url ? <a className="ws-file-link" href={upload.url} target="_blank" rel="noopener noreferrer"><Paperclip size={17}/><span>{upload.fileName}</span><ArrowRight size={16}/></a> : <div className="ws-file-link"><Paperclip size={17}/><span>{upload.fileName}</span></div>}
   </div>)}</section>;
@@ -170,6 +170,13 @@ export default function StudentWorkspace() {
       clearTaskDraft(); setNotice(t('student.hiddenTaskNotice'));
     }
   }, [home, selectedId, sending, clearTaskDraft, t]);
+  // The homework is handed in already; its photos are straightened afterwards and change by themselves.
+  const tidying = !!home?.assignments.some(task => task.submission?.uploads?.some(upload => upload.tidying));
+  useEffect(() => {
+    if (!tidying) return;
+    const timer = window.setInterval(() => {if (document.visibilityState === 'visible' && !sendingRef.current) void load();}, 5000);
+    return () => window.clearInterval(timer);
+  }, [tidying, load]);
   const processingVideos=home?.assignments.some(task=>task.videoJob&&(['queued','processing'].includes(task.videoJob.status)||(task.videoJob.status==='failed'&&task.videoJob.retryable)));
   const observedComplete=useRef(new Set<string>());
   const missingJobRefreshes = useRef(new Map<string, number>());

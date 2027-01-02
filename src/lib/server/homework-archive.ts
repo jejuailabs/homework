@@ -113,7 +113,7 @@ export async function purgeTrashedHomeworkFiles() {
   let purged = 0;
   for (const doc of due) {
     const value = doc.data();
-    const paths = [value.path, value.thumbnailPath, value.originalPath].filter((path): path is string => typeof path === 'string' && /^(uploads|processed-videos|r2-videos)\//.test(path));
+    const paths = [value.path, value.thumbnailPath, value.originalPath, ...[value.tidy?.original, value.tidy?.file].flatMap(file => [file?.path, file?.thumbnailPath])].filter((path): path is string => typeof path === 'string' && /^(uploads|processed-videos|r2-videos)\//.test(path));
     try {
       await Promise.all(paths.map(path => isR2Path(path) ? r2Delete(path) : bucket().file(path).delete({ignoreNotFound: true})));
       await doc.ref.update({status: 'purged', purgedAt: now(), originalRetainedBytes: 0});

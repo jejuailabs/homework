@@ -42,6 +42,10 @@ export type ExhibitionArtwork = {
   audioUrl?: string; audioFileName?: string;
   /** A copy of handed-in homework: it follows the homework, so an upload here never replaces it. */
   fromHomework?: boolean;
+  /** The photo was straightened after the upload; the one that was sent is kept. `tidying`: this is happening right now. */
+  tidied?: boolean; tidying?: boolean;
+  /** Teachers only: the edge of the sheet was not clear, so the photo was left uncut. */
+  tidyCheck?: boolean;
   createdAt: string; reviewedAt: string | null; ownReaction?: ArtReaction;
   /** Only the author and owning teacher receive this private encouragement summary. */
   reactionCounts?: ArtReactionCounts;

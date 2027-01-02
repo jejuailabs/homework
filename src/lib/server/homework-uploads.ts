@@ -9,6 +9,8 @@ import {assertAssignmentVisible} from './assignment-visibility-policy';
 import {isR2UploadUrl} from '../upload-transfer';
 import {logServerFailure} from '@/modules/failure-log/server';
 import {extensionOf} from '@/modules/failure-log/policy';
+import {autoTidyFor} from '@/modules/photo-tidy/access';
+import {tidyable} from '@/modules/photo-tidy/policy';
 
 export async function discardHomeworkUpload(uploadId: string, uid?: string, expiredOnly = false) {
   const ref = db().doc(`uploads/${id(uploadId)}`), token = randomUUID();
@@ -96,6 +98,13 @@ export async function verifiedHomeworkUploads(uid: string, assignmentId: string,
     return {id: doc.id, path: value.path, fileName: value.fileName, contentType: value.contentType, size: value.size, ...(thumbnailPath ? {thumbnailPath, thumbnailSize: value.thumbnailSize} : {})};
   }));
   return {uploadDocs, uploads};
+}
+/** Marks the photos that will be tidied after the answer (photo-tidy/jobs.ts). False when nothing is to be done. */
+export async function markForTidying(ownerUid: unknown, uploads: {contentType: string; tidying?: boolean}[]) {
+  const photos = uploads.filter(upload => tidyable(upload.contentType));
+  if (!photos.length || !await autoTidyFor(ownerUid)) return false;
+  photos.forEach(upload => {upload.tidying = true;});
+  return true;
 }
 /** Inside the submission transaction: stored files start counting toward the teacher's storage. */
 export function markHomeworkUploadsSubmitted(tx: FirebaseFirestore.Transaction, uploadDocs: FirebaseFirestore.DocumentSnapshot[], uploads: {size: number; thumbnailSize?: number}[], submissionId: string, ownerUid: unknown) {

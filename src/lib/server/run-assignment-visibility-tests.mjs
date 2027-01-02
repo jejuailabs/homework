@@ -19,12 +19,13 @@ const submissionEdit = load('../submission-edit.ts');
 const videoStorage = load('../video-storage.ts');
 const homeworkSyncPolicy = load('./homework-sync-policy.ts', {'./policy': policy});
 const studentNewsPolicy = load('../student-news.ts');
+const photoTidyPolicy = load('../../modules/photo-tidy/policy.ts');
 
 function fixture(initial) {
   const data = new Map(Object.entries(initial).map(([key, value]) => [key, structuredClone(value)]));
   const writes = [], reads = [];
   let beforeTransaction = null;
-  const snapshot = path => ({id: path.split('/').at(-1), ref: ref(path), exists: data.has(path), data: () => data.has(path) ? structuredClone(data.get(path)) : undefined});
+  const snapshot = path => ({id: path.split('/').at(-1), ref: ref(path), exists: data.has(path), data: () => {const value = data.has(path) ? structuredClone(data.get(path)) : undefined; return typeof value?.expiresAt === 'number' ? {...value, expiresAt: {toMillis: () => value.expiresAt}} : value;}});
   const ref = path => ({id: path.split('/').at(-1), path, get: async () => snapshot(path), collection: name => collection(`${path}/${name}`)});
   function collection(path, filters = [], fields = null) {
     return {
@@ -57,13 +58,16 @@ function fixture(initial) {
     },
   };
   const auth = {requireTeacher: async () => teacher, requireStudent: async () => student, getContext: async () => teacher, assertOrigin: () => {}};
-  const imports = {'./admin': {db: () => db}, './auth': auth, './policy': policy, './assignment-visibility-policy': visibility};
+  // The photo work itself has its own tests (modules/photo-tidy); here only what a hand-in asks for, and when.
+  const tidy = {on: false, ran: []}, later = [];
+  const imports = {'./admin': {db: () => db}, './auth': auth, './policy': policy, './assignment-visibility-policy': visibility, '@/modules/photo-tidy/policy': photoTidyPolicy, '@/modules/photo-tidy/access': {autoTidyFor: async () => tidy.on},
+    '@/modules/photo-tidy/jobs': {queueTidy: (tx, id, job) => {tx.set(ref(`photoTidyJobs/${id}`), job); return id;}, runTidyJob: async id => {tidy.ran.push(id);}, catchUp: async () => {tidy.ran.push('left over');}}, './homework-sync': {syncSubmission: async () => {tidy.ran.push('rooms');}}};
   const archive = load('./assignment-visibility.ts', imports);
-  const homeworkUploads = load('./homework-uploads.ts', {...imports, 'node:crypto': crypto});
+  const homeworkUploads = load('./homework-uploads.ts', {...imports, 'node:crypto': crypto, './admin': {db: () => db, bucket: () => ({file: path => ({getMetadata: async () => [{size: 10, contentType: path.endsWith('heic') ? 'image/heic' : 'image/jpeg'}]})})}});
   const fieldValue = {FieldValue: {increment: value => ({increment: value}), delete: () => undefined}};
   const submissionEdits = load('./submission-edits.ts', {...imports, 'node:crypto': crypto, 'firebase-admin/firestore': fieldValue, '../submission-edit': submissionEdit, './homework-uploads': homeworkUploads, '../homework-archive': {purgeTime: from => from + 14 * 86_400_000}});
   const api = load('./api.ts', {
-    ...imports, 'node:crypto': crypto, 'next/server': {NextResponse: {json: Response.json.bind(Response)}},
+    ...imports, 'node:crypto': crypto, 'next/server': {NextResponse: {json: Response.json.bind(Response)}, after: work => {later.push(work);}},
     'firebase-admin/firestore': fieldValue,
     '../assignment-submission': submission, '../submission-edit': submissionEdit, './homework-uploads': homeworkUploads, './submission-edits': submissionEdits,
     './homework-sync-policy': homeworkSyncPolicy,
@@ -85,7 +89,7 @@ function fixture(initial) {
     ...imports, 'node:crypto': crypto, 'next/server': {NextResponse: {json: Response.json.bind(Response)}},
     './participation-policy': {BOARD_POST_LIMIT: 500, changedReaction: () => ({})},
   });
-  return {data, writes, reads, db, archive, api, homeworkUploads, video, learningLinks, before: callback => {beforeTransaction = callback;}};
+  return {data, writes, reads, db, archive, api, homeworkUploads, video, learningLinks, tidy, later, before: callback => {beforeTransaction = callback;}};
 }
 const base = () => ({'classes/class-a': {ownerUid: teacher.uid, name: 'Our class'}, 'classes/class-a/students/pupil-1': {name: 'Student', number: 1}, 'assignments/task-a': {classId: 'class-a', targetStudentIds: ['pupil-1'], title: 'One', submissionType: 'text', createdAt: '2026-10-25', materials: []}});
 const input = (action = 'hide', version = 0, ids = ['task-a']) => visibility.visibilityRequest({classId: 'class-a', action, items: ids.map(id => ({id, visibilityVersion: version}))});
@@ -268,4 +272,19 @@ test('hiding preserves already published board copies and prevents a stale publi
   const stale = await f.learningLinks.handleLearningLinks(request('POST', {...payload, hideNames: true}), ['publish']);
   assert.equal(stale.status, 409); assert.equal((await stale.json()).code, 'ASSIGNMENT_HIDDEN');
   assert.equal(f.writes.length, writeCount); assert.deepEqual(f.data.get(postKey), original);
+});
+
+test('photos are handed in at once and tidied after the answer, before the linked rooms are filled; other files are not', async () => {
+  const file = (name, contentType) => ({userUid: student.uid, assignmentId: 'task-a', path: `uploads/${name}`, fileName: name, contentType, size: 10, status: 'pending', expiresAt: Date.now() + 60_000});
+  for (const on of [true, false]) {
+    const setup = base(); Object.assign(setup['assignments/task-a'], {submissionType: 'image', ownerUid: teacher.uid, sync: {exhibitionId: 'e1', boardId: null}});
+    setup['uploads/one'] = file('one.jpg', 'image/jpeg'); setup['uploads/two'] = file('two.heic', 'image/heic');
+    const f = fixture(setup); f.tidy.on = on;
+    const response = await f.api.handle(request('POST', {assignmentId: 'task-a', text: '', uploadIds: ['one', 'two']}), 'submission-finalize'), body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body)); assert.deepEqual(body.submission.uploads.map(upload => !!upload.tidying), [on, false]); assert.equal(JSON.stringify(body).includes('photoAt'), false);
+    assert.deepEqual(f.data.get('submissions/task-a_pupil-1').uploads.map(upload => !!upload.tidying), [on, false]);
+    const jobs = [...f.data].filter(([key]) => key.startsWith('photoTidyJobs/')); assert.equal(jobs.length, on ? 1 : 0); assert.deepEqual(f.tidy.ran, [], 'nothing before the answer');
+    for (const work of f.later) await work();
+    assert.deepEqual(f.tidy.ran.map(name => name.startsWith('hw_') ? 'photo' : name), on ? ['photo', 'rooms', 'left over'] : ['rooms']);
+  }
 });

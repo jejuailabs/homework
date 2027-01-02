@@ -187,3 +187,8 @@ dialog .ex-delete-zone{margin-top:0}
 }
 /* Students replace their one artwork in place. */
 .ex-replace-own{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}.ex-replace-own small{color:var(--ex-muted,#6b6257)}.ex-replace-hint{font-weight:700}
+/* 올린 뒤 저절로 다듬는 사진 */
+.ex-art-frame .ex-tidying{position:absolute;left:8px;bottom:8px;display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:var(--surface);color:var(--text);border:1px solid var(--border);font-size:12px;font-weight:700}
+.ex-tidied{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0;padding:11px 13px;border:1px solid var(--border);border-radius:13px;background:var(--surface-alt);font-size:14px}
+.ex-tidied>span{flex:1 1 190px;line-height:1.5;word-break:keep-all}.ex-tidied>svg{flex:none}.ex-tidied .ex-button{min-height:44px;text-decoration:none}
+.ex-filters a.ex-filter-action{text-decoration:none;color:inherit}.ex-filters .ex-filter-action+.ex-filter-action{margin-left:0}

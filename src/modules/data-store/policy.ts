@@ -91,7 +91,7 @@ export type EngineMode = 'off' | 'shadow' | 'on';
 export type EngineConfig = {default: EngineMode; collections: Record<string, EngineMode>};
 const ENGINE_MODES: readonly EngineMode[] = ['off', 'shadow', 'on'];
 export const ALWAYS_FIRESTORE = new Set([
-  'featureAccess', 'runtimeConfig',
+  'featureAccess', 'runtimeConfig', 'photoTidyJobs',
   'berryTokens', 'berryAuthCodes', 'berryClients', 'berryGrants', 'berryAppCodes', 'berryAppSessions', 'studentCodes', 'secrets',
   'rateLimits', 'cardRateLimits', 'neighborhoodLimits', 'developerMailboxLimits', 'aiUsageHits',
   'playPresence', 'canvasPresence', 'canvasChannels', 'players', 'playRooms', 'rounds', 'answers', 'settlements', 'canvasEvents', 'canvasRevisions', 'canvasWriters', 'canvasAssets',
