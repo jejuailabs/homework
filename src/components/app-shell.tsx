@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {usePathname,useRouter} from 'next/navigation';
 import {useTranslations} from 'next-intl';
 import {useEffect,useState,type ReactNode} from 'react';
-import {Vote, BookMarked, BookOpen, Brain, Globe2, Images, Layers, LayoutDashboard, LogOut, Moon, PanelsTopLeft, Settings2, ShieldCheck, Sparkles, Sun, X, Shell} from 'lucide-react';
+import {Vote, BookMarked, BookOpen, Brain, Globe2, Images, Layers, LayoutDashboard, LayoutGrid, LogOut, Moon, PanelsTopLeft, Settings2, ShieldCheck, Sparkles, Sun, X, Shell} from 'lucide-react';
 import {signOut} from 'firebase/auth';
 import {clearClassMetadata} from '@/lib/class-metadata-cache';
 import {auth} from '@/lib/firebase-client';
@@ -15,6 +15,7 @@ import {useVerifiedViewer} from './viewer-context';
 import MyPageLink from '@/modules/teacher-notebook/my-page-link';
 import WorkspaceNavLink from '@/modules/teacher-today/nav-link';
 import NoticeNavLink from '@/modules/class-notice/nav-link';
+import ColoringNavLink from '@/modules/coloring/nav-link';
 import PaperNavLink from '@/modules/rolling-paper/nav-link';
 import ActivityTracker from './activity-tracker';
 import {cardsMenuVisible} from '@/lib/menu-visibility';
@@ -48,6 +49,7 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
   const appearanceLabel=t('appearanceToggle',{current:t(appearance==='system'?(systemDark?'systemDark':'systemLight'):appearance),next:t(nextAppearance)});
   const isLogin=path==='/',isPublicGallery=path.startsWith('/gallery/')||path.startsWith('/reading-shelf/')||path.startsWith('/board/')||path.startsWith('/family/')||path==='/blog'||path.startsWith('/blog/')||path==='/contact'||path==='/privacy'||path==='/account/delete'||path.startsWith('/berry/'),isAdmin=path.startsWith('/admin'),isStudent=path.startsWith('/student');
   const workspacePath=isAdmin?'/admin':isStudent?'/student':'/teacher';
+  const appsPath=/^\/teacher\/(apps|tools|coloring|screen)(\/|$)/.test(path);
   const homeworkPath=isAdmin?'/admin':isStudent?'/student':'/teacher/homework';
   async function logout(){clearClassMetadata(true);window.dispatchEvent(new Event('homework-session-ended'));setBusy(true);try{await fetch('/api/auth/session',{method:'DELETE'});await signOut(auth);router.replace('/');router.refresh();}finally{setBusy(false);}}
   return <>
@@ -59,6 +61,7 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
         <Link className={`nav-homework ${path===homeworkPath?'active':''}`} aria-current={path===homeworkPath?'page':undefined} href={homeworkPath}><span className="nav-pictogram" aria-hidden="true">{isAdmin?<ShieldCheck size={18}/>:<BookOpen size={18}/>}</span>{isAdmin?t('admin'):t('homework')}</Link>
         {!isStudent&&!isAdmin&&<NoticeNavLink active={path==='/teacher/notices'} label={locale==='en'?'Class notice':'알림장'}/>}
         {!isAdmin&&<PaperNavLink href={isStudent?'/student/rolling-paper':'/teacher/rolling-paper'} active={path.endsWith('/rolling-paper')} label={locale==='en'?'Rolling paper':'롤링페이퍼'}/>}
+        {isStudent&&<ColoringNavLink active={path.startsWith('/student/coloring')} label={locale==='en'?'Coloring':'컬러링'}/>}
         {!isAdmin&&<Link href={`${workspacePath}/exhibitions`} className={`nav-gallery ${path.includes('/exhibitions')?'active':''}`} aria-current={path.includes('/exhibitions')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Images size={18}/></span>{t('exhibitions')}</Link>}
         {isStudent&&<Link href="/student/my-exhibition" className={path==='/student/my-exhibition'?'active':''} aria-current={path==='/student/my-exhibition'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Images size={18}/></span>{locale==='en'?'My gallery':'나의 전시실'}</Link>}
         {!isAdmin&&<Link href={`${workspacePath}/boards`} className={`nav-boards ${path.includes('/boards')?'active':''}`} aria-current={path.includes('/boards')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><PanelsTopLeft size={18}/></span>{t('boards')}</Link>}
@@ -70,7 +73,7 @@ export default function AppShell({children,mySpaceEnabled=true,playgroundEnabled
         {isStudent&&<Link href="/student/polls" className={path==='/student/polls'?'active':''} aria-current={path==='/student/polls'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Vote size={18}/></span>{locale==='en'?'Class polls':'학급 투표'}</Link>}
         {!isStudent&&!isAdmin&&<Link href="/teacher/reading" className={path==='/teacher/reading'?'active':''} aria-current={path==='/teacher/reading'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><BookMarked size={18}/></span>{locale==='en'?'Reading log':'독서기록장'}</Link>}
         {!isStudent&&!isAdmin&&kidsDailyMenuVisible&&<Link href="/teacher/diary" className={path==='/teacher/diary'?'active':''} aria-current={path==='/teacher/diary'?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><BookOpen size={18}/></span>Kids Daily</Link>}
-        {!isStudent&&!isAdmin&&<Link href="/teacher/tools" className={`nav-tools ${path.includes('tools')?'active':''}`} aria-current={path.includes('tools')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Sparkles size={18}/></span>{t('tools')}</Link>}
+        {!isStudent&&!isAdmin&&<Link href="/teacher/apps" className={`nav-tools ${appsPath?'active':''}`} aria-current={appsPath?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><LayoutGrid size={18}/></span>{t('tools')}</Link>}
         {!isStudent&&!isAdmin&&<Link href="/teacher/points" className={`nav-points ${path.includes('/points')?'active':''}`} aria-current={path.includes('/points')?'page':undefined}><span className="nav-pictogram" aria-hidden="true"><Shell size={18}/></span>{locale==='en'?'Points':'보말'}</Link>}
         {!isStudent&&!isAdmin&&<WorkspaceNavLink active={(path.startsWith('/teacher/me')||path.startsWith('/teacher/curriculum'))} label={locale==='en'?'Workspace':'업무 공간'}/>}
       </nav>}

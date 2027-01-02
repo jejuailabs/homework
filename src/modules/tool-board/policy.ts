@@ -57,6 +57,66 @@ export function defaultBoard(): Board {
   return {v: 1, active: pages[0].id, locked: false, pages};
 }
 
+/**
+ * Ready-made sets: the tools a teacher wants out together at one moment of the day. The classroom-app showcase shows them
+ * and the board opens them, so what is seen there is what comes out here.
+ */
+export type ToolSet = {id: string; name: string; scene: SceneId; tools: string[]};
+export const TOOL_SETS: ToolSet[] = [
+  {id: 'group', name: '모둠 활동', scene: 'canola', tools: ['timer', 'seats', 'scoreboard', 'noise', 'wheel']},
+  {id: 'morning', name: '아침 맞이', scene: 'field', tools: ['clock', 'memo', 'checklist', 'thermometer', 'air']},
+  {id: 'present', name: '발표 시간', scene: 'orchard', tools: ['draw', 'timer', 'sounds', 'memo']},
+  {id: 'game', name: '게임 한 판', scene: 'sea', tools: ['dice', 'scoreboard', 'stopwatch', 'sounds', 'race']},
+];
+/** Tools a teacher keeps out on the screen during class. Bigger work tools open as apps instead. */
+export const BOARD_TOOLS = ['timer', 'draw', 'wheel', 'scoreboard', 'seats', 'noise', 'memo', 'dice', 'clock', 'stopwatch', 'sounds', 'race', 'checklist', 'thermometer', 'coin', 'dday', 'bracket', 'roles', 'qr', 'video', 'air', 'ceremony', 'board', 'manipulatives'] as const;
+export const SET_LIMIT = 8;
+
+/** Lays tools out side by side so that none covers another, whatever the shape of the screen. */
+export function arrange(tools: readonly string[], stageHeight: number, edge = {top: 92, bottom: 118, side: 40, gap: 26}): {boxes: {tool: string; x: number; y: number; w: number; h: number}[]; spare: boolean} {
+  const count = tools.length; if (!count) return {boxes: [], spare: true};
+  const roomW = STAGE - edge.side * 2, roomH = Math.max(LIMITS.minH, stageHeight - edge.top - edge.bottom);
+  let cols = 1, best = Infinity;
+  for (let c = 1; c <= Math.min(4, count); c++) {
+    const rows = Math.ceil(count / c), ratio = ((roomW - edge.gap * (c - 1)) / c) / ((roomH - edge.gap * (rows - 1)) / rows), miss = ratio > 0 ? Math.abs(Math.log(ratio / 1.2)) : Infinity;
+    if (miss < best) {best = miss; cols = c;}
+  }
+  const rows = Math.ceil(count / cols), w = Math.min(760, (roomW - edge.gap * (cols - 1)) / cols), h = Math.min(620, Math.max(LIMITS.minH, (roomH - edge.gap * (rows - 1)) / rows));
+  return {boxes: tools.map((tool, i) => ({tool, x: Math.round(edge.side + (i % cols) * (w + edge.gap)), y: Math.round(edge.top + Math.floor(i / cols) * (h + edge.gap)), w: Math.round(w), h: Math.round(h)})), spare: cols * rows > count};
+}
+/** What a showcase link asks for: `/teacher/tools?open=timer,draw&name=모둠 활동&scene=canola`. Anything odd is dropped. */
+export function readSet(params: {get(name: string): string | null}, allowed: readonly string[]): {name: string; scene: SceneId; tools: string[]} | null {
+  const tools = [...new Set((params.get('open') ?? '').split(',').map(value => value.trim()))].filter(tool => allowed.includes(tool)).slice(0, SET_LIMIT);
+  if (!tools.length) return null;
+  const scene = params.get('scene') as SceneId;
+  return {tools, name: (params.get('name') ?? '').trim().slice(0, 12) || '꺼낸 도구', scene: SCENES.includes(scene) ? scene : 'canola'};
+}
+export const setLink = (set: {name: string; scene: SceneId; tools: readonly string[]}) => `/teacher/tools?${new URLSearchParams({open: set.tools.join(','), name: set.name, scene: set.scene})}`;
+/**
+ * Opens a set on the teacher's board without touching anything already there: the page of that name gets what it lacks,
+ * otherwise a new page appears. With all pages taken, the tools come out on the page in use. Returns what happened.
+ */
+export function openSet(board: Board, set: {name: string; scene: SceneId; tools: readonly string[]}, stageHeight: number): {board: Board; how: 'new' | 'same' | 'added' | 'full'} {
+  const put = (page: Page, tools: readonly string[]): Page => {
+    const room = tools.slice(0, Math.max(0, LIMITS.widgets - page.widgets.length)), widgets = [...page.widgets];
+    for (const tool of room) {
+      const size = widgetSize(tool), h = Math.min(size.h, Math.max(LIMITS.minH, stageHeight - 200));
+      widgets.push(place({id: newId(), tool, w: size.w, h, z: topZ(widgets) + 1, ...freeSpot(widgets, size.w, h, stageHeight)}, stageHeight));
+    }
+    return {...page, widgets};
+  };
+  const named = board.pages.find(page => page.name === set.name);
+  if (named?.widgets.length || board.pages.length >= LIMITS.pages) {
+    const page = named ?? board.pages.find(item => item.id === board.active) ?? board.pages[0], missing = set.tools.filter(tool => !page.widgets.some(item => item.tool === tool));
+    if (!missing.length) return {board: {...board, active: page.id}, how: 'same'};
+    const next = put(page, missing);
+    return {board: {...board, active: page.id, pages: board.pages.map(item => item.id === page.id ? next : item)}, how: next.widgets.length === page.widgets.length ? 'full' : 'added'};
+  }
+  const {boxes, spare} = arrange(set.tools, stageHeight), fresh = named ?? newPage(set.name, set.scene);
+  const page: Page = {...fresh, widgets: boxes.map((box, i) => place({id: newId(), ...box, z: i + 1}, stageHeight)), buddies: fresh.buddies.map(buddy => ({...buddy, show: spare}))};
+  return {board: {...board, active: page.id, pages: named ? board.pages.map(item => item.id === page.id ? page : item) : [...board.pages, page]}, how: 'new'};
+}
+
 const ID = /^[A-Za-z0-9_-]{1,60}$/, OUTFIT = /^[a-z]{1,20}$/;
 const num = (value: unknown, fallback: number) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
